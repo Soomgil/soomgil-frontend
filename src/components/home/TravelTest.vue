@@ -1,0 +1,121 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+
+const titles = ['투명한 여름 바다','벚꽃 핀 한옥길','숲을 달리는 기차','창가의 브런치','불빛 가득한 서울','산 위에서 맞는 아침','숲속 해먹','북적이는 야시장','강 위의 카약','동네 책방','바다 앞 아이스크림','안개 낀 차밭','도자기 공방','노을빛 도심','바닷가 등대','야생화 트레킹']
+const groups = [0,1,2,3,1,2,0,3,2,1,3,0,3,1,0,2] as const
+const types = [
+  { code:'REST', name:'쉼표 물범', story:'파도 소리를 들으며 한곳에 오래 머무는 편이에요. 일정 사이에 아무 약속 없는 오후가 있으면 더 좋아요.', search:'바다' },
+  { code:'SNAP', name:'찰칵 햄스터', story:'낯선 골목과 빛이 예쁜 순간을 찾아다녀요. 목적지까지 가는 길에도 사진을 찍을 시간이 필요해요.', search:'야경' },
+  { code:'TREK', name:'탐험 공룡', story:'새로운 길에 들어설 때 설레요. 기차를 타고 떠나거나 직접 몸을 움직이는 경험을 좋아해요.', search:'트레킹' },
+  { code:'BITE', name:'한입 토끼', story:'동네의 맛과 손으로 만드는 경험에 끌려요. 작은 카페나 공방 한 곳이 여행의 이유가 되기도 해요.', search:'카페' },
+]
+const emit = defineEmits<{ search: [keyword: string] }>()
+const dialog = ref<HTMLDialogElement>()
+const selected = ref<number[]>([])
+const done = ref(false)
+const winner = computed(() => {
+  const votes = selected.value.map(index => groups[index]!)
+  const count = (id: number) => votes.filter(v => v === id).length
+  // 동점이면 먼저 선택한 풍경을 우선한다.
+  return votes.sort((a,b) => count(b) - count(a))[0] ?? 0
+})
+const result = computed(() => types[winner.value]!)
+function position(index: number, size = 2) {
+  return (index % size * 100 / (size - 1)) + '% ' + (Math.floor(index / size) * 100 / (size - 1)) + '%'
+}
+function toggle(index: number) {
+  const at = selected.value.indexOf(index)
+  if (at >= 0) selected.value.splice(at,1)
+  else if (selected.value.length < 4) selected.value.push(index)
+}
+</script>
+
+<template>
+  <section class="travel-test">
+    <button class="invite" type="button" @click="dialog?.showModal()">
+      <img class="friends" src="@/assets/backgrounds/travel-album.webp" alt="" width="2172" height="724" loading="lazy" />
+      <span>
+        <small>{{ done ? 'MY TRAVEL PASS' : 'MY TRAVEL ALBUM' }}</small>
+        <strong>{{ done ? '내 여행 친구는 ' + result.name : '나와 닮은 여행 친구는?' }}</strong>
+        {{ done ? '내 여행 타입과 어울리는 여행지를 만나보세요.' : '마음이 가는 풍경 네 장을 골라보세요.' }}
+        <span class="album-action">{{ done ? '내 탑승권 보기' : '내 여행 MBTI 알아보기' }} <span aria-hidden="true">→</span></span>
+      </span>
+    </button>
+    <dialog ref="dialog" aria-labelledby="quiz-title">
+      <button type="button" class="close" aria-label="검사 닫기" @click="dialog?.close()">×</button>
+      <template v-if="!done">
+        <small>TRAVEL MBTI</small>
+        <h2 id="quiz-title">마음에 드는 풍경 4장을 골라주세요</h2>
+        <div class="choices">
+          <button v-for="(title,i) in titles" :key="title" type="button" class="travel-choice" :aria-label="title"
+            :aria-pressed="selected.includes(i)" :disabled="selected.length === 4 && !selected.includes(i)"
+            :style="{backgroundPosition:position(i,4)}" @click="toggle(i)">
+            <b v-if="selected.includes(i)">{{ selected.indexOf(i)+1 }}</b>
+          </button>
+        </div>
+        <button type="button" class="primary travel-result" :disabled="selected.length !== 4" @click="done = true">내 여행 타입 보기 · {{ selected.length }}/4</button>
+      </template>
+      <div v-else class="ticket" aria-live="polite">
+        <small>나의 여행 탑승권</small>
+        <div class="boarding-pass">
+          <div class="pass-top">SOOMGIL AIR <span class="material-symbols-rounded" aria-hidden="true">flight_takeoff</span> {{ result.code }}</div>
+          <i :style="{backgroundPosition:position(winner)}"></i>
+          <h2 id="quiz-title">{{ result.name }}</h2>
+          <p>{{ result.story }}</p>
+          <div class="stub">
+            <span>추천 여행 키워드 <strong>#{{ result.search }}</strong></span>
+            <span class="barcode" aria-hidden="true"></span>
+          </div>
+        </div>
+        <button type="button" class="primary" @click="dialog?.close(); emit('search',result.search)">#{{ result.search }} 여행지 둘러보기 →</button>
+        <button type="button" class="travel-reset" @click="done=false; selected=[]">다시 검사하기</button>
+      </div>
+    </dialog>
+  </section>
+</template>
+
+<style scoped>
+.invite { display:flex; align-items:center; gap:3%; overflow:hidden; width:100%; background:linear-gradient(110deg,#dfbee7 32%,#f8eafe 65%,#fff5e8); border-radius:22px; color:#524961; text-align:left; font-size:14px; word-break:keep-all }
+small { display:block; color:#0964cd; font-size:11px; letter-spacing:.14em; font-weight:800 }
+.invite small { color:#785795 }
+.invite strong { display:block; font-size:clamp(20px,2vw,27px); font-weight:800; color:#29223f; margin:6px 0 4px; letter-spacing:-.05em }
+.friends { width:57%; height:auto; flex:none; mask-image:linear-gradient(270deg,transparent,black 15%) }
+.invite>span { padding:16px 10px 16px 0 }
+.album-action { display:flex; align-items:center; gap:12px; width:fit-content; background:#0969ed; color:white; padding:11px 19px; border-radius:24px; font-weight:700; margin-top:15px }
+.invite:hover .album-action { background:#085acf }
+@media(prefers-reduced-motion:no-preference) {
+  .album-action span { transition:transform .25s }
+  .invite:hover .album-action span { transform:translateX(4px) }
+}
+i { display:block; width:25%; aspect-ratio:1; background:url('@/assets/backgrounds/travel-friends.webp') 0 0/206% 206%; mix-blend-mode:multiply; transition:transform .3s }
+dialog { margin:auto; width:min(94vw,550px,74vh); max-height:94dvh; border:0; border-radius:24px; background:white; color:#132f50; padding:clamp(16px,3vw,28px); text-align:center; overscroll-behavior:contain }
+dialog::backdrop { background:#456a8959; backdrop-filter:blur(7px) }
+.close { position:absolute; right:8px; top:4px; width:42px; height:42px; font-size:26px }
+h2 { font-size:clamp(17px,3vw,22px); font-weight:800; margin:12px 0 }
+.choices { display:grid; grid-template-columns:repeat(4,1fr); gap:6px }
+.travel-choice { position:relative; aspect-ratio:1; background:url('@/assets/backgrounds/travel-choices.webp') 0 0/407% 407%; border-radius:12px }
+.travel-choice[aria-pressed=true] { box-shadow:inset 0 0 0 3px #0874ff }
+b { position:absolute; top:4px; right:4px; width:22px; line-height:22px; border-radius:50%; background:#0969ed; color:white }
+button:disabled { opacity:.5; cursor:default }
+.primary { background:#0969ed; color:white; padding:13px; width:100%; margin-top:16px; border-radius:14px; font-weight:700 }
+.ticket { max-width:380px; margin:auto; word-break:keep-all; line-height:1.65 }
+.boarding-pass { margin-top:16px; background:linear-gradient(#dcf2ff,#f6faff); border-radius:20px; overflow:hidden }
+.pass-top,.stub { display:flex; align-items:center; justify-content:space-between }
+.pass-top { background:#0969ed; padding:11px 20px; color:white; font-size:13px; font-weight:800; letter-spacing:.12em }
+.pass-top span { font-size:21px }
+.ticket i { width:min(46%,20dvh); margin:12px auto 0 }
+.ticket h2 { font-size:24px; margin:2px 0 6px }
+.ticket p { padding:0 7% 18px; color:#385670; font-size:14px }
+.stub { text-align:left; padding:12px 7%; font-size:12px; color:#526981; border-top:2px dashed #b8d8ef; position:relative }
+.stub::before,.stub::after { content:''; position:absolute; top:-11px; left:-10px; width:20px; height:20px; border-radius:50%; background:white }
+.stub::after { left:auto; right:-10px }
+.stub strong { display:block; color:#095dc8; font-size:16px }
+.barcode { width:34%; height:32px; background:repeating-linear-gradient(90deg,#294464 0 2px,transparent 2px 4px,#294464 4px 5px,transparent 5px 8px,#294464 8px 12px,transparent 12px 14px) }
+.travel-reset { margin-top:12px; padding:6px }
+@media(max-width:720px) {
+  .invite { flex-direction:column-reverse; text-align:center; padding:0; font-size:12px; background:linear-gradient(#fff5e8,#f8eafe 36%,#dfbee7 74%) }
+  .invite>span { padding:16px 5px 4px }
+  .album-action { margin:10px auto 0; padding:9px 15px }
+  .friends { width:100%; mask-image:linear-gradient(transparent,black 18%) }
+}
+</style>
