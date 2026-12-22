@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
 import { useTravelType } from '@/composables/useTravelType'
 
 const titles = ['투명한 여름 바다','벚꽃 핀 한옥길','숲을 달리는 기차','창가의 브런치','불빛 가득한 서울','산 위에서 맞는 아침','숲속 해먹','북적이는 야시장','강 위의 카약','동네 책방','바다 앞 아이스크림','안개 낀 차밭','도자기 공방','노을빛 도심','바닷가 등대','야생화 트레킹']
@@ -11,15 +11,25 @@ const types = [
   { code:'BITE', name:'한입 토끼', story:'동네의 맛과 손으로 만드는 경험에 끌려요. 작은 카페나 공방 한 곳이 여행의 이유가 되기도 해요.', search:'카페' },
 ] as const
 const { code, save } = useTravelType()
+const props = defineProps<{ compact?: boolean; preview?: boolean; resume?: string }>()
 const emit = defineEmits<{ search: [keyword: string] }>()
 const dialog = ref<HTMLDialogElement>()
 const selected = ref<number[]>([])
 const done = ref(false)
+const resumed = ref(types.findIndex(type => type.code === props.resume))
+onMounted(() => {
+  if (props.preview && resumed.value >= 0) {
+    done.value = true
+    dialog.value?.showModal()
+  }
+})
 watch(code, value => {
+  if (props.preview) return
   done.value = !!value
   selected.value = []
 }, { immediate: true })
 const winner = computed(() => {
+  if (props.preview && resumed.value >= 0) return resumed.value
   if (!selected.value.length && code.value) return types.findIndex(type => type.code === code.value)
   const votes = selected.value.map(index => groups[index]!)
   const count = (id: number) => votes.filter(v => v === id).length
@@ -29,10 +39,13 @@ const winner = computed(() => {
 const result = computed(() => types[winner.value]!)
 const pending = ref(false)
 const failed = ref(false)
-async function finish() {
+function finish() {
+  done.value = true
+  if (!props.preview) void saveResult()
+}
+async function saveResult() {
   pending.value = true
   failed.value = false
-  done.value = true
   try { await save(result.value.code) }
   catch { failed.value = true }
   finally { pending.value = false }
@@ -49,7 +62,9 @@ function toggle(index: number) {
 
 <template>
   <section class="travel-test">
-    <button class="invite" type="button" @click="dialog?.showModal()">
+    <slot v-if="preview" name="start" :open="() => dialog?.showModal()" :done="done" />
+    <button v-else-if="compact" class="quiz-link" type="button" @click="dialog?.showModal()">여행 MBTI 검사하기 →</button>
+    <button v-else class="invite" type="button" @click="dialog?.showModal()">
       <img class="friends" src="@/assets/backgrounds/travel-album.webp" alt="" width="2172" height="724" loading="lazy" />
       <span>
         <small>{{ done ? 'MY TRAVEL PASS' : 'MY TRAVEL ALBUM' }}</small>
@@ -84,15 +99,17 @@ function toggle(index: number) {
             <span class="barcode" aria-hidden="true"></span>
           </div>
         </div>
-        <button type="button" class="primary" @click="dialog?.close(); emit('search',result.search)">#{{ result.search }} 여행지 둘러보기 →</button>
-        <p v-if="failed" role="alert">결과를 저장하지 못했어요. <button type="button" @click="finish">다시 저장</button></p>
-        <button type="button" :disabled="pending" class="travel-reset" @click="done=false; selected=[]">다시 검사하기</button>
+        <slot v-if="preview" name="result" :result="result" :saved="code === result.code" :save="saveResult" :pending="pending" />
+        <button v-else type="button" class="primary" @click="dialog?.close(); emit('search',result.search)">#{{ result.search }} 여행지 둘러보기 →</button>
+        <p v-if="failed" role="alert">결과를 저장하지 못했어요. <button type="button" @click="saveResult">다시 저장</button></p>
+        <button type="button" :disabled="pending" class="travel-reset" @click="done=false; selected=[]; resumed=-1; failed=false">다시 검사하기</button>
       </div>
     </dialog>
   </section>
 </template>
 
 <style scoped>
+.quiz-link { margin-top:8px; font-weight:750; color:#2358bc; font-size:14px }
 .invite { display:flex; align-items:center; gap:3%; overflow:hidden; width:100%; background:linear-gradient(110deg,#dfbee7 32%,#f8eafe 65%,#fff5e8); border-radius:22px; color:#524961; text-align:left; font-size:14px; word-break:keep-all }
 small { display:block; color:#0964cd; font-size:11px; letter-spacing:.14em; font-weight:800 }
 .invite small { color:#785795 }

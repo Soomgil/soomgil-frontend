@@ -5,9 +5,10 @@ import LandingPage from './LandingPage.vue'
 const push = vi.hoisted(() => vi.fn())
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, currentRoute: {value:{query:{}}} }),
 }))
 
+vi.mock('@/stores/auth.store', () => ({ useAuthStore: () => ({isAuthenticated:false}) }))
 vi.mock('@/components/layout/AppFooter.vue', () => ({
   default: { template: '<footer />' },
 }))
@@ -21,13 +22,21 @@ describe('LandingPage', () => {
     })
   })
 
-  it('connects the primary journey actions to login', async () => {
+  it('shows a guest result before login and carries it into the login redirect', async () => {
     const wrapper = mount(LandingPage)
-
-    await wrapper.get('button.landing-button--classic').trigger('click')
+    const dialog = wrapper.get('dialog').element as HTMLDialogElement
+    dialog.showModal = vi.fn()
+    await wrapper.get('.intro .pill').trigger('click')
+    expect(dialog.showModal).toHaveBeenCalled()
+    const photos = wrapper.findAll('.travel-choice')
+    for (const i of [3, 7, 10, 12]) await photos[i]!.trigger('click')
+    await wrapper.get('.travel-result').trigger('click')
+    expect(wrapper.get('dialog h2').text()).toBe('한입 토끼')
+    expect(push).not.toHaveBeenCalled()
+    await wrapper.get('dialog .pill').trigger('click')
+    expect(push).toHaveBeenCalledWith({path:'/login',query:{redirect:'/?travelResult=BITE'}})
     await wrapper.get('button.landing-button--light').trigger('click')
-
-    expect(push).toHaveBeenNthCalledWith(1, '/login')
-    expect(push).toHaveBeenNthCalledWith(2, '/login')
+    expect(push).toHaveBeenLastCalledWith('/login')
+    wrapper.unmount()
   })
 })
