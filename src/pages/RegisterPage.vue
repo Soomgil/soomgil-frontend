@@ -25,7 +25,7 @@ const submitError = ref<string | null>(null)
 const policyError = ref<string | null>(null)
 const loadingPolicies = ref(true)
 
-const heroImg = '/images/랜딩페이지/jeonju.png'
+
 
 const isOAuthOnboarding = computed(() => route.query.oauth === '1')
 
@@ -102,23 +102,14 @@ async function handleRegister() {
 </script>
 
 <template>
-  <div class="app-shell">
-
-    <main class="auth-page auth-modern-page">
-      <section class="auth-card auth-modern-card auth-modern-card--split">
-        <div class="auth-visual-panel">
-          <div
-            class="auth-visual-image"
-            :style="{ backgroundImage: `linear-gradient(180deg, rgba(9, 18, 34, 0.04), rgba(9, 18, 34, 0.72)), url(${heroImg})` }"
-          ></div>
-          <div class="auth-visual-content">
-            <p class="eyebrow">{{ t('register.eyebrow') }}</p>
-            <h1>{{ t('register.hero') }}</h1>
-            <p class="auth-visual-description--nowrap">{{ t('register.heroDesc') }}</p>
-          </div>
+  <main class="guest register">
+      <section class="ticket">
+        <div class="illustration">
+          <small>{{ t('register.eyebrow') }}</small>
+          <h1>{{ t('register.hero') }}</h1>
+          <p>{{ t('register.heroDesc') }}</p>
         </div>
-
-        <form class="auth-form auth-modern-form" aria-label="회원가입" @submit.prevent="handleRegister">
+        <form class="guest-form" aria-label="회원가입" @submit.prevent="handleRegister">
           <button
             v-if="!isOAuthOnboarding"
             class="auth-back-to-login"
@@ -140,17 +131,17 @@ async function handleRegister() {
 
           <label>
             <span class="small muted">{{ t('register.nickname') }}</span>
-            <span class="auth-field-wrap"><span class="material-symbols-rounded">person</span><input v-model="name" class="field" type="text" aria-label="닉네임"></span>
+            <span class="auth-field-wrap"><span class="material-symbols-rounded">person</span><input v-model="name" class="field" type="text" autocomplete="nickname" aria-label="닉네임"></span>
           </label>
 
           <template v-if="!isOAuthOnboarding">
             <label>
               <span class="small muted">{{ t('login.email') }}</span>
-              <span class="auth-field-wrap"><span class="material-symbols-rounded">mail</span><input v-model="email" class="field" type="email" aria-label="이메일"></span>
+              <span class="auth-field-wrap"><span class="material-symbols-rounded">mail</span><input v-model="email" class="field" type="email" autocomplete="email" aria-label="이메일"></span>
             </label>
             <label>
               <span class="small muted">{{ t('login.password') }}</span>
-              <span class="auth-field-wrap"><span class="material-symbols-rounded">lock</span><input v-model="password" class="field" type="password" aria-label="비밀번호"></span>
+              <span class="auth-field-wrap"><span class="material-symbols-rounded">lock</span><input v-model="password" class="field" type="password" autocomplete="new-password" aria-label="비밀번호"></span>
             </label>
           </template>
 
@@ -184,11 +175,12 @@ async function handleRegister() {
             <p v-if="submitError" class="auth-submit-error" role="alert">{{ submitError }}</p>
           </div>
 
-          <button class="btn primary auth-main-action" type="submit" :disabled="submitting || !allAccepted">
+          <button class="guest-submit" type="submit" :disabled="submitting || !allAccepted">
             <span class="material-symbols-rounded">arrow_forward</span>{{ isOAuthOnboarding ? '동의하고 시작하기' : t('register.submit') }}
           </button>
         </form>
       </section>
     </main>
-  </div>
 </template>
+
+<style scoped src="@/styles/guest.css"></style>
