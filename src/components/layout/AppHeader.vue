@@ -536,38 +536,57 @@ async function handleLogout() {
             <span v-if="briefingCount" class="inbox-badge">{{ briefingCount > 99 ? '99+' : briefingCount }}</span>
           </button>
           <section v-if="showBriefing" id="header-briefing-panel" class="inbox-panel" aria-label="일정 브리핑" :aria-busy="briefingLoading">
-            <div class="inbox-heading"><div><h2>{{ briefingDate && !briefingIsToday ? '다가오는 여행' : '오늘 일정 브리핑' }} <span v-if="briefingCount" class="inbox-count">{{ briefingCount }}</span></h2></div><TravelCompanion purpose="calendar" :key="code" :code="code" /><button class="inbox-icon" aria-label="브리핑 닫기" @click="closeAllDropdowns"><span class="material-symbols-rounded">close</span></button></div>
+            <div class="inbox-heading">
+              <TravelCompanion purpose="calendar" :key="code" :code="code" />
+              <h2>{{ briefingDate && !briefingIsToday ? '다가오는 여행' : '오늘 일정 브리핑' }} <span v-if="briefingCount" class="inbox-count">{{ briefingCount }}</span></h2>
+              <button class="inbox-icon" aria-label="브리핑 닫기" @click="closeAllDropdowns"><span class="material-symbols-rounded">close</span></button>
+            </div>
             <div class="inbox-body">
               <div v-if="briefingLoading" class="inbox-state" role="status"><span class="material-symbols-rounded">travel_explore</span><strong>여행 일정을 펼치는 중이에요</strong></div>
               <div v-else-if="briefingError" class="inbox-state" role="alert"><strong>{{ briefingError }}</strong><button class="inbox-link" @click="loadBriefing">다시 시도</button></div>
               <template v-else-if="briefingTripId">
-                <div class="briefing-summary"><span class="briefing-date">{{ dateLabel(briefingDate) }} <span v-if="briefingDay">· DAY {{ briefingDay }}</span></span><h3>{{ briefingTitle }}</h3><p>{{ briefingItems.length ? `${briefingItems.length}곳을 따라 떠나는 하루` : '아직 방문할 장소를 정하지 않았어요' }}</p></div>
+                <div class="briefing-summary"><span class="briefing-date">{{ dateLabel(briefingDate) }} <span v-if="briefingDay">· DAY {{ briefingDay }}</span></span><h3>{{ briefingTitle }}</h3><p>{{ briefingItems.length ? `${briefingItems.length}곳 방문 예정` : '아직 방문할 장소를 정하지 않았어요' }}</p></div>
                 <ol v-if="briefingItems.length" class="briefing-timeline">
                   <li v-for="item in briefingItems" :key="item.id"><span class="briefing-step">{{ item.label }}</span><div><strong>{{ item.title }}</strong><p>{{ item.address || '위치 정보 없음' }}</p></div><img v-if="item.photo" :src="item.photo" alt="" loading="lazy" @error="($event.target as HTMLImageElement).style.display = 'none'" /></li>
                 </ol>
-                <button class="inbox-primary" @click="closeAllDropdowns(); router.push(`/trips/${briefingTripId}/route`)">여행 지도에서 일정 보기<span class="material-symbols-rounded">arrow_forward</span></button>
               </template>
               <div v-else class="inbox-state"><span class="material-symbols-rounded">calendar_month</span><strong>예정된 여행이 없어요</strong><p>여행 날짜와 방문할 장소를 정해보세요.</p><button class="inbox-primary" @click="closeAllDropdowns(); router.push('/my-trips')">내 여행 둘러보기</button></div>
+            </div>
+            <div v-if="briefingTripId && !briefingLoading && !briefingError" class="inbox-footer">
+              <button class="inbox-primary" @click="closeAllDropdowns(); router.push(`/trips/${briefingTripId}/route`)">여행 지도에서 일정 보기<span class="material-symbols-rounded">arrow_forward</span></button>
             </div>
           </section>
         </div>
         <div class="notifications-dropdown">
           <button type="button" id="header-notif-btn" class="inbox-trigger" :aria-label="`알림, 읽지 않은 알림 ${unreadCount}개`" :aria-expanded="showNotif" aria-controls="header-notif-panel" title="알림" @click.stop="toggleNotif"><HeaderIcon name="bell" :key="bellPulse" /><span v-if="unreadCount" class="inbox-badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span></button>
           <section v-if="showNotif" id="header-notif-panel" class="inbox-panel" aria-label="알림" :aria-busy="notificationsLoading">
-            <div class="inbox-heading"><div><h2>알림 <span v-if="unreadCount" class="inbox-count">{{ unreadCount }}</span></h2></div><TravelCompanion purpose="bell" :key="code" :code="code" /><button class="inbox-icon" aria-label="알림 닫기" @click="closeAllDropdowns"><span class="material-symbols-rounded">close</span></button></div>
+            <div class="inbox-heading">
+              <TravelCompanion purpose="bell" :key="code" :code="code" />
+              <h2>알림 <span v-if="unreadCount" class="inbox-count">{{ unreadCount }}</span></h2>
+              <button class="inbox-icon" aria-label="알림 닫기" @click="closeAllDropdowns"><span class="material-symbols-rounded">close</span></button>
+            </div>
             <div class="inbox-body">
-              <div class="inbox-toolbar"><span>함께하는 여행의 새로운 소식</span><button class="inbox-link" :disabled="!unreadCount || notificationBusy || notificationsLoading" @click="markAllNotificationsRead">모두 읽음</button></div>
+              <div class="inbox-toolbar"><span>여행 소식</span><button class="inbox-link" :disabled="!unreadCount || notificationBusy || notificationsLoading" @click="markAllNotificationsRead">모두 읽음</button></div>
               <div v-if="notificationsError" class="inbox-error" role="alert">{{ notificationsError }} <button class="inbox-link" :disabled="notificationsLoading" @click="loadNotifications(0); refreshUnreadCount()">다시 불러오기</button></div>
               <div v-if="notificationsLoading && !notifications.length" class="inbox-state" role="status">알림을 불러오는 중…</div>
               <div v-else-if="!notifications.length && !notificationsError" class="inbox-state"><span class="material-symbols-rounded">notifications_none</span><strong>새 알림이 없습니다.</strong><p>여행 초대와 투표 소식을 여기서 알려드려요.</p></div>
               <div v-if="notifications.length" class="notification-list">
                 <article v-for="notification in notifications" :key="notification.id" class="notification-item" :class="{ 'is-read': !!notification.readAt }">
                   <button class="notification-open" :disabled="notificationBusy || notificationsLoading" @click.stop="openNotification(notification)">
-                    <span class="notification-actor-column">
-                      <span class="notification-symbol"><img v-if="notification.actor?.profileImageUrl" :src="notification.actor.profileImageUrl" alt="" @error="($event.target as HTMLImageElement).style.display = 'none'" /><span v-else class="material-symbols-rounded">{{ notificationIcon(notification.type) }}</span></span>
-                      <span v-if="notification.actor" class="notification-actor">{{ notification.actor.displayName }}</span>
+                    <span class="notification-symbol">
+                      <span class="material-symbols-rounded" aria-hidden="true">{{ notificationIcon(notification.type) }}</span>
+                      <img v-if="notification.actor?.profileImageUrl" :src="notification.actor.profileImageUrl" alt="" @error="($event.target as HTMLImageElement).style.display = 'none'" />
                     </span>
-                    <span class="notification-copy"><strong class="notification-title">{{ notification.title }}</strong><span v-if="notification.body" class="notification-body">{{ notification.body }}</span><time :datetime="notification.createdAt">{{ notificationTime(notification.createdAt) }}</time><span v-if="!notification.readAt" class="notification-unread">읽지 않음</span></span>
+                    <span class="notification-copy">
+                      <strong class="notification-title">
+                        <span v-if="!notification.readAt" class="notification-unread">읽지 않음</span>{{ notification.title }}
+                      </strong>
+                      <span v-if="notification.body" class="notification-body">{{ notification.body }}</span>
+                      <span class="notification-meta">
+                        <span v-if="notification.actor?.displayName" class="notification-actor" :title="notification.actor.displayName">{{ notification.actor.displayName }}</span>
+                        <time :datetime="notification.createdAt">{{ notificationTime(notification.createdAt) }}</time>
+                      </span>
+                    </span>
                   </button>
                   <button class="notification-dismiss" :disabled="notificationBusy || notificationsLoading" aria-label="알림 삭제" @click.stop="dismissNotification(notification.id)"><span class="material-symbols-rounded">close</span></button>
                 </article>
@@ -714,19 +733,33 @@ async function handleLogout() {
 .inbox-trigger { position:relative; display:grid; place-items:center; width:40px; height:40px; padding:0; border:1px solid transparent; border-radius:50%; color:#427ead; background:#eaf4ff; cursor:pointer; transition:background .2s; }
 .inbox-trigger:hover,.inbox-trigger[aria-expanded=true] { background:#dceeff; border-color:#bdd8ed; }
 .inbox-badge { position:absolute; top:-3px; right:-5px; z-index:2; display:grid; place-items:center; min-width:18px; height:18px; padding:0 4px; border:2px solid #f8fbff; border-radius:20px; background:#427ead; color:white; font-size:10px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1; }
-#header-briefing-panel.inbox-panel,#header-notif-panel.inbox-panel { position:absolute; top:52px; right:0; width:380px !important; padding:0 !important; max-height:min(680px,calc(100dvh - 110px)); overflow:auto; scrollbar-width:thin; z-index:110; background:white; border:1px solid #dfeaf5; border-radius:22px; box-shadow:0 20px 70px #35465a24; color:#35465a; text-align:left; animation:inbox-in .18s ease-out; }
-.inbox-heading { display:flex; align-items:center; justify-content:space-between; padding:22px 22px 16px; background:linear-gradient(140deg,#f0f8ff,#fff); border-bottom:1px solid #eaf0f6; }
-.inbox-body { background:#fff; }
-
-.inbox-heading h2 { margin:6px 0 0; font-size:20px; letter-spacing:-.6px; font-weight:800; }
+#header-briefing-panel.inbox-panel,#header-notif-panel.inbox-panel {
+  --inset:20px;
+  position:absolute; top:52px; right:0; z-index:110;
+  display:flex; flex-direction:column; box-sizing:border-box; width:390px !important;
+  max-height:min(660px,calc(100dvh - 92px)); padding:0 !important;
+  overflow:hidden; white-space:normal; word-break:keep-all; overflow-wrap:anywhere;
+  color:#192c42; text-align:left; background:white; border:1px solid #e3eaf1;
+  border-radius:22px; box-shadow:0 14px 44px #182f4b22,0 2px 6px #182f4b09;
+  animation:inbox-in .18s ease-out;
+}
+.inbox-panel > * { flex:none; min-width:0 }
+.inbox-panel .inbox-body { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#cdd7e1 transparent }
+.inbox-heading { display:grid; grid-template-columns:42px minmax(0,1fr) 32px; gap:6px; align-items:center; padding:10px 16px; background:linear-gradient(105deg,#f8fbff,#eaf5ff); border-bottom:1px solid #e4ebf3 }
+.inbox-heading h2 { display:flex; flex-wrap:wrap; align-items:center; gap:7px; font:inherit; font-size:18px; font-weight:800; line-height:1.35; letter-spacing:-.04em; margin:0 }
+.inbox-heading .companion { width:100%; align-self:end }
+.inbox-heading .companion[data-companion=DEFAULT] { width:82%; place-self:center end }
 .inbox-icon,.notification-dismiss { display:grid; place-items:center; flex-shrink:0; width:30px; height:30px; border:0; border-radius:50%; background:transparent; color:#71869a; cursor:pointer; }
 .inbox-icon:hover,.notification-dismiss:hover { background:#eaf4ff; color:#427ead; }
 .inbox-icon span,.notification-dismiss span { font-size:18px; }
-.inbox-count { color:#427ead; font-size:14px; margin-left:4px; }
-.inbox-toolbar { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:12px 20px; color:#71869a; font-size:11px; }
-.inbox-link { background:none; border:0; padding:6px 0; color:#427ead; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; }
+.inbox-count { padding:2px 7px; color:#1667bf; background:#deedff; font-size:12px; border-radius:10px }
+.inbox-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px var(--inset); color:#536679; font-size:13px; border-bottom:1px solid #edf0f5 }
+.inbox-link { background:none; border:0; padding:7px 0; color:#1265be; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap }
+.inbox-footer { border-top:1px solid #edf0f5; padding:14px var(--inset) }
+.inbox-footer .inbox-primary { width:100%; margin:0; background:#156ed8; font-size:14px }
 .inbox-panel button:disabled { opacity:.45; cursor:default; }
-.inbox-panel button:focus-visible,.inbox-trigger:focus-visible { outline:2px solid #427ead; outline-offset:3px; }
+.inbox-panel button:focus-visible,.inbox-trigger:focus-visible { outline:2px solid #427ead; outline-offset:2px; }
+.inbox-panel .notification-open:focus-visible { outline-offset:-2px }
 .inbox-state { display:flex; flex-direction:column; align-items:center; padding:32px 22px; gap:12px; text-align:center; color:#71869a; font-size:13px; }
 .inbox-state > .material-symbols-rounded { font-size:34px; padding:16px; border-radius:24px; background:#f0f7fe; color:#79a2c1; }
 .inbox-state strong { color:#35465a; font-size:14px; }
@@ -735,38 +768,45 @@ async function handleLogout() {
 .inbox-primary:hover { background:#356c97; }
 .inbox-primary span { font-size:18px; }
 .inbox-state .inbox-primary { width:100%; margin:8px 0 0; }
-.briefing-summary { margin:18px 20px 6px; padding:16px; background:#f5f9fd; border:1px solid #e6eff7; border-radius:16px; }
-.briefing-date { color:#427ead; font-size:11px; font-weight:700; }
-.briefing-summary h3 { margin:8px 0; font-size:17px; font-weight:750; }
-.briefing-summary p { margin:0; color:#71869a; font-size:12px; }
-.briefing-timeline { list-style:none; margin:0; padding:8px 20px; }
-.briefing-timeline li { display:flex; align-items:center; gap:12px; position:relative; padding:12px 0; }
-.briefing-timeline li:not(:last-child)::after { content:''; position:absolute; left:13px; top:43px; bottom:-11px; width:1px; background:#dfeaf5; }
-.briefing-step { flex-shrink:0; display:grid; place-items:center; width:27px; height:27px; border-radius:50%; color:#427ead; background:#eaf4ff; font-size:11px; font-weight:800; }
-.briefing-timeline li > div { flex:1; min-width:0; }
-.briefing-timeline strong { font-size:13px; }
-.briefing-timeline p { font-size:11px; color:#71869a; margin:5px 0 0; line-height:1.5; }
-.briefing-timeline img { width:48px; height:48px; object-fit:cover; border-radius:10px; }
-.notification-list { display:grid; gap:8px; padding:0 12px 14px; }
-.notification-item { position:relative; border:1px solid #e3edf6; border-radius:14px; background:#f2f8fe; }
-.notification-item.is-read { background:#fff; border-color:#edf1f5; }
-.notification-open { display:flex; align-items:flex-start; gap:10px; width:100%; padding:14px 34px 14px 12px; border:0; background:none; color:inherit; text-align:left; cursor:pointer; }
-.notification-open:hover { background:#eaf4ff66; border-radius:14px; }
-.notification-symbol { width:34px; height:34px; flex-shrink:0; display:grid; place-items:center; background:white; border-radius:12px; color:#588eb7; }
-.notification-symbol img { width:34px; height:34px; object-fit:cover; border-radius:12px; }
-.notification-symbol > span { font-size:20px; }
-.notification-actor-column { display:flex; flex:0 0 54px; min-width:0; flex-direction:column; align-items:center; gap:5px; }
-.notification-actor { display:-webkit-box; width:100%; overflow:hidden; color:#74899a; font-size:10px; font-weight:650; line-height:1.35; text-align:center; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-.notification-copy { display:flex; flex-direction:column; gap:5px; min-width:0; }
-.notification-title { font-size:13px; line-height:1.5; }
-.notification-body { font-size:12px; color:#647c92; line-height:1.6; overflow-wrap:anywhere; }
-.notification-copy time { font-size:10px; color:#8496a6; }
-.notification-unread { font-size:10px; color:#427ead; font-weight:700; }
-.notification-dismiss { position:absolute; top:8px; right:5px; }
+.briefing-summary { margin:0 var(--inset); padding:18px 0 16px; border-bottom:1px solid #edf0f5 }
+.briefing-date { color:#1565bc; font-size:13px; font-weight:700 }
+.briefing-summary h3 { margin:6px 0; font:inherit; font-weight:750; font-size:18px; line-height:1.45; letter-spacing:-.035em }
+.briefing-summary p { margin:0; color:#617388; font-size:13px }
+.briefing-timeline { list-style:none; margin:0; padding:5px var(--inset) }
+.briefing-timeline li { display:flex; gap:11px; align-items:flex-start; position:relative; padding:13px 0 }
+.briefing-timeline li:not(:last-child)::after { content:''; position:absolute; left:12px; top:42px; bottom:-10px; width:1px; background:#dce6f0 }
+.briefing-step { flex:none; display:grid; place-items:center; width:25px; height:25px; border-radius:50%; background:#eaf3ff; color:#1766bc; font-size:12px; font-weight:750 }
+.briefing-timeline li > div { flex:1; min-width:0 }
+.briefing-timeline strong,.notification-title { display:block; font-size:15px; font-weight:730; line-height:1.55; letter-spacing:-.025em }
+.briefing-timeline p,.notification-body { display:block; margin:3px 0 0; font-size:13px; color:#566a80; line-height:1.55 }
+.briefing-timeline img { flex:none; width:54px; height:48px; object-fit:cover; border-radius:10px }
+.notification-item { display:grid; grid-template-columns:minmax(0,1fr) 32px; padding:0 10px 0 var(--inset); background:white }
+.notification-item + .notification-item { border-top:1px solid #edf0f5 }
+.notification-item:hover { background:#f8fafd }
+.notification-open { position:relative; display:grid; grid-template-columns:36px minmax(0,1fr); gap:12px; width:100%; padding:16px 4px 16px 0; border:0; background:none; text-align:left; white-space:normal; overflow-wrap:anywhere; word-break:keep-all; color:inherit; cursor:pointer }
+.notification-symbol { position:relative; display:grid; place-items:center; width:36px; height:36px; background:#edf5ff; border-radius:50%; color:#2672c9 }
+.notification-symbol img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:inherit }
+.notification-symbol > span { font-size:19px }
+.notification-copy { min-width:0 }
+.notification-meta { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; margin-top:7px; font-size:12px; line-height:1.5; color:#647589 }
+.notification-actor { max-width:min(45%,calc(100% - 108px)); white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-weight:650 }
+.notification-meta time { white-space:nowrap }
+.notification-unread { position:absolute; left:27px; top:16px; width:8px; height:8px; outline:2px solid white; overflow:hidden; font-size:0; background:#1477e4; border-radius:50% }
+.notification-item.is-read .notification-title { color:#526579; font-weight:650 }
+.notification-item.is-read .notification-symbol { background:#f0f3f6; color:#6b7e91 }
+.notification-dismiss { margin-top:11px }
+.notification-list .inbox-more { width:100%; border:0; border-top:1px solid #edf0f5 }
 .inbox-more { border:1px solid #dfeaf5; background:white; padding:11px; border-radius:12px; color:#427ead; font-size:12px; cursor:pointer; }
 .inbox-error { padding:10px 20px; background:#fff5f3; color:#aa5348; font-size:12px; line-height:1.6; }
 @keyframes inbox-in { from { opacity:0; transform:translateY(-5px); } to { opacity:1; transform:translateY(0); } }
-@media (max-width:600px) { #header-briefing-panel.inbox-panel,#header-notif-panel.inbox-panel { position:fixed; top:126px; left:12px; right:12px; width:auto !important; max-height:calc(100dvh - 145px); } }
+@media (max-width:600px) { #header-briefing-panel.inbox-panel,#header-notif-panel.inbox-panel { --inset:15px; position:fixed; top:82px; left:10px; right:10px; width:auto !important; max-height:calc(100dvh - 96px); } }
+@media(max-width:480px) {
+  #header-briefing-panel.inbox-panel,#header-notif-panel.inbox-panel { top:122px; max-height:calc(100dvh - 136px) }
+  .inbox-heading { grid-template-columns:36px minmax(0,1fr) 32px; gap:5px; padding:10px 12px }
+  .inbox-heading h2 { font-size:16px }
+  .briefing-timeline img { width:42px; height:42px }
+  .notification-open { gap:8px }
+}
 @media (prefers-reduced-motion:reduce) { .inbox-panel { animation:none !important; } }
 </style>
 <style scoped>
@@ -822,42 +862,5 @@ async function handleLogout() {
 #header-profile-panel.profile-menu { width:288px !important; padding:0 !important; border:1px solid #dfe7ee !important; border-radius:22px !important; box-shadow:0 14px 40px rgb(51 100 138 / 14%) !important; }
 
 
-.inbox-heading { position:sticky; top:0; z-index:2; min-height:82px; padding:18px 16px 18px 22px;
-  background:linear-gradient(115deg,#e5f6ff,#bde6ff); overflow:hidden; color:#102f51 }
-.inbox-heading .companion { position:absolute; width:80px; right:58px; bottom:0 }
-.inbox-heading .companion[data-companion=DEFAULT] { width:60px; right:68px; bottom:10px }
-.inbox-heading::before { content:''; position:absolute; width:65px; height:26px; border-radius:50px; background:#ffffff80; bottom:-10px; right:111px; box-shadow:22px -10px 0 1px #ffffff80,64px 0 0 5px #ffffff80 }
-.inbox-heading h2 { margin:0; display:flex; align-items:center; gap:6px }
-.inbox-count { font-size:13px; border-radius:10px; padding:3px 7px; background:#fff; color:#1469bf }
-.inbox-icon { background:#ffffffab; color:#325979; width:34px; height:34px }
-.inbox-toolbar { font-size:12px; color:#536e88 }
-.inbox-primary { background:#1675db; font-size:14px; border-radius:15px }
-.inbox-primary:hover { background:#105dbb }
-.inbox-link,.inbox-more { color:#1265be }
-.briefing-summary { padding:0 0 16px; border:0; border-radius:0; background:white; border-bottom:1px solid #e2edf7 }
-.briefing-summary h3 { font-size:20px; color:#112e50; overflow-wrap:anywhere }
-.briefing-date { font-size:13px; color:#136ed1 }
-.briefing-step { background:#e2f1ff; color:#125fba; font-size:13px }
-.briefing-timeline li:not(:last-child)::after { top:calc(50% + 16px); bottom:calc(-50% + 16px); background:#9bccff }
-.briefing-timeline img { width:68px; height:48px }
-.briefing-timeline strong,.notification-title { color:#163556; font-size:15px; overflow-wrap:anywhere }
-.briefing-timeline p,.notification-body { color:#4f6981; font-size:13px; overflow-wrap:anywhere }
-.notification-list { gap:0 }
-.notification-item,.notification-item.is-read { border:none; background:white; border-radius:0; border-top:1px solid #e5eef7 }
-.notification-open { padding:16px 36px 16px 6px; gap:8px }
-.notification-open:hover { background:#f4faff }
-.notification-copy time { font-size:12px; color:#587289 }
-.notification-symbol { background:#e5f3ff; color:#1572d3; width:36px; height:36px }
-.notification-unread { position:absolute; left:10px; top:15px; width:10px; height:10px; color:transparent;
-  overflow:hidden; background:#2188ff; border-radius:50%; outline:2px solid white }
-.notification-item.is-read .notification-symbol { color:#69849a; background:#eff4f8 }
-.notification-dismiss { top:11px }
 .profile-menu-heading { background:linear-gradient(110deg,#eef9ff,#d7f0ff) }
-@media(max-width:380px) {
-  .inbox-heading { padding-inline:14px }
-  .inbox-heading h2 { font-size:16px }
-  .inbox-heading .companion { width:62px; right:46px; bottom:1px }
-  .inbox-heading .companion[data-companion=DEFAULT] { width:44px; right:50px; bottom:16px }
-  .briefing-timeline img { width:50px }
-}
 </style>
