@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import '@/styles/mypage.css'
 import AppShell from '@/components/layout/AppShell.vue'
 import { useModal } from '@/composables/useModal'
 import { useAuthStore } from '@/stores/auth.store'
+import TravelCompanion from '@/components/layout/TravelCompanion.vue'
+import { useTravelType } from '@/composables/useTravelType'
 import { userApi } from '@/api/user.api'
 import { mediaApi } from '@/api/media.api'
 import { IMAGE_UPLOAD_ACCEPT, prepareImageUpload } from '@/utils/imageUpload'
@@ -27,6 +29,7 @@ const toast = useToast()
 
 // store.user가 있으면 우선
 const displayUser = computed(() => auth.user ?? {} as any)
+const { code: travelCode } = useTravelType()
 const displayName = computed(() => displayUser.value.displayName || '사용자')
 const displayEmail = computed(() => displayUser.value.email || '')
 // bio가 없으면 빈 문자열 (빈 경우 템플릿에서 v-if로 숨김)
@@ -195,6 +198,15 @@ const photoNotice = ref<string | null>(null)
 const pendingProfilePhoto = ref<File | null>(null)
 const pendingProfilePhotoUrl = ref<string | null>(null)
 const photoPreparing = ref(false)
+const useDefaultPhoto = ref(false)
+function chooseDefaultPhoto() {
+  photoSelectionId++
+  if (pendingProfilePhotoUrl.value) URL.revokeObjectURL(pendingProfilePhotoUrl.value)
+  pendingProfilePhoto.value = null
+  pendingProfilePhotoUrl.value = null
+  useDefaultPhoto.value = true
+  photoNotice.value = '저장하면 기본 프로필로 변경돼요.'
+}
 let photoSelectionId = 0
 function triggerPhotoPicker() {
   photoNotice.value = null
@@ -215,6 +227,7 @@ async function onPhotoSelected(e: Event) {
     const prepared = await prepareImageUpload(file, 'PROFILE_IMAGE')
     if (selectionId !== photoSelectionId) return
     pendingProfilePhoto.value = prepared
+    useDefaultPhoto.value = false
     pendingProfilePhotoUrl.value = URL.createObjectURL(prepared)
     photoNotice.value = '저장 버튼을 누르면 사진이 변경됩니다.'
   } catch (error) {
@@ -232,7 +245,14 @@ function syncProfileForm() {
 
 // 모달이 열릴 때만 폼 초기값 동기화.
 // watchEffect를 쓰면 fetchUser() 지연 해결 시 사용자가 입력한 값을 덮어쓴다.
+watch(() => !isLoading.value && router.currentRoute?.value.query.edit === 'photo', requested => {
+  if (!requested) return
+  openProfileEdit()
+  void router.replace('/mypage')
+}, { flush: 'post' })
+
 function openProfileEdit() {
+  useDefaultPhoto.value = false
   photoSelectionId++
   photoPreparing.value = false
   if (pendingProfilePhotoUrl.value) URL.revokeObjectURL(pendingProfilePhotoUrl.value)
@@ -257,7 +277,7 @@ const profileSaving = ref(false)
 const profileError = ref<string | null>(null)
 
 async function saveProfile() {
-  if (photoPreparing.value) return
+  if (photoPreparing.value || profileSaving.value) return
   profileSaving.value = true
   profileError.value = null
   let savingPhoto = false
@@ -274,6 +294,10 @@ async function saveProfile() {
     }
     const updatedUser = await userApi.updateMe(payload)
     auth.user = updatedUser
+    if (useDefaultPhoto.value && updatedUser.profileImageUrl) {
+      await userApi.resetProfileImage()
+      auth.user = { ...updatedUser, profileImageUrl: null, profileMediaFileId: null }
+    }
     if (pendingProfilePhotoUrl.value) URL.revokeObjectURL(pendingProfilePhotoUrl.value)
     pendingProfilePhoto.value = null
     pendingProfilePhotoUrl.value = null
@@ -423,7 +447,7 @@ function handleUserClick(userId: string) {
                     }"
                   >
                     <img v-if="displayUser.profileImageUrl" :src="displayUser.profileImageUrl" alt="프로필 이미지" style="width: 100%; height: 100%; object-fit: cover;">
-                    <span v-else>{{ displayName.charAt(0) }}</span>
+                    <TravelCompanion v-else :code="travelCode" />
                   </span>
                 </div>
               </div>
@@ -638,14 +662,16 @@ function handleUserClick(userId: string) {
           <!-- 아바타 변경 -->
           <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 28px;">
             <div style="width: 72px; height: 72px; border-radius: 50%; background: var(--violet); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 28px; font-weight: 800; flex-shrink: 0; overflow: hidden;">
-              <img v-if="pendingProfilePhotoUrl || displayUser.profileImageUrl" :src="pendingProfilePhotoUrl || displayUser.profileImageUrl" alt="프로필 이미지 미리보기" style="width: 100%; height: 100%; object-fit: cover;">
-              <span v-else>{{ displayName.charAt(0) }}</span>
+              <img v-if="!useDefaultPhoto && (pendingProfilePhotoUrl || displayUser.profileImageUrl)" :src="pendingProfilePhotoUrl || displayUser.profileImageUrl" alt="프로필 이미지 미리보기" style="width: 100%; height: 100%; object-fit: cover;">
+              <TravelCompanion v-else :code="travelCode" />
             </div>
             <div>
               <button type="button" style="padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 13px; font-weight: 700; cursor: pointer; color: var(--ink); transition: all 0.2s;" @click="triggerPhotoPicker">
                 <span class="material-symbols-rounded" style="font-size: 16px; vertical-align: middle; margin-right: 4px;">photo_camera</span>사진 변경
               </button>
               <input ref="photoInput" type="file" :accept="IMAGE_UPLOAD_ACCEPT" style="display: none;" @change="onPhotoSelected" />
+              <button v-if="!useDefaultPhoto && (displayUser.profileImageUrl || pendingProfilePhotoUrl)" type="button"
+                :disabled="photoPreparing || profileSaving" class="default-photo" @click="chooseDefaultPhoto">기본 프로필로 변경</button>
               <p v-if="photoNotice" style="margin: 8px 0 0; font-size: 12px; color: var(--muted); font-weight: 600;">{{ photoNotice }}</p>
             </div>
           </div>
@@ -712,6 +738,7 @@ function handleUserClick(userId: string) {
 </template>
 
 <style scoped>
+.default-photo { display:block; padding:9px 0; color:#1766ae; font-weight:700; font-size:13px }
 /* 빈 상태 박스 — 데이터 없는 섹션 공통 사용 */
 .mypage-empty-state {
   display: flex;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useTravelType } from '@/composables/useTravelType'
 
 const titles = ['투명한 여름 바다','벚꽃 핀 한옥길','숲을 달리는 기차','창가의 브런치','불빛 가득한 서울','산 위에서 맞는 아침','숲속 해먹','북적이는 야시장','강 위의 카약','동네 책방','바다 앞 아이스크림','안개 낀 차밭','도자기 공방','노을빛 도심','바닷가 등대','야생화 트레킹']
 const groups = [0,1,2,3,1,2,0,3,2,1,3,0,3,1,0,2] as const
@@ -8,18 +9,34 @@ const types = [
   { code:'SNAP', name:'찰칵 햄스터', story:'낯선 골목과 빛이 예쁜 순간을 찾아다녀요. 목적지까지 가는 길에도 사진을 찍을 시간이 필요해요.', search:'야경' },
   { code:'TREK', name:'탐험 공룡', story:'새로운 길에 들어설 때 설레요. 기차를 타고 떠나거나 직접 몸을 움직이는 경험을 좋아해요.', search:'트레킹' },
   { code:'BITE', name:'한입 토끼', story:'동네의 맛과 손으로 만드는 경험에 끌려요. 작은 카페나 공방 한 곳이 여행의 이유가 되기도 해요.', search:'카페' },
-]
+] as const
+const { code, save } = useTravelType()
 const emit = defineEmits<{ search: [keyword: string] }>()
 const dialog = ref<HTMLDialogElement>()
 const selected = ref<number[]>([])
 const done = ref(false)
+watch(code, value => {
+  done.value = !!value
+  selected.value = []
+}, { immediate: true })
 const winner = computed(() => {
+  if (!selected.value.length && code.value) return types.findIndex(type => type.code === code.value)
   const votes = selected.value.map(index => groups[index]!)
   const count = (id: number) => votes.filter(v => v === id).length
   // 동점이면 먼저 선택한 풍경을 우선한다.
   return votes.sort((a,b) => count(b) - count(a))[0] ?? 0
 })
 const result = computed(() => types[winner.value]!)
+const pending = ref(false)
+const failed = ref(false)
+async function finish() {
+  pending.value = true
+  failed.value = false
+  done.value = true
+  try { await save(result.value.code) }
+  catch { failed.value = true }
+  finally { pending.value = false }
+}
 function position(index: number, size = 2) {
   return (index % size * 100 / (size - 1)) + '% ' + (Math.floor(index / size) * 100 / (size - 1)) + '%'
 }
@@ -53,7 +70,7 @@ function toggle(index: number) {
             <b v-if="selected.includes(i)">{{ selected.indexOf(i)+1 }}</b>
           </button>
         </div>
-        <button type="button" class="primary travel-result" :disabled="selected.length !== 4" @click="done = true">내 여행 타입 보기 · {{ selected.length }}/4</button>
+        <button type="button" class="primary travel-result" :disabled="selected.length !== 4" @click="finish">내 여행 타입 보기 · {{ selected.length }}/4</button>
       </template>
       <div v-else class="ticket" aria-live="polite">
         <small>나의 여행 탑승권</small>
@@ -68,7 +85,8 @@ function toggle(index: number) {
           </div>
         </div>
         <button type="button" class="primary" @click="dialog?.close(); emit('search',result.search)">#{{ result.search }} 여행지 둘러보기 →</button>
-        <button type="button" class="travel-reset" @click="done=false; selected=[]">다시 검사하기</button>
+        <p v-if="failed" role="alert">결과를 저장하지 못했어요. <button type="button" @click="finish">다시 저장</button></p>
+        <button type="button" :disabled="pending" class="travel-reset" @click="done=false; selected=[]">다시 검사하기</button>
       </div>
     </dialog>
   </section>

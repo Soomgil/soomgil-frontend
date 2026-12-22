@@ -13,10 +13,18 @@ import logoUrl from '@/assets/images/soomgil_text_logo.png'
 import { useLocale } from '@/i18n'
 import { resolveWebSocketUrl, StompTransport } from '@/realtime/stompTransport'
 
+import HeaderIcon from './HeaderIcon.vue'
+
+import TravelCompanion from './TravelCompanion.vue'
+import { useTravelType } from '@/composables/useTravelType'
+
+const { code, refresh: refreshType } = useTravelType()
+const profileFailed = ref(false)
 const route = useRoute()
 defineProps<{ immersive?: boolean; paper?: boolean }>()
 const router = useRouter()
 const auth = useAuthStore()
+watch(() => auth.user?.profileImageUrl, () => { profileFailed.value = false })
 const { isDarkMode, toggleTheme } = useTheme()
 const { t } = useLocale()
 
@@ -114,6 +122,10 @@ const notificationsLoading = ref(false)
 const notificationsError = ref('')
 const notificationPage = ref<PageMeta | null>(null)
 const unreadCount = ref(0)
+const bellPulse = ref(0)
+watch(unreadCount, (current, previous) => {
+  if (current > previous) bellPulse.value++
+})
 const notificationBusy = ref(false)
 let sessionVersion = 0
 let countRequest = 0
@@ -333,6 +345,7 @@ function handleClickOutside(e: MouseEvent) {
 
 let notificationTimer: ReturnType<typeof setInterval> | undefined
 function refreshInbox() {
+  if (document.visibilityState !== 'hidden') void refreshType()
   if (document.visibilityState === 'hidden' || !auth.isAuthenticated || notificationBusy.value) return
   void refreshUnreadCount()
   if (showNotif.value && (!notificationPage.value || notificationPage.value.page === 0)) void loadNotifications(0)
@@ -382,7 +395,8 @@ function handleEscape(event: KeyboardEvent) {
   closeAllDropdowns()
   document.getElementById(target)?.focus()
 }
-watch(() => [auth.isAuthenticated, auth.user?.id], () => {
+watch([() => auth.isAuthenticated, () => auth.user?.id], () => {
+  void refreshType(true)
   sessionVersion++
   countRequest++
   notifications.value = []
@@ -518,11 +532,11 @@ async function handleLogout() {
         <!-- 일정과 알림은 같은 여행 수첩 스타일로 표시한다. -->
         <div class="briefing-dropdown">
           <button type="button" id="header-briefing-btn" class="inbox-trigger" :aria-label="`오늘 일정 브리핑, 예정 여행 ${briefingCount}개`" :aria-expanded="showBriefing" aria-controls="header-briefing-panel" title="오늘 일정 브리핑" @click.stop="toggleBriefing">
-            <span class="material-symbols-rounded">event_note</span>
+            <HeaderIcon name="calendar" />
             <span v-if="briefingCount" class="inbox-badge">{{ briefingCount > 99 ? '99+' : briefingCount }}</span>
           </button>
           <section v-if="showBriefing" id="header-briefing-panel" class="inbox-panel" aria-label="일정 브리핑" :aria-busy="briefingLoading">
-            <div class="inbox-heading"><div><span class="inbox-eyebrow">YOUR NEXT JOURNEY</span><h2>{{ briefingDate && !briefingIsToday ? '다가오는 여행' : '오늘 일정 브리핑' }} <span v-if="briefingCount" class="inbox-count">{{ briefingCount }}</span></h2></div><button class="inbox-icon" aria-label="브리핑 닫기" @click="closeAllDropdowns"><span class="material-symbols-rounded">close</span></button></div>
+            <div class="inbox-heading"><div><h2>{{ briefingDate && !briefingIsToday ? '다가오는 여행' : '오늘 일정 브리핑' }} <span v-if="briefingCount" class="inbox-count">{{ briefingCount }}</span></h2></div><TravelCompanion purpose="calendar" :key="code" :code="code" /><button class="inbox-icon" aria-label="브리핑 닫기" @click="closeAllDropdowns"><span class="material-symbols-rounded">close</span></button></div>
             <div class="inbox-body">
               <div v-if="briefingLoading" class="inbox-state" role="status"><span class="material-symbols-rounded">travel_explore</span><strong>여행 일정을 펼치는 중이에요</strong></div>
               <div v-else-if="briefingError" class="inbox-state" role="alert"><strong>{{ briefingError }}</strong><button class="inbox-link" @click="loadBriefing">다시 시도</button></div>
@@ -538,9 +552,9 @@ async function handleLogout() {
           </section>
         </div>
         <div class="notifications-dropdown">
-          <button type="button" id="header-notif-btn" class="inbox-trigger" :aria-label="`알림, 읽지 않은 알림 ${unreadCount}개`" :aria-expanded="showNotif" aria-controls="header-notif-panel" title="알림" @click.stop="toggleNotif"><span class="material-symbols-rounded">notifications</span><span v-if="unreadCount" class="inbox-badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span></button>
+          <button type="button" id="header-notif-btn" class="inbox-trigger" :aria-label="`알림, 읽지 않은 알림 ${unreadCount}개`" :aria-expanded="showNotif" aria-controls="header-notif-panel" title="알림" @click.stop="toggleNotif"><HeaderIcon name="bell" :key="bellPulse" /><span v-if="unreadCount" class="inbox-badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span></button>
           <section v-if="showNotif" id="header-notif-panel" class="inbox-panel" aria-label="알림" :aria-busy="notificationsLoading">
-            <div class="inbox-heading"><div><span class="inbox-eyebrow">TRAVEL TOGETHER</span><h2>알림 <span v-if="unreadCount" class="inbox-count">{{ unreadCount }}</span></h2></div><button class="inbox-icon" aria-label="알림 닫기" @click="closeAllDropdowns"><span class="material-symbols-rounded">close</span></button></div>
+            <div class="inbox-heading"><div><h2>알림 <span v-if="unreadCount" class="inbox-count">{{ unreadCount }}</span></h2></div><TravelCompanion purpose="bell" :key="code" :code="code" /><button class="inbox-icon" aria-label="알림 닫기" @click="closeAllDropdowns"><span class="material-symbols-rounded">close</span></button></div>
             <div class="inbox-body">
               <div class="inbox-toolbar"><span>함께하는 여행의 새로운 소식</span><button class="inbox-link" :disabled="!unreadCount || notificationBusy || notificationsLoading" @click="markAllNotificationsRead">모두 읽음</button></div>
               <div v-if="notificationsError" class="inbox-error" role="alert">{{ notificationsError }} <button class="inbox-link" :disabled="notificationsLoading" @click="loadNotifications(0); refreshUnreadCount()">다시 불러오기</button></div>
@@ -565,16 +579,17 @@ async function handleLogout() {
 
         <!-- Profile -->
         <div class="profile-dropdown" style="position:relative;">
-          <button type="button" id="header-profile-btn" class="header-profile-trigger" :aria-expanded="showProfile" aria-controls="header-profile-panel" title="내 프로필" @click.stop="toggleProfile">
-            <img v-if="auth.user?.profileImageUrl" :src="auth.user.profileImageUrl" alt="내 프로필 사진" style="width:100%;height:100%;object-fit:cover;" @error="($event.target as HTMLImageElement).style.display = 'none'" />
-            <template v-else>{{ auth.user?.displayName?.charAt(0) || 'U' }}</template>
+          <button type="button" id="header-profile-btn" aria-label="내 프로필" class="header-profile-trigger" :aria-expanded="showProfile" aria-controls="header-profile-panel" title="내 프로필" @click.stop="toggleProfile">
+            <img v-if="auth.user?.profileImageUrl && !profileFailed" :src="auth.user.profileImageUrl" alt="내 프로필 사진" style="width:100%;height:100%;object-fit:cover;" @error="profileFailed = true" />
+            <TravelCompanion v-else :key="code" :code="code" />
           </button>
           <div id="header-profile-panel" class="header-dropdown-panel profile-menu" :class="{ 'is-open': showProfile }" aria-label="프로필 메뉴">
             <div class="profile-menu-heading">
-              <span class="profile-menu-avatar"><img v-if="auth.user?.profileImageUrl" :src="auth.user.profileImageUrl" alt="" @error="($event.target as HTMLImageElement).style.display = 'none'" /><span v-else>{{ auth.user?.displayName?.charAt(0) || 'U' }}</span></span>
+              <span class="profile-menu-avatar"><img v-if="auth.user?.profileImageUrl && !profileFailed" :src="auth.user.profileImageUrl" alt="" @error="profileFailed = true" /><TravelCompanion v-else :key="code" :code="code" /></span>
               <div class="profile-menu-identity"><strong>{{ auth.user?.displayName || '사용자' }}</strong><span>{{ auth.user?.email || '이메일 미확인' }}</span></div>
             </div>
             <div class="profile-menu-links">
+              <a href="/mypage?edit=photo" class="profile-item-link" @click.prevent="closeAllDropdowns(); router.push('/mypage?edit=photo')"><span class="material-symbols-rounded" aria-hidden="true">add_a_photo</span>프로필 사진 변경<span class="material-symbols-rounded profile-link-arrow" aria-hidden="true">chevron_right</span></a>
               <a href="/mypage" class="profile-item-link" @click.prevent="closeAllDropdowns(); router.push('/mypage')"><span class="material-symbols-rounded" aria-hidden="true">person</span>{{ t('common.myPage') }}<span class="material-symbols-rounded profile-link-arrow" aria-hidden="true">chevron_right</span></a>
               <a href="/settings" class="profile-item-link" @click.prevent="closeAllDropdowns(); router.push('/settings')"><span class="material-symbols-rounded" aria-hidden="true">settings</span>{{ t('common.settings') }}<span class="material-symbols-rounded profile-link-arrow" aria-hidden="true">chevron_right</span></a>
               <a href="#" class="profile-item-link profile-logout" @click.prevent="handleLogout"><span class="material-symbols-rounded" aria-hidden="true">logout</span>{{ t('auth.logout') }}</a>
@@ -702,7 +717,7 @@ async function handleLogout() {
 #header-briefing-panel.inbox-panel,#header-notif-panel.inbox-panel { position:absolute; top:52px; right:0; width:380px !important; padding:0 !important; max-height:min(680px,calc(100dvh - 110px)); overflow:auto; scrollbar-width:thin; z-index:110; background:white; border:1px solid #dfeaf5; border-radius:22px; box-shadow:0 20px 70px #35465a24; color:#35465a; text-align:left; animation:inbox-in .18s ease-out; }
 .inbox-heading { display:flex; align-items:center; justify-content:space-between; padding:22px 22px 16px; background:linear-gradient(140deg,#f0f8ff,#fff); border-bottom:1px solid #eaf0f6; }
 .inbox-body { background:#fff; }
-.inbox-eyebrow { font-size:9px; letter-spacing:.17em; color:#718fa7; font-weight:700; }
+
 .inbox-heading h2 { margin:6px 0 0; font-size:20px; letter-spacing:-.6px; font-weight:800; }
 .inbox-icon,.notification-dismiss { display:grid; place-items:center; flex-shrink:0; width:30px; height:30px; border:0; border-radius:50%; background:transparent; color:#71869a; cursor:pointer; }
 .inbox-icon:hover,.notification-dismiss:hover { background:#eaf4ff; color:#427ead; }
@@ -764,19 +779,21 @@ async function handleLogout() {
 .paper-header .nav .nav-indicator.is-ready { transition:transform .36s cubic-bezier(.22,1,.36,1),width .36s cubic-bezier(.22,1,.36,1),height .2s ease,opacity .16s ease; }
 .paper-header .nav-indicator::after { display:none; }
 .paper-header .nav a:focus-visible { outline:2px solid #487db5; outline-offset:-3px; }
-.paper-header .inbox-trigger, .paper-header .header-profile-trigger { display:grid; place-items:center; width:40px; height:40px; padding:0; border:1px solid #dce4ea; border-radius:50%; color:#607789; background:#eef2f5; box-shadow:0 2px 5px rgb(75 91 103 / 4%); cursor:pointer; transition:background .2s,border-color .2s,color .2s,box-shadow .2s; }
-.paper-header #header-briefing-btn { color:#647c6b; background:#eef3ef; border-color:#dde7e0; }
-.paper-header #header-notif-btn { color:#607789; background:#eef2f5; border-color:#dce4ea; }
-.paper-header .header-profile-trigger { overflow:hidden; color:#6f746f; font-size:14px; font-weight:800; background:#f4f1ed; border-color:#e5dfd8; }
-.paper-header .header-profile-trigger:focus-visible { outline:2px solid #487db5; outline-offset:3px; }
-.paper-header #header-briefing-btn:hover { color:#526d5a; background:#e5eee8; border-color:#cfddd3; }
-.paper-header #header-notif-btn:hover { color:#536d80; background:#e6edf2; border-color:#cedae2; }
-.paper-header .header-profile-trigger:hover { color:#626a64; background:#ede8e1; border-color:#d8cec2; }
-.paper-header #header-briefing-btn[aria-expanded=true] { color:#486753; background:#dfeae2; border-color:#c6d8cb; }
-.paper-header #header-notif-btn[aria-expanded=true] { color:#4b667a; background:#e1e9ef; border-color:#c5d3dd; }
-.paper-header .header-profile-trigger[aria-expanded=true] { color:#5d6d78; background:#f2eee8; border-color:#8095a5; box-shadow:0 0 0 2px rgb(128 149 165 / 14%); }
-.paper-header .inbox-badge { background:#c97972; }
-.paper-header .header-actions .material-symbols-rounded { filter:none; }
+.paper-header .inbox-trigger,.paper-header .header-profile-trigger {
+  display:grid; place-items:center; width:42px; height:42px; padding:0; border:0; border-radius:14px;
+  background:transparent; cursor:pointer; transition:background .18s,box-shadow .18s;
+}
+.paper-header .header-profile-trigger { overflow:hidden; border-radius:50%; background:#e2f4ff; color:#215c9b; font-weight:800 }
+.paper-header :is(.inbox-trigger,.header-profile-trigger):hover { background:#eaf6ff }
+.paper-header :is(.inbox-trigger,.header-profile-trigger)[aria-expanded=true] {
+  background:linear-gradient(#e0f5ff,#bde5ff); box-shadow:inset 0 0 0 1px #aedfff,0 3px 9px #479cde22;
+}
+.paper-header .header-profile-trigger:focus-visible { outline:2px solid #237adb; outline-offset:3px }
+.paper-header .inbox-badge { background:#f44965; right:-2px; top:-2px; color:white; border-color:white }
+.paper-header .header-actions .material-symbols-rounded { filter:none }
+@media(max-width:480px) {
+  .paper-header .inbox-trigger,.paper-header .header-profile-trigger { width:38px; height:38px }
+}
 .paper-header .header-actions > .btn { border-radius:999px; box-shadow:none; }
 .paper-header .header-actions > .btn.primary { background:#487db5; color:white; }
 .paper-header .header-actions > .btn.primary:hover { background:#396a9e; }
@@ -804,121 +821,43 @@ async function handleLogout() {
 <style scoped>
 #header-profile-panel.profile-menu { width:288px !important; padding:0 !important; border:1px solid #dfe7ee !important; border-radius:22px !important; box-shadow:0 14px 40px rgb(51 100 138 / 14%) !important; }
 
-/* Each utility card inherits the quiet color identity of its header trigger. */
-.briefing-dropdown {
-  --utility-accent:#5f7b67;
-  --utility-accent-strong:#486753;
-  --utility-tint:#eef5f0;
-  --utility-tint-strong:#e1ece4;
-  --utility-line:#d8e5dc;
-  --utility-shadow:rgb(72 103 83 / 16%);
-}
-.notifications-dropdown {
-  --utility-accent:#607b90;
-  --utility-accent-strong:#4b667a;
-  --utility-tint:#eef4f7;
-  --utility-tint-strong:#e2ebf0;
-  --utility-line:#d8e3ea;
-  --utility-shadow:rgb(75 102 122 / 16%);
-}
-.briefing-dropdown .inbox-panel,
-.notifications-dropdown .inbox-panel {
-  border-color:var(--utility-line) !important;
-  box-shadow:0 20px 70px var(--utility-shadow) !important;
-}
-.briefing-dropdown .inbox-heading,
-.notifications-dropdown .inbox-heading {
-  background:linear-gradient(140deg,var(--utility-tint),#fff 82%);
-  border-bottom-color:var(--utility-line);
-}
-.briefing-dropdown .inbox-eyebrow,
-.notifications-dropdown .inbox-eyebrow,
-.briefing-dropdown .briefing-date,
-.notifications-dropdown .inbox-count,
-.briefing-dropdown .inbox-link,
-.notifications-dropdown .inbox-link,
-.notifications-dropdown .notification-unread,
-.briefing-dropdown .inbox-more,
-.notifications-dropdown .inbox-more {
-  color:var(--utility-accent-strong);
-}
-.briefing-dropdown .inbox-icon:hover,
-.briefing-dropdown .notification-dismiss:hover,
-.notifications-dropdown .inbox-icon:hover,
-.notifications-dropdown .notification-dismiss:hover {
-  background:var(--utility-tint-strong);
-  color:var(--utility-accent-strong);
-}
-.briefing-dropdown .inbox-state > .material-symbols-rounded,
-.notifications-dropdown .inbox-state > .material-symbols-rounded {
-  background:var(--utility-tint);
-  color:var(--utility-accent);
-}
-.briefing-dropdown .inbox-primary,
-.notifications-dropdown .inbox-primary {
-  background:var(--utility-accent-strong);
-}
-.briefing-dropdown .inbox-primary:hover,
-.notifications-dropdown .inbox-primary:hover {
-  background:var(--utility-accent);
-}
-.briefing-dropdown .briefing-summary {
-  border-color:var(--utility-line);
-  background:var(--utility-tint);
-}
-.briefing-dropdown .briefing-step {
-  background:var(--utility-tint-strong);
-  color:var(--utility-accent-strong);
-}
-.briefing-dropdown .briefing-timeline li:not(:last-child)::after {
-  background:var(--utility-line);
-}
-.notifications-dropdown .notification-item {
-  border-color:var(--utility-line);
-  background:var(--utility-tint);
-}
-.notifications-dropdown .notification-item.is-read {
-  border-color:#e8edf1;
-  background:#fff;
-}
-.notifications-dropdown .notification-open:hover {
-  background:color-mix(in srgb,var(--utility-tint-strong) 62%,transparent);
-}
-.notifications-dropdown .notification-symbol {
-  color:var(--utility-accent-strong);
-  box-shadow:inset 0 0 0 1px var(--utility-line);
-}
-.briefing-dropdown .inbox-panel button:focus-visible,
-.notifications-dropdown .inbox-panel button:focus-visible {
-  outline-color:var(--utility-accent);
-}
 
-.paper-header .header-profile-trigger[aria-expanded=true] {
-  color:#665f57;
-  background:#ece6df;
-  border-color:#d5c9bd;
-  box-shadow:0 0 0 2px rgb(124 106 89 / 12%);
+.inbox-heading { position:sticky; top:0; z-index:2; min-height:82px; padding:18px 16px 18px 22px;
+  background:linear-gradient(115deg,#e5f6ff,#bde6ff); overflow:hidden; color:#102f51 }
+.inbox-heading .companion { position:absolute; width:80px; right:58px; bottom:0 }
+.inbox-heading .companion[data-companion=DEFAULT] { width:60px; right:68px; bottom:10px }
+.inbox-heading::before { content:''; position:absolute; width:65px; height:26px; border-radius:50px; background:#ffffff80; bottom:-10px; right:111px; box-shadow:22px -10px 0 1px #ffffff80,64px 0 0 5px #ffffff80 }
+.inbox-heading h2 { margin:0; display:flex; align-items:center; gap:6px }
+.inbox-count { font-size:13px; border-radius:10px; padding:3px 7px; background:#fff; color:#1469bf }
+.inbox-icon { background:#ffffffab; color:#325979; width:34px; height:34px }
+.inbox-toolbar { font-size:12px; color:#536e88 }
+.inbox-primary { background:#1675db; font-size:14px; border-radius:15px }
+.inbox-primary:hover { background:#105dbb }
+.inbox-link,.inbox-more { color:#1265be }
+.briefing-summary { padding:0 0 16px; border:0; border-radius:0; background:white; border-bottom:1px solid #e2edf7 }
+.briefing-summary h3 { font-size:20px; color:#112e50; overflow-wrap:anywhere }
+.briefing-date { font-size:13px; color:#136ed1 }
+.briefing-step { background:#e2f1ff; color:#125fba; font-size:13px }
+.briefing-timeline li:not(:last-child)::after { top:calc(50% + 16px); bottom:calc(-50% + 16px); background:#9bccff }
+.briefing-timeline img { width:68px; height:48px }
+.briefing-timeline strong,.notification-title { color:#163556; font-size:15px; overflow-wrap:anywhere }
+.briefing-timeline p,.notification-body { color:#4f6981; font-size:13px; overflow-wrap:anywhere }
+.notification-list { gap:0 }
+.notification-item,.notification-item.is-read { border:none; background:white; border-radius:0; border-top:1px solid #e5eef7 }
+.notification-open { padding:16px 36px 16px 6px; gap:8px }
+.notification-open:hover { background:#f4faff }
+.notification-copy time { font-size:12px; color:#587289 }
+.notification-symbol { background:#e5f3ff; color:#1572d3; width:36px; height:36px }
+.notification-unread { position:absolute; left:10px; top:15px; width:10px; height:10px; color:transparent;
+  overflow:hidden; background:#2188ff; border-radius:50%; outline:2px solid white }
+.notification-item.is-read .notification-symbol { color:#69849a; background:#eff4f8 }
+.notification-dismiss { top:11px }
+.profile-menu-heading { background:linear-gradient(110deg,#eef9ff,#d7f0ff) }
+@media(max-width:380px) {
+  .inbox-heading { padding-inline:14px }
+  .inbox-heading h2 { font-size:16px }
+  .inbox-heading .companion { width:62px; right:46px; bottom:1px }
+  .inbox-heading .companion[data-companion=DEFAULT] { width:44px; right:50px; bottom:16px }
+  .briefing-timeline img { width:50px }
 }
-#header-profile-panel.profile-menu {
-  border-color:#e4dbd1 !important;
-  box-shadow:0 18px 48px rgb(91 76 62 / 15%) !important;
-}
-.profile-menu-heading {
-  background:linear-gradient(140deg,#f4f0eb,#fff 86%);
-  border-bottom-color:#e9e0d7;
-}
-.profile-menu-avatar {
-  border-color:#ddd1c4;
-  background:#eee7df;
-  color:#6d6258;
-}
-.profile-menu-identity strong { color:#4f4a45; }
-.profile-menu-identity > span { color:#7d7268; }
-.profile-menu .profile-item-link { color:#625c55; }
-.profile-menu .profile-item-link:hover { background:#f5f0ea; color:#4f4a45; }
-.profile-menu .material-symbols-rounded { color:#7a6f64; }
-.profile-menu .profile-link-arrow { color:#aaa095; }
-.profile-menu .profile-item-link:focus-visible { outline-color:#8c7a69; }
-.profile-menu .profile-logout { border-top-color:#eee6de; color:#a65f5c; }
-.profile-menu .profile-logout .material-symbols-rounded { color:#b76864; }
 </style>

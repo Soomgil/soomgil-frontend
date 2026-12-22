@@ -25,6 +25,7 @@ const userApi = vi.hoisted(() => ({
   follow: vi.fn(),
   unfollow: vi.fn(),
   updateMe: vi.fn(),
+  resetProfileImage: vi.fn(),
 }))
 const swipeApi = vi.hoisted(() => ({ react: vi.fn(), savePlace: vi.fn(), unsavePlace: vi.fn() }))
 const communityApi = vi.hoisted(() => ({ getPosts: vi.fn() }))
@@ -156,6 +157,20 @@ describe('MyPage super likes', () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/mypage/user-1`)
     expect(toast.success).toHaveBeenCalledWith('프로필 링크를 복사했습니다.')
     expect(wrapper.text()).not.toContain('프로필 링크를 복사했습니다.')
+  })
+
+  it('기본 프로필로 변경할 때 저장을 눌러야 직접 올린 이미지 연결을 해제한다', async () => {
+    Object.assign(auth.user, { profileImageUrl: '/photo.jpg' })
+    const wrapper = mountPage()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text().includes('프로필 수정'))!.trigger('click')
+    await wrapper.get('.default-photo').trigger('click')
+    expect(userApi.resetProfileImage).not.toHaveBeenCalled()
+    await wrapper.findAll('.story-overlay button').find(button => button.text().includes('저장'))!.trigger('click')
+    await flushPromises()
+    expect(userApi.resetProfileImage).toHaveBeenCalledOnce()
+    expect(auth.user.profileImageUrl).toBeNull()
+    wrapper.unmount()
   })
 
   it('registers a supported profile photo and saves its media ID', async () => {
