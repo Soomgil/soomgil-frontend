@@ -30,7 +30,7 @@ const journeys = [
 <template>
   <div class="welcome">
     <header class="wrap">
-      <img src="@/assets/images/soomgil_text_logo.png" width="154" alt="Soomgil">
+      <img src="@/assets/images/soomgil.svg" width="154" alt="Soomgil">
       <nav v-if="auth.isAuthenticated"><button class="pill" @click="router.push('/home')">홈으로 이동</button></nav>
       <nav v-else><button @click="router.push('/login')">로그인</button><button class="pill" @click="router.push('/register')">회원가입</button></nav>
     </header>

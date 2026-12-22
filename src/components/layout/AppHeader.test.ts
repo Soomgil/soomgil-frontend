@@ -86,16 +86,19 @@ describe('AppHeader 알림 API 연동', () => {
     wrapper.unmount()
   })
 
-  it.each(['DEFAULT','REST','SNAP','TREK','BITE'])('검사 결과 %s를 두 패널과 기본 프로필에 반영한다', async code => {
+  it.each(['DEFAULT','REST','SNAP','TREK','BITE'])('검사 결과 %s를 기본 프로필에만 반영한다', async code => {
     mocks.getTravelType.mockResolvedValueOnce({ data: { code: code === 'DEFAULT' ? null : code } })
     const wrapper = mount(AppHeader)
     try {
       await flushPromises()
       for (const name of ['briefing', 'notif']) {
         await wrapper.get('#header-' + name + '-btn').trigger('click')
-        expect(wrapper.get('.inbox-heading [data-companion]').attributes('data-companion')).toBe(code)
+        expect(wrapper.find('.inbox-heading svg.' + (name === 'briefing' ? 'calendar' : 'bell')).exists()).toBe(true)
       }
       expect(wrapper.get('#header-profile-btn [data-companion]').attributes('data-companion')).toBe(code)
+      await wrapper.get('#header-profile-btn').trigger('click')
+      expect(wrapper.find('a[href="/mypage"]').exists()).toBe(true)
+      expect(wrapper.find('a[href="/mypage?edit=photo"]').exists()).toBe(false)
     } finally {
       wrapper.unmount()
     }

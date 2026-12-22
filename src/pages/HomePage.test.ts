@@ -218,7 +218,8 @@ describe('홈 여행지와 커뮤니티', () => {
     await wrapper.get('.home-place-card').trigger('click')
     expect(push).toHaveBeenCalledWith({ path: '/search', query: { q: '광안리', tab: '전체' } })
     await wrapper.get('.home-story-card').trigger('click')
-    expect(push).toHaveBeenCalledWith({ path: '/community', query: { story: 'story-1' } })
+    expect(push).not.toHaveBeenCalledWith({ path: '/community', query: { story: 'story-1' } })
+    expect(wrapper.getComponent({ name:'StoryDetailOverlay' }).props('initialStoryId')).toBe('story-1')
     wrapper.unmount()
   })
 
@@ -249,6 +250,8 @@ it('홈에서 풍경 네 장을 골라 캐릭터 결과를 확인하고 다시 �
   await wrapper.get('.travel-result').trigger('click')
   expect(dialog.textContent).toContain('쉼표 물범')
   expect(wrapper.get('.boarding-pass').text()).toContain('REST')
+  expect(wrapper.get('.ticket').attributes('data-type')).toBe('REST')
+  expect(wrapper.get('.ticket-scene').attributes('style')).toContain('0% 0%')
   expect(wrapper.get('.invite').text()).toContain('내 탑승권 보기')
   await wrapper.get('.travel-reset').trigger('click')
   expect(wrapper.findAll('.travel-choice[aria-pressed=true]')).toHaveLength(0)

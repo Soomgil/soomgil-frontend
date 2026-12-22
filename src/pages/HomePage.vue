@@ -97,8 +97,15 @@ onMounted(() => {
 <style scoped>
 .home-content { background:white; color: #132f50; letter-spacing: -.035em; }
 .home-width { width: min(1160px, 90%); margin-inline: auto; }
+@media (min-width: 721px) {
+  .home-hero > .home-width {
+    display: flex;
+    align-items: center;
+    min-height: clamp(272px, 32vw, 480px);
+  }
+}
 .home-hero { position: relative; background: #cfeaff; }
-.home-search-position { position: relative; width: min(560px, 55%); padding: 55px 0 52px; z-index: 2; }
+.home-search-position { position: relative; width: min(560px, 55%); padding: 24px 0; z-index: 2; }
 .destination, .suggestions { display: flex; align-items: center; font-size: 13px; }
 .destination { width: fit-content; border-radius: 22px; padding: 5px 12px; background: #ffffffd9; color: #155999; gap: 4px; font-weight: 700; }
 .destination span { font-size: 17px; }

@@ -7,7 +7,7 @@ vi.mock('vue-router', () => ({ useRoute: () => ({ query: {}, fullPath: '/communi
 vi.mock('@/stores/auth.store', () => ({ useAuthStore: () => ({ user: null, isAuthenticated: false }) }))
 vi.mock('@/composables/useToast', () => ({ useToast: () => ({ error: vi.fn(), success: vi.fn() }) }))
 import CommunityPage from './CommunityPage.vue'
-const stubs = { AppShell: { template: '<main><slot /></main>' }, PopularStoryCarousel: true, StoryWriteModal: true }
+const stubs = { Teleport: true, AppShell: { template: '<main><slot /></main>' }, PopularStoryCarousel: true, StoryWriteModal: true }
 describe('최근 여행기 보기 전환', () => {
   beforeEach(() => {
     vi.clearAllMocks()

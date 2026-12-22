@@ -43,6 +43,7 @@ watch(
 /* Header stays in normal flow so wrapped navigation reserves its real height. */
 body:has(> #app) { padding-top:0; }
 .app-layout { position:relative; isolation:isolate; display:flow-root; min-height:100svh; background:white; --header-tint:#ecf6ff }
+.app-layout[data-page=Search] { --header-tint:#c3f1f6 }
 .app-layout[data-page=Home] { --header-tint:#d9f1ff }
 .app-layout[data-page=Swipe] { --header-tint:#d9e9cf }
 .app-layout[data-page=Community] { --header-tint:#d1dfea }

@@ -5,7 +5,6 @@ import QRCode from 'qrcode'
 import { toPng } from 'html-to-image'
 import { tripApi } from '@/api/trip.api'
 import type { TripSummary } from '@/types/trip'
-import logoUrl from '@/assets/images/soomgil_logo_none_text.png'
 
 const props = defineProps<{ trip: TripSummary }>()
 
@@ -109,7 +108,7 @@ async function exportTicket() {
     <div class="ticket-main">
       <div class="ticket-header">
         <div class="ticket-logo">
-          <img :src="logoUrl" alt="숨길 로고" class="logo-image">
+          <img src="/soomgil-mark.svg" alt="숨길 로고" class="logo-image">
           <span class="logo-text">SOOMGIL AIR</span>
         </div>
         <span class="ticket-badge d-day-badge">{{ statusLabel }}</span>

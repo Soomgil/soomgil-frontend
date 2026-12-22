@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
-import logoUrl from '@/assets/images/soomgil_logo_extract.png'
+import logoUrl from '@/assets/images/soomgil.svg'
 
 const router = useRouter()
 </script>
@@ -50,7 +50,7 @@ const router = useRouter()
 
 .app-footer-brand img {
   display: block;
-  width: 72px;
+  width: 106px;
   height: auto;
 }
 
@@ -81,7 +81,7 @@ const router = useRouter()
   }
 
   .app-footer-brand img {
-    width: 64px;
+    width: 94px;
   }
 }
 

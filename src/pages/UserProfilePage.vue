@@ -181,7 +181,7 @@ function handleUserClick(userId: string) {
 }
 
 const selectedStoryId = ref<string | null>(null)
-function openCommunityStory(storyId: string) { selectedStoryId.value = storyId }
+function openCommunityStory(storyId: string) { myStoriesModal.close(); selectedStoryId.value = storyId }
 </script>
 
 <template>

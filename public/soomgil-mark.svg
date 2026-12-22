@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 -31 228 228">
+<linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="90" x2="300"><stop stop-color="#4263EB"/><stop offset="1" stop-color="#22B8F0"/></linearGradient>
+<g fill="none" stroke="url(#sky)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
+<path d="M174 105 C152 70 101 76 101 114 C101 150 146 162 169 132 L195 97 C218 68 262 84 262 117 C262 150 221 162 201 131" stroke-width="23"/>
+<g fill="url(#sky)" stroke="none"><path d="M172 104Q200 56 238 37Q207 58 178 113Z M243 34L234 28Q233 24 239 24L251 26L263 18L243 8Q241 4 251 3L277 11Q295 -1 298 6Q300 12 284 21L279 44Q277 49 273 48L268 28L253 35L248 44Q244 46 243 42Z"/></g></g>
+</svg>

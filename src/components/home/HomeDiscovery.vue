@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import StoryDetailOverlay from '@/components/community/StoryDetailOverlay.vue'
+import { communityPostToStory } from '@/utils/community'
 import { communityApi } from '@/api/community.api'
 import { placeApi } from '@/api/place.api'
 import type { CommunityPostSummary } from '@/types/community'
@@ -32,6 +34,9 @@ const { items: posts, status: postStatus, load: loadPosts } = useSection<Communi
   const page = await communityApi.getPosts({ visibility: 'PUBLIC', page: 0, size: 4 })
   return page.items.filter(post => post.visibility === 'PUBLIC' && post.moderationStatus === 'VISIBLE')
 })
+
+const selectedStoryId = ref<string | null>(null)
+const stories = computed(() => posts.value.map(communityPostToStory))
 
 function hideBrokenImage(event: Event) {
   const image = event.target as HTMLImageElement
@@ -77,7 +82,7 @@ function hideBrokenImage(event: Event) {
     </p>
     <div v-else class="stories">
       <button v-for="post in posts" :key="post.id" type="button" class="home-story-card"
-        @click="router.push({ path: '/community', query: { story: post.id } })">
+        @click="selectedStoryId = post.id">
         <span class="cover">
           <span class="material-symbols-rounded" aria-hidden="true">auto_stories</span>
           <img v-if="post.coverMedia?.servingUrl || post.coverMedia?.publicUrl" loading="lazy"
@@ -92,6 +97,8 @@ function hideBrokenImage(event: Event) {
       </button>
     </div>
   </section>
+  <StoryDetailOverlay v-if="selectedStoryId" :stories="stories" :initial-story-id="selectedStoryId"
+    @close="selectedStoryId = null" @changed="loadPosts" />
 </template>
 
 <style scoped>

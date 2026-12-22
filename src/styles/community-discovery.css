@@ -107,7 +107,26 @@
 
 .story-results { display:flex; gap:16px; align-items:center; margin:0; font-size:14px; color:#45627f }
 
-.story-results select { margin-left:auto; padding:9px 5px; background:white; color:#294966; font:inherit; font-weight:650; cursor:pointer; border:none }
+.story-sort { display:grid; align-items:center; position:relative; margin-left:auto; color:#356597 }
+.story-sort span { position:absolute; pointer-events:none; font-size:18px; left:11px }
+.story-sort span:last-child { left:auto; right:9px }
+.story-sort select {
+  appearance:none; font:inherit; font-weight:650; color:#234368; cursor:pointer;
+  border:1px solid #d9e5f0; border-radius:13px; padding:0 31px 0 35px; height:40px; background:white;
+}
+.story-sort select:is(:hover,:focus-visible) { border-color:#8ab9f7; background:#f6faff }
+@supports (appearance:base-select) {
+  .story-sort select,.story-sort select::picker(select) { appearance:base-select }
+  .story-sort select { display:flex; align-items:center; line-height:1.35 }
+  .story-sort select::picker-icon { display:none }
+  .story-sort select::picker(select) {
+    margin-top:6px; padding:5px; border:1px solid #dfebf5; border-radius:15px;
+    box-shadow:0 12px 28px #1b3d641a; background:white; min-width:max-content;
+  }
+  .story-sort option { padding:10px 13px; border-radius:10px; color:#314a67; font-size:14px }
+  .story-sort option:is(:hover,:focus-visible) { background:#f3f7fb }
+  .story-sort option:checked { background:#eaf4ff; color:#156cd4; font-weight:700 }
+}
 .community-paper .story-tile-body::after { content:''; grid-column:1/-1; grid-row:5; height:1px; background:#eaf0f5; margin:6px 0 }
 .community-paper .story-card-grid .story-tile-summary { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow:hidden; word-break:keep-all; overflow-wrap:anywhere }
 .community-paper .story-card-grid .story-tile:focus-visible { outline:3px solid #5ca7ef; outline-offset:3px }
@@ -136,7 +155,8 @@
 @media(max-width:600px) {
   .community-paper .latest-stories-title h2 { font-size:clamp(17px,5vw,21px) }
   .community-paper .latest-stories-header { flex-wrap:nowrap }
-  .story-results select { padding:8px 0; font-size:12px }
+  .story-sort select { height:36px; font-size:13px; padding-left:12px }
+  .story-sort span:first-child { display:none }
   .story-toolbar { position:relative }
   .story-topics button { padding:8px 12px; font-size:13px }
   .story-search-field { width:44px; justify-content:center; cursor:text }
