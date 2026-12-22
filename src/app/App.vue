@@ -12,9 +12,9 @@ import { useUiLocalizer } from '@/i18n/ui-localizer'
 
 const route = useRoute()
 const isPreferenceOnboarding = computed(() => route.name === 'OnboardingPreferences')
-const hasWhiteCanvas = computed(() => /^\/community(\/|$)/.test(route.path))
+const hasWhiteCanvas = computed(() => /^\/(community|my-trips)(\/|$)/.test(route.path))
 const hasServiceBackground = computed(() => !route.meta.hideLayout &&
-  /^\/(home|login|register|reset-password|auth\/reset-password|my-trips|trip-invites|swipe|search|mypage|settings)(\/|$)/.test(route.path))
+  /^\/(home|login|register|reset-password|auth\/reset-password|trip-invites|swipe|search|mypage|settings)(\/|$)/.test(route.path))
 const showServiceFooter = computed(() => {
   if (route.meta.hideLayout || route.path === '/') return false
   return !/^\/(login|register|verify-email|reset-password|auth\/oauth)(\/|$)/.test(route.path)

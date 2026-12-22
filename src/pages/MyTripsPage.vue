@@ -31,7 +31,23 @@ const newDestination = ref('')
 const selectedRegion = ref<LegalRegion | null>(null)
 const newStartDate = ref('')
 const newEndDate = ref('')
-const dateDialogOpen = ref(false)
+const periodExpanded = ref(false)
+const periodButton = ref<HTMLButtonElement>()
+
+function foldPeriod() {
+  periodExpanded.value = false
+  periodButton.value?.focus({ preventScroll: true })
+}
+
+function revealCalendar(el: Element) {
+  const fields = el.closest('.trip-fields')
+  const button = periodButton.value
+  if (!fields || !button || !periodExpanded.value) return
+  const bounds = fields.getBoundingClientRect()
+  const offset = Math.min(button.getBoundingClientRect().top - bounds.top - 8,
+    el.getBoundingClientRect().bottom - bounds.bottom + 12)
+  if (offset > 0) fields.scrollTop += offset
+}
 const createError = ref('')
 const activeSettingsTrip = ref<TripSummary | null>(null)
 const defaultSettingsTab = ref<'tab-settings' | 'tab-members'>('tab-settings')
@@ -75,7 +91,8 @@ function addDays(date: Date, days: number) {
 function applyCreateDateRange(start: string, end: string) {
   newStartDate.value = start
   newEndDate.value = end
-  dateDialogOpen.value = false
+  createError.value = ''
+  foldPeriod()
 }
 
 async function openCreateModalFromRoute() {
@@ -327,7 +344,7 @@ function resetForm() {
   selectedRegion.value = null
   newStartDate.value = ''
   newEndDate.value = ''
-  dateDialogOpen.value = false
+  periodExpanded.value = false
   createError.value = ''
 }
 
@@ -347,25 +364,21 @@ watch(activeFilter, loadTrips)
   <div class="app-shell travel-paper">
 
     <main>
-      <section class="section my-trips-dashboard page-with-hero">
-        <div class="travel-page-head page-hero primary-page-hero">
-          <div class="page-hero__copy">
-            <p class="page-hero__eyebrow">
-              MY TRAVEL COLLECTION
-            </p>
-            <h1 class="page-hero__title">내 여행</h1>
-            <p class="page-hero__lead">친구들과 장소를 고르고 일정을 정리하며, 여행의 모든 과정을 함께 완성해보세요.</p>
-          </div>
-
+      <section class="journey-cover" aria-labelledby="journey-title">
+        <img src="@/assets/backgrounds/trips-scene.webp" alt="" fetchpriority="high" />
+        <div class="journey-intro">
+          <h1 id="journey-title">내 여행</h1>
+          <p>가고 싶은 곳을 모으고, 함께 떠날 일정을 짜보세요.</p>
         </div>
+      </section>
+      <section class="my-trips-dashboard">
         <p v-if="intentMessage" class="trip-intent-guide" role="status"><span class="material-symbols-rounded">info</span>{{ intentMessage }}</p>
 
         <div class="trip-dashboard-layout">
           <div class="trip-dashboard-main">
             <section class="trip-list-section">
-              <div class="section-title compact-title trip-list-head">
+              <div class="trip-list-head">
                 <div>
-                  <p class="eyebrow">Trips</p>
                   <h2>여행 목록</h2>
                 </div>
                 <div class="trip-toolbar">
@@ -382,17 +395,11 @@ watch(activeFilter, loadTrips)
                     </button>
                   </div>
                   <div class="trip-search-actions">
-                  <div class="search-box trip-search" role="search">
-                    <label class="sr-only" for="trip-search-input">여행 검색</label>
-                    <span class="material-symbols-rounded" aria-hidden="true">search</span>
-                    <input
-                      id="trip-search-input"
-                      v-model="searchQuery"
-                      type="search"
-                      placeholder="여행명 또는 목적지 검색"
-                    >
-                  </div>
-                  <button class="btn primary trip-create-button" type="button" @click="createModal.open"><span class="material-symbols-rounded" aria-hidden="true">add</span>새 여행 만들기</button>
+                    <button class="btn primary trip-create-button" type="button" @click="createModal.open"><span class="material-symbols-rounded" aria-hidden="true">add</span>새 여행 만들기</button>
+                    <label class="trip-query">
+                      <span class="material-symbols-rounded" aria-hidden="true">search</span>
+                      <input id="trip-search-input" v-model="searchQuery" aria-label="여행 검색" type="search" placeholder="여행명 또는 목적지 검색" />
+                    </label>
                   </div>
                 </div>
               </div>
@@ -424,7 +431,7 @@ watch(activeFilter, loadTrips)
                     >
                       <div class="timeline-card-header">
                         <div class="timeline-card-badges">
-                          <span class="timeline-card-status-badge" :class="getStatusCls(trip)">{{ getTripStatus(trip) }}</span>
+                          <span class="timeline-card-status-badge" :class="getTripStatus(trip) === '미정' ? 'is-undated' : getStatusCls(trip)">{{ getTripStatus(trip) }}</span>
                           <span class="timeline-card-role">{{ trip.myRole === 'OWNER' ? '방장' : '멤버' }}</span>
                         </div>
                       </div>
@@ -439,11 +446,14 @@ watch(activeFilter, loadTrips)
                             alt=""
                             @error="handleCoverError(trip.id)"
                           >
-                          <span v-else class="material-symbols-rounded" aria-hidden="true">travel_explore</span>
+                          <div v-else class="trip-ticket" aria-hidden="true">
+                            <span class="material-symbols-rounded">{{ trip.startDate ? 'flight_takeoff' : 'explore' }}</span>
+                            <strong>{{ getDestinationLabel(trip) }}</strong>
+                          </div>
                         </div>
                         <div class="timeline-card-info">
                           <h3 data-no-translate class="timeline-card-title">{{ trip.title }}</h3>
-                          <p class="timeline-card-destination">{{ getDestinationLabel(trip) }}</p>
+                          <p class="timeline-card-destination"><span class="material-symbols-rounded" aria-hidden="true">location_on</span>{{ getDestinationLabel(trip) }}</p>
                           <p class="timeline-card-date">
                             <span class="material-symbols-rounded">calendar_month</span>
                             <span>{{ formatTripPeriod(trip) }}</span>
@@ -476,7 +486,7 @@ watch(activeFilter, loadTrips)
               </div>
 
               <p v-if="tripStore.loadMoreError" role="alert">일부 여행을 불러오지 못했습니다. <button type="button" @click="loadTrips">다시 시도</button></p>
-              <nav v-if="filteredTrips.length && !tripStore.loading && !collectingTrips" class="trip-pagination" aria-label="여행 목록 페이지">
+              <nav v-if="totalPages > 1 && !tripStore.loading && !collectingTrips" class="trip-pagination" aria-label="여행 목록 페이지">
                 <button type="button" :disabled="currentPage === 1" @click="currentPage--">이전</button>
                 <button v-for="page in pageNumbers" :key="page" type="button" :aria-current="page === currentPage ? 'page' : undefined" :aria-label="`${page}페이지`" @click="currentPage = page">{{ page }}</button>
                 <button type="button" :disabled="currentPage === totalPages" @click="currentPage++">다음</button>
@@ -491,49 +501,57 @@ watch(activeFilter, loadTrips)
       class="modal-overlay trip-create-modal"
       :class="{ show: createModal.isOpen.value }"
       :aria-hidden="!createModal.isOpen.value"
-      :inert="dateDialogOpen"
     >
       <div class="modal-card trip-create-card" role="dialog" aria-modal="true" aria-labelledby="trip-create-title">
         <div class="modal-header">
           <div>
-            <p class="eyebrow">CREATE A TRIP</p>
+            <span class="material-symbols-rounded trip-stamp" aria-hidden="true">luggage</span>
             <h3 id="trip-create-title">새 여행 만들기</h3>
-            <p class="trip-create-intro">여행 이름과 지역, 일정을 정해 새로운 여행을 시작하세요.</p>
+            <p class="trip-create-intro">여행을 만들면 지도에서 바로 일정을 짤 수 있어요.</p>
           </div>
           <button class="icon-btn" type="button" aria-label="닫기" @click="closeCreateModal">
             <span class="material-symbols-rounded">close</span>
           </button>
         </div>
         <form class="trip-create-form" @submit.prevent="handleCreateTrip">
-          <label class="form-label">
-            <span class="form-label-text">여행 이름</span>
-            <input v-model="newTitle" class="field" type="text" name="title" maxlength="160" required>
-          </label>
-          <div class="form-label">
-            <label class="form-label-text" for="trip-create-destination">여행 지역</label>
-            <LegalRegionCombobox
-              id="trip-create-destination"
-              v-model="newDestination"
-              name="displayDestination"
-              placeholder="예: 부산광역시, 제주시"
-              @select="selectedRegion = $event"
-            />
-            <p class="trip-create-hint">검색 결과에서 지역을 고르면 그 지역으로 장소를 추천하고 투표 후보를 뽑습니다.</p>
-          </div>
+          <div class="trip-fields">
+            <label class="form-label">
+              <span class="form-label-text">여행 이름</span>
+              <input v-model="newTitle" class="field" type="text" name="title" placeholder="예: 친구들과 부산 바다 여행" maxlength="160" required>
+            </label>
+            <div class="form-label">
+              <label class="form-label-text" for="trip-create-destination">여행 지역</label>
+              <LegalRegionCombobox
+                id="trip-create-destination"
+                v-model="newDestination"
+                name="displayDestination"
+                placeholder="예: 부산광역시, 제주시"
+                @select="selectedRegion = $event"
+              />
+              <p class="trip-create-hint">검색 결과에서 지역을 선택하면 주변 여행지를 추천해 드려요.</p>
+            </div>
 
-          <div class="form-label">
-            <span class="form-label-text">여행 기간 설정</span>
-            <button type="button" class="trip-period-card" data-testid="trip-create-period-card" @click="dateDialogOpen = true">
-              <span class="material-symbols-rounded" aria-hidden="true">calendar_month</span>
-              <span class="period-card-copy">
-                <strong>{{ newStartDate ? `${newStartDate} → ${newEndDate || newStartDate}` : '여행 날짜를 선택해 주세요.' }}</strong>
-                <small>{{ createDayCount ? formatUiText('총 {0}일 여행', '{0}-day trip', [createDayCount]) : '날짜 미정' }}</small>
-              </span>
-              <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
-            </button>
+            <div class="form-label">
+              <span class="form-label-text">여행 기간</span>
+              <button ref="periodButton" type="button" class="trip-period-card" data-testid="trip-create-period-card"
+                :aria-expanded="periodExpanded" aria-controls="trip-period-calendar"
+                @click="periodExpanded = !periodExpanded" @keydown.esc.stop="foldPeriod">
+                <span class="material-symbols-rounded" aria-hidden="true">calendar_month</span>
+                <span class="period-card-copy">
+                  <strong>{{ newStartDate ? `${newStartDate} → ${newEndDate || newStartDate}` : '출발일과 도착일을 선택하세요' }}</strong>
+                  <small v-if="createDayCount">{{ formatUiText('총 {0}일 여행', '{0}-day trip', [createDayCount]) }}</small>
+                </span>
+                <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
+              </button>
+              <Transition name="calendar-fold" @after-enter="revealCalendar">
+                <div v-if="periodExpanded" id="trip-period-calendar" class="period-calendar">
+                  <TripDateRangeDialog inline :start="newStartDate" :end="newEndDate"
+                    @apply="applyCreateDateRange" @close="foldPeriod" />
+                </div>
+              </Transition>
+            </div>
+            <p v-if="createError" class="trip-create-error" aria-live="polite">{{ createError }}</p>
           </div>
-          <p v-if="createError" class="trip-create-error" aria-live="polite">{{ createError }}</p>
-
           <div class="trip-create-actions">
             <button class="btn ghost" type="button" @click="closeCreateModal">취소</button>
             <button class="btn primary" type="submit" :disabled="tripStore.creating || !selectedRegion">
@@ -543,14 +561,6 @@ watch(activeFilter, loadTrips)
         </form>
       </div>
     </div>
-
-    <TripDateRangeDialog
-      v-if="createModal.isOpen.value && dateDialogOpen"
-      :start="newStartDate"
-      :end="newEndDate"
-      @apply="applyCreateDateRange"
-      @close="dateDialogOpen = false"
-    />
 
     <!-- 여행 설정/접근 모달 통합 -->
     <TripSettingsModal
@@ -564,401 +574,5 @@ watch(activeFilter, loadTrips)
   </div>
 </template>
 
-<style scoped>
-.trip-list-head {
-  align-items: flex-end;
-  display: flex;
-  gap: 20px;
-  justify-content: space-between;
-  margin: 0;
-}
-.trip-intent-guide { display: flex; align-items: center; gap: 8px; margin: -12px 0 24px; padding: 12px 16px; border: 1px solid rgba(124, 58, 237, .18); border-radius: 14px; background: rgba(124, 58, 237, .05); color: var(--violet); font-size: 13px; font-weight: 750; }
-.trip-intent-guide .material-symbols-rounded { font-size: 18px; }
-.trip-create-hint { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 6px 0 0; }
-.trip-create-card { max-width: 720px; width: min(100%, 720px); }
-.trip-create-card .modal-header { align-items:flex-start; gap:16px; }
-.trip-create-card .modal-header > div { display:grid; gap:5px; min-width:0; }
-.trip-create-card .modal-header .eyebrow { color:#5d89aa; font-size:10px; font-weight:800; letter-spacing:.14em; line-height:1.4; margin:0; text-transform:uppercase; }
-.trip-create-card .modal-header h3 { color:#35465a; font-family:'Noto Serif KR',Batang,serif; font-size:23px; font-weight:600; letter-spacing:-.02em; line-height:1.4; margin:0; }
-.trip-create-intro { color:#647c92; font-size:12px; line-height:1.65; margin:0; }
-.trip-period-card { display:flex; align-items:center; gap:12px; width:100%; border:1px solid #dce9f3; border-radius:18px; background:#f8fbff; color:#304b63; padding:16px; text-align:left; cursor:pointer; font:inherit; }
-.trip-period-card:hover { border-color:#86b9df; background:#f0f7ff; }
-.period-card-copy { flex:1; min-width:0; }
-.period-card-copy strong,.period-card-copy small { display:block; }
-.period-card-copy strong { font-size:14px; }
-.period-card-copy small { font-size:12px; color:#728ca1; margin-top:5px; }
-@media (max-width: 640px) {
-  .trip-period-card { padding:12px; gap:8px; }
-  .period-card-copy strong { font-size:12px; }
-}
-
-.trip-toolbar {
-  align-items: center;
-  display: flex;
-  gap: 16px;
-  flex: 1;
-  flex-wrap: nowrap;
-}
-
-.trip-search {
-  margin-left: auto;
-}
-
-.trip-list-section {
-  display: grid;
-  gap: 24px;
-}
-
-.trip-dashboard-main { gap: 0; }
-
-.trip-view-panel {
-  min-width: 0;
-}
-
-.my-trips-timeline-wrapper {
-  display: block;
-  max-width: none;
-  overflow: visible;
-  padding: 0;
-  width: 100%;
-}
-
-.my-trips-timeline {
-  display: grid;
-  gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  margin: 0;
-  overflow: visible;
-  width: 100%;
-}
-
-.timeline-card {
-  background: #fff;
-  border: 1px solid rgba(227, 234, 244, 0.95);
-  border-radius: 20px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.045);
-  box-sizing: border-box;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  height: auto;
-  min-height: 220px;
-  padding: 20px;
-  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
-  user-select: none;
-  width: auto;
-}
-
-.timeline-card::before,
-.timeline-card::after {
-  display: none;
-}
-
-.timeline-card:hover,
-.timeline-card:focus-visible {
-  border-color: rgba(0, 102, 255, 0.24);
-  box-shadow: 0 14px 34px rgba(0, 102, 255, 0.09);
-  outline: none;
-  transform: translateY(-3px);
-}
-
-.timeline-card-header {
-  align-items: center;
-  border: 0;
-  display: flex;
-  justify-content: flex-start;
-  margin: 0 0 18px;
-  padding: 0;
-}
-
-.timeline-card-badges {
-  align-items: center;
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-}
-
-.timeline-card-date {
-  align-items: center;
-  display: flex;
-  gap: 5px;
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.timeline-card-date .material-symbols-rounded { font-size: 16px; }
-
-.timeline-card-destination {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 750;
-  line-height: 1.35;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.timeline-card-role {
-  background: var(--surface-2);
-  border-radius: 999px;
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 800;
-  padding: 4px 9px;
-}
-
-.timeline-card-avatar-wrapper {
-  border: 0;
-  border-radius: 16px;
-  flex: 0 0 72px;
-  height: 72px;
-  overflow: hidden;
-  width: 72px;
-}
-
-.timeline-card-avatar-wrapper img {
-  display: block;
-  height: 100%;
-  object-fit: cover;
-  width: 100%;
-}
-
-.timeline-card-avatar-wrapper--placeholder {
-  background: linear-gradient(135deg, rgba(124, 58, 237, 0.92), rgba(0, 102, 255, 0.88));
-  color: #fff;
-  display: grid;
-  place-items: center;
-}
-
-.timeline-card-body {
-  align-items: center;
-  display: flex;
-  gap: 14px;
-}
-
-.timeline-card-info {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  gap: 3px;
-  margin-left: 0;
-  min-width: 0;
-}
-
-.timeline-card-status-badge {
-  background: rgba(100, 116, 139, 0.09);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 850;
-  padding: 4px 9px;
-}
-
-.timeline-card-status-badge.is-active {
-  background: rgba(0, 102, 255, 0.08);
-  color: var(--violet);
-}
-
-.timeline-card-avatar-wrapper--placeholder .material-symbols-rounded {
-  font-size: 28px;
-}
-
-.timeline-card-title {
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 850;
-  line-height: 1.4;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.timeline-card-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  justify-content: flex-end;
-  margin-top: auto;
-  padding-top: 20px;
-  border-top: 0;
-  position: relative;
-  z-index: 2;
-}
-
-.timeline-card-vote {
-  align-items: center;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--ink);
-  cursor: pointer;
-  display: inline-flex;
-  flex: 0 0 auto;
-  font-size: 12px;
-  font-weight: 850;
-  gap: 4px;
-  height: 32px;
-  justify-content: center;
-  padding: 0 12px;
-  transition: border-color 160ms ease, color 160ms ease;
-}
-
-.timeline-card-vote:hover {
-  border-color: rgba(0, 102, 255, 0.28);
-  color: var(--violet);
-}
-
-.timeline-card-vote .material-symbols-rounded {
-  font-size: 16px;
-}
-
-.timeline-card-open {
-  align-items: center;
-  background: var(--ink);
-  border: 0;
-  border-radius: 999px;
-  color: #fff;
-  cursor: pointer;
-  display: inline-flex;
-  flex: 1 1 auto;
-  font-size: 12px;
-  font-weight: 850;
-  gap: 4px;
-  height: 32px;
-  justify-content: center;
-  min-width: 0;
-  padding: 0 12px;
-  transition: background 160ms ease, transform 160ms ease;
-}
-
-.timeline-card-open:hover {
-  background: var(--violet);
-  transform: translateY(-1px);
-}
-
-.timeline-card-open .material-symbols-rounded {
-  font-size: 16px;
-}
-
-.load-more-row {
-  display: flex;
-  justify-content: center;
-  margin-top: 24px;
-}
-
-.load-more-row > div {
-  text-align: center;
-}
-
-.load-more-error {
-  color: #be123c;
-  font-size: 13px;
-  margin: 0 0 8px;
-}
-
-@media (max-width: 1024px) {
-  /* original.css가 1024px 이하에서 .travel-page-head를 세로 배치로 바꾸지만, main.css의
-     .page-hero 규칙(align-items: flex-end, copy의 flex-basis 480px)이 더 높은 우선순위로 남아
-     세로 축에서 480px 빈 공간과 우측 정렬을 만든다. 세로 배치에서는 폭 기준 basis를 해제한다. */
-  .travel-page-head.page-hero.page-hero.page-hero {
-    align-items: stretch;
-  }
-
-  .travel-page-head .page-hero__copy {
-    flex: 1 1 auto;
-    width: 100%;
-  }
-
-  .travel-page-head .page-hero__actions {
-    justify-content: flex-start;
-    width: 100%;
-  }
-
-  /* 여행 목록 헤드는 original.css와 같은 1024px에서 세로로 전환한다. 640px까지 미루면
-     641~1024px 구간에서 flex-end만 남아 제목과 툴바가 오른쪽으로 쏠린다. */
-  .trip-list-head {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .trip-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .trip-search {
-    margin-left: 0;
-    width: 100%;
-  }
-
-  .my-trips-timeline-wrapper {
-    padding: 0;
-  }
-}
-
-@media (max-width: 640px) {
-  .my-trips-timeline { grid-template-columns: 1fr; }
-  .timeline-card { min-height: 0; }
-}
-
-.my-trips-dashboard ::-webkit-scrollbar {
-  display: none;
-}
-.my-trips-dashboard {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-.travel-paper { --ink: #35465A; --muted: #647C92; --line: #EAF4FF; --surface-2: #EAF4FF; background: #F8FBFF; min-height: 100vh; }
-.travel-paper .my-trips-dashboard { max-width: 1200px; margin: auto; padding: 48px 32px; background: transparent; }
-.travel-paper .trip-list-section { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
-.travel-paper .trip-list-head > div:first-child { display: none; }
-.travel-paper .trip-list-head { display: block; border-bottom: 1px solid #EAF4FF; padding-bottom: 16px; }
-.travel-paper .trip-toolbar { width: 100%; flex-wrap: wrap; justify-content: space-between; }
-.travel-paper .trip-tabs { background: none; border: 0; padding: 0; gap: 22px; }
-.travel-paper .trip-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: #647C92; padding: 12px 0; box-shadow: none; }
-.travel-paper .trip-tabs button.active { color: #427EAD; border-bottom-color: #427EAD; }
-.trip-search-actions { display: flex; align-items: center; gap: 12px; margin-left: auto; }
-.travel-paper .trip-search { width: 260px; min-width: 0; background: white; border-color: #DFEAF5; box-shadow: none; }
-.travel-paper .trip-create-button { white-space: nowrap; font-size: 13px; }
-.travel-paper .my-trips-timeline { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 30px; }
-.travel-paper .timeline-card { padding: 0; background: transparent; border: 0; box-shadow: none; border-radius: 0; gap: 0; }
-.travel-paper .timeline-card:hover { box-shadow: none; }
-.travel-paper .timeline-card:focus-visible { outline: 2px solid #647C92; outline-offset: 6px; }
-.travel-paper .timeline-card-header { order: 2; margin: 14px 0 10px; }
-.travel-paper .timeline-card-body { display: contents; }
-.travel-paper .timeline-card-avatar-wrapper { order: 1; flex: auto; width: 100%; height: auto; aspect-ratio: 4/3; border-radius: 16px 16px 0 0;  }
-.travel-paper .timeline-card-avatar-wrapper--placeholder { background: #EAF4FF; color: #647C92; }
-.travel-paper .timeline-card-info { order: 3; gap: 8px; }
-.travel-paper .timeline-card-title { font-family: 'Noto Serif KR', Batang, serif; font-size: 23px; font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
-.travel-paper .timeline-card-status-badge.is-active { background: #EAF4FF; color: #427EAD; }
-.travel-paper .timeline-card-actions { order: 4; border-top: 1px solid #EAF4FF; padding-top: 14px; margin-top: 22px; gap: 8px; flex-wrap: wrap; }
-.trip-members { display: flex; align-items: center; margin-right: auto; }
-.trip-member-avatar, .trip-member-overflow { width: 32px; height: 32px; border-radius: 50%; border: 2px solid #F8FBFF; background: #EAF4FF; color: #647C92; display: grid; place-items: center; overflow: hidden; font-size: 11px; margin-left: -7px; }
-.trip-member-avatar:first-child { margin-left: 0; }
-.trip-member-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.trip-options { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid #DFEAF5; border-radius: 50%; background: transparent; color: #427EAD; cursor: pointer; }
-.travel-paper .timeline-card-open, .travel-paper .timeline-card-vote { color: #427EAD; background: transparent; border-color: #DFEAF5; }
-@media(max-width:1024px) { .travel-paper .my-trips-timeline { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media(max-width:600px) { .travel-paper .my-trips-dashboard { padding: 28px 20px; } .travel-paper .my-trips-timeline { grid-template-columns: 1fr; } .trip-search-actions { width: 100%; gap: 8px; } .travel-paper .trip-search { width: auto; flex: 1; } .travel-paper .trip-create-button { padding: 10px 12px; font-size: 12px; } .travel-paper .trip-create-button .material-symbols-rounded { display: none; } }
-
-.travel-paper .timeline-card { background: #fff; border: 1px solid #EAF4FF; border-radius: 16px; overflow: hidden; }
-.travel-paper .timeline-card-header, .travel-paper .timeline-card-info { margin-left: 18px; margin-right: 18px; }
-.travel-paper .timeline-card-actions { border-top: 1px solid #DFEAF5; border-bottom: 0; margin: auto 18px 14px; padding: 14px 0 0; }
-.travel-paper .timeline-card-info { padding-bottom: 8px; }
-.trip-pagination { display: flex; justify-content: center; gap: 6px; margin-top: 24px; }
-.trip-pagination button { min-width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: #647C92; cursor: pointer; }
-.trip-pagination button[aria-current=page] { background: #EAF4FF; color: #427EAD; font-weight: 700; }
-.trip-pagination button:disabled { opacity: .35; cursor: default; }
-
-:global(body:has(.travel-paper)) { background: #F8FBFF; }
-.travel-paper .trip-dashboard-layout { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.travel-paper .timeline-card-open { flex: 0 0 auto; }
-.travel-paper .timeline-card-actions { flex-wrap: nowrap; }
-</style>
-
 <style scoped src="../styles/travel-page-actions.css"></style>
+<style scoped src="../styles/my-trips.css"></style>
