@@ -2,8 +2,8 @@
 .search-page{min-height:80svh}
 .search-width{width:min(1160px,92%);margin:auto}
 .search-head{position:relative;isolation:isolate;background:#cdf5f8;overflow:hidden}
-.search-head:before{content:'';position:absolute;inset:0;margin:auto;width:min(100%,1120px);background:url('@/assets/backgrounds/search-scene.webp') right center/auto 100% no-repeat;mask-image:linear-gradient(90deg,transparent 24%,black 57%,black 97%,transparent);z-index:-1}
-.explorer{width:48%;min-height:clamp(260px,24vw,330px);display:grid;align-content:center;gap:18px;padding:28px 0}
+.search-head:before{content:'';position:absolute;inset:0;margin:auto;width:min(100%,1500px);background:url('@/assets/backgrounds/search-scene.webp') 70% center/cover no-repeat;mask-image:linear-gradient(90deg,transparent 24%,black 57%,black 97%,transparent);z-index:-1}
+.explorer{width:48%;min-height:clamp(272px,32vw,480px);display:grid;align-content:center;gap:18px;padding:28px 0}
 .explorer a,.keywords,.finder-field,.finder-clear,.finder-submit,.filters,.search-tabs,.search-tab,.search-section-head,.search-section-head h2,.search-more-btn,.search-recent-head,.search-recent-list,.search-recent-list li,.search-recent-item,.search-recent-remove,.search-card-author,.search-card--user{display:flex;align-items:center;gap:8px}
 .explorer a{width:fit-content;color:#295774;font-size:14px;font-weight:700}
 .explorer a span,.search-tab span,.search-more-btn span,.search-recent-list span.material-symbols-rounded{font-size:18px}
@@ -132,8 +132,8 @@
 .search-head:before{background-position:calc(100% + 52px) center;mask-image:linear-gradient(90deg,transparent 40%,black 65%)}
 }
 @media(max-width:720px){
-.search-head:before{inset:0 0 auto auto;width:100%;height:clamp(118px,31vw,170px);background-position:right top;mask-image:linear-gradient(90deg,transparent 38%,black 60%),linear-gradient(black 76%,transparent);mask-composite:intersect}
-.explorer{width:100%;min-height:0;padding:18px 0;gap:13px}
+.search-head:before{inset:0 0 auto auto;width:100%;height:clamp(118px,31vw,170px);background-size:auto 100%;background-position:right top;mask-image:linear-gradient(90deg,transparent 38%,black 60%),linear-gradient(black 76%,transparent);mask-composite:intersect}
+.explorer{width:100%;min-height:224px;padding:14px 0;gap:10px}
 .explorer h1{width:46%;min-height:2.46em;font-size:clamp(21px,5vw,28px);margin:0 0 2vw}
 .finder-field{padding:5px 5px 5px 14px;gap:5px}
 .finder-icon{display:none}
