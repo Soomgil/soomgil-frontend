@@ -24,6 +24,17 @@ async function dispatchPointer(
 }
 
 describe('MapDrawingOverlay', () => {
+  it('selects a saved stroke only in cursor mode', async () => {
+    const wrapper = mount(MapDrawingOverlay, { props: {
+      drawings: [{ id: 'line', coordinates: [{ lng: 10, lat: 40 }, { lng: 45, lat: 90 }], color: '#000', width: 3 }],
+      tool: 'cursor', color: '#000', width: 4, enabled: true, projectionRevision: 0, project, unproject,
+    } })
+    await wrapper.get('.stroke-hit').trigger('click')
+    expect(wrapper.emitted('select')).toEqual([['line']])
+    await wrapper.setProps({ tool: 'pen' })
+    expect(wrapper.find('.stroke-hit').exists()).toBe(false)
+  })
+
   it('그리기 레이어가 포인터 위치와 이탈을 지도 커서 이벤트로 전달한다', async () => {
     const wrapper = mount(MapDrawingOverlay, { props: {
       drawings: [], tool: 'pen', color: '#000', width: 4, enabled: true,

@@ -58,6 +58,8 @@ const props = withDefaults(defineProps<{
   stops: ItineraryMapStop[]
   routes?: ItineraryMapRoute[]
   routeDisplay?: 'route' | 'dashed' | 'hidden'
+  panelOffset?: number
+  hoveredStopId?: string | null
   cardDisplay?: 'full' | 'min' | 'hidden'
   nearbyPlaces?: ItineraryMapNearbyPlace[]
   tastePlaces?: ItineraryMapNearbyPlace[]
@@ -79,6 +81,7 @@ const props = withDefaults(defineProps<{
   mapCursors?: MapCursorView[]
   currentClientId?: string | null
   selectedMapObjectId?: string | null
+  deletingMapObject?: boolean
   mapObjectPlacement?: boolean
   mapObjectEpoch?: number
 }>(), {
@@ -119,6 +122,7 @@ const emit = defineEmits<{
   routePoint: [coordinate: LngLat]
   mapObjectPlace: [transform: MapObjectTransform]
   mapObjectSelect: [drawingId: string | null]
+  mapObjectDelete: []
   mapObjectEditStart: [drawingId: string]
   mapObjectEditEnd: [drawingId: string]
   mapObjectPreview: [drawingId: string, transform: MapObjectTransform]
@@ -264,13 +268,21 @@ function createAccessibilityElement(accessibilityInfo: PlaceAccessibility | unde
   return accessibility
 }
 
+watch(() => props.hoveredStopId, (id) => {
+  container.value?.querySelectorAll<HTMLElement>('.map-pin-card').forEach((pin) => {
+    pin.classList.toggle('is-previewed', pin.dataset.stopId === id)
+  })
+})
+
 function createMarkerElement(stop: ItineraryMapStop) {
   const marker = document.createElement('button')
   marker.type = 'button'
   // Mapbox positions the marker itself with translate(x, y). Keeping the
   // element out of normal document flow is essential for that projection.
   marker.style.position = 'absolute'
+  marker.dataset.stopId = stop.id
   marker.className = `map-pin-card map-pin-card--${props.cardDisplay} ${dayClass(stop.dayIndex)}`
+  marker.classList.toggle('is-previewed', props.hoveredStopId === stop.id)
   marker.setAttribute('aria-label', `${stop.title} 지도 위치`)
 
   const imageWrapper = document.createElement('span')
@@ -758,8 +770,9 @@ function fitToStopsIfNeeded(mapbox: typeof import('mapbox-gl').default) {
   }
   if (stopsKey === lastFittedStopsKey) return
   lastFittedStopsKey = stopsKey
+  const panelCamera = props.panelOffset ? { offset: [props.panelOffset, 0] as [number, number] } : {}
   if (props.stops.length === 1) {
-    map.easeTo({ center: [props.stops[0].lng, props.stops[0].lat], zoom: 11 })
+    map.easeTo({ center: [props.stops[0].lng, props.stops[0].lat], zoom: 11, ...panelCamera })
   } else {
     const bounds = new mapbox.LngLatBounds()
     props.stops.forEach((stop) => bounds.extend([stop.lng, stop.lat]))
@@ -767,6 +780,7 @@ function fitToStopsIfNeeded(mapbox: typeof import('mapbox-gl').default) {
     if (camera) {
       map.easeTo({
         ...camera,
+        ...panelCamera,
         zoom: Math.max((camera.zoom ?? map.getZoom()) - 2, 0),
         duration: 500,
       })
@@ -938,6 +952,8 @@ onBeforeUnmount(() => {
     <div ref="container" class="itinerary-map__canvas" aria-label="여행 일정 지도"></div>
     <MapDrawingOverlay
       :drawings="drawings"
+      :selected-id="selectedMapObjectId"
+      @select="emit('mapObjectSelect', $event)"
       :tool="drawingTool"
       :color="drawingColor"
       :width="drawingWidth"
@@ -967,6 +983,10 @@ onBeforeUnmount(() => {
       :current-client-id="currentClientId"
       :selected-id="selectedMapObjectId"
       :placement-mode="mapObjectPlacement"
+      :selected-stroke="drawingsVisible && selectedMapObjectId ? drawings.find(d => d.id === selectedMapObjectId)?.coordinates : undefined"
+      :can-delete="drawingTool === 'cursor'"
+      :deleting="deletingMapObject"
+      @remove="emit('mapObjectDelete')"
       :projection-revision="projectionRevision"
       :project="projectDrawingCoordinate"
       :unproject="unprojectDrawingPoint"
@@ -992,7 +1012,15 @@ onBeforeUnmount(() => {
 }
 
 .itinerary-map {
+  isolation: isolate;
   position: relative;
+}
+
+/* Keep selected artwork and its controls above nearby photo pins. */
+.itinerary-map :deep(.map-pin-card:hover) { z-index: 21 !important; }
+.itinerary-map :deep(.map-object-overlay:has(.map-object.is-selected)),
+.itinerary-map :deep(.map-drawing-overlay:has(.map-drawing-stroke.selected)) {
+  z-index: 25;
 }
 
 .itinerary-map :deep(.mapboxgl-marker) {

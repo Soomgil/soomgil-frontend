@@ -439,10 +439,9 @@ const visibleMapDayPlans = computed(() => {
   if (activeDay.value === 0) return dayPlans.value
   return activePlan.value ? [activePlan.value] : []
 })
+const hoveredStopId = ref<string | null>(null)
 const mapStops = computed<ItineraryMapStop[]>(() => {
-  let index = 1
-  return visibleMapDayPlans.value.flatMap((day) => day.items.flatMap((item) => {
-    const currentIndex = index++
+  return visibleMapDayPlans.value.flatMap((day) => day.items.flatMap((item, index) => {
     if (item.lat == null || item.lng == null) return []
     return [{
       id: item.id,
@@ -450,7 +449,7 @@ const mapStops = computed<ItineraryMapStop[]>(() => {
       placeId: item.placeExternalId,
       title: item.title,
       dayIndex: day.day,
-      index: currentIndex,
+      index: index + 1,
       lat: item.lat,
       lng: item.lng,
       image: routeStopImage(item),
@@ -1492,6 +1491,22 @@ let pendingItineraryScrollTop: number | null = null
 const isDraggingTabs = ref(false)
 const startX = ref(0)
 const scrollLeftTabs = ref(0)
+
+function tabDate(day: DayPlan) {
+  if (day.groupType === 'UNSCHEDULED' || !day.date) return ''
+  const [, month, date] = day.date.split('-')
+  return month && date ? `${Number(month)}/${Number(date)}` : ''
+}
+
+watch(activeDay, () => {
+  const tabs = dayTabsRef.value
+  const selected = tabs?.querySelector<HTMLElement>('.day-tab.active')
+  if (tabs && selected && tabs.scrollWidth > tabs.clientWidth) {
+    const delta = selected.getBoundingClientRect().left - tabs.getBoundingClientRect().left
+    tabs.scrollBy?.({ left: delta + (selected.clientWidth - tabs.clientWidth) / 2, behavior: 'smooth' })
+  }
+  if (itineraryRef.value) itineraryRef.value.scrollTop = 0
+}, { flush: 'post' })
 
 function onTabsMouseDown(e: MouseEvent) {
   const el = dayTabsRef.value
@@ -2953,6 +2968,9 @@ const currentTodos = computed(() => (activeChecklist.value?.items ?? []).map((it
 		.filter((status) => status.isCompleted)
 		.map((status) => status.user),
 })))
+const completedTodoCount = computed(() => currentTodos.value.filter(item => item.done).length)
+const workspaceTitles = { ai: 'AI 여행 가이드', chat: '여행방 채팅', memo: '여행 메모', todo: '여행 체크리스트' }
+
 async function loadChecklists() {
   if (!tripId) return
   todoLoading.value = true
@@ -4061,13 +4079,27 @@ async function changeMapObject(drawingId: string, transform: MapObjectTransform)
   }
 }
 
+const deletingMapObject = ref(false)
 async function deleteSelectedMapObject() {
   const drawingId = selectedMapObjectId.value
-  if (!drawingId) return
+  if (!drawingId || deletingMapObject.value || itinerary.mutating.value) return
+  deletingMapObject.value = true
+  try {
+    if (localDrawings.value.some(stroke => stroke.id === drawingId)) {
+      await eraseLocalDrawings([drawingId])
+    } else if (mapObjects.value.some(object => object.id === drawingId)) {
+      await removeMapObject(drawingId)
+    }
+  } finally {
+    deletingMapObject.value = false
+  }
+}
+
+async function removeMapObject(drawingId: string) {
   if (!await acquireMapObjectLease(drawingId)) return
   try {
     await itinerary.deleteDrawing(drawingId)
-    selectedMapObjectId.value = null
+    if (selectedMapObjectId.value === drawingId) selectedMapObjectId.value = null
   } catch (cause) {
     console.error('Map object could not be deleted.', cause)
     itineraryActionError.value = '지도 오브젝트를 삭제하지 못했습니다. 최신 상태를 다시 불러왔습니다.'
@@ -4985,7 +5017,7 @@ function textAvatarStyle(index: unknown) {
         'is-sidebar-hidden': !isLeftSidebarOpen,
       }]">
 
-          <div class="trip-map-actions" data-tour-section="trip-management" aria-label="여행방 관리">
+          <div class="trip-map-actions" role="group" data-tour-section="trip-management" aria-label="여행방 관리">
                   <div class="avatars-group">
                     <div class="avatars">
                       <span
@@ -4994,7 +5026,6 @@ function textAvatarStyle(index: unknown) {
                         tabindex="0"
                         :aria-label="`${m.displayName || '멤버'} · ${m.online ? '접속 중' : '오프라인'}`"
                         :class="['avatar', 'avatar-with-tooltip', { 'is-online': m.online }]"
-                        :style="!m.profileImageUrl ? { backgroundColor: 'var(--violet)' } : {}"
                       >
                         <img v-if="m.profileImageUrl" :src="m.profileImageUrl" :alt="m.displayName || '멤버'" class="avatar-img" @error="($event.target as HTMLImageElement).style.display = 'none'" />
                         <template v-else>{{ (m.displayName ?? '?').charAt(0) }}</template>
@@ -5104,7 +5135,7 @@ function textAvatarStyle(index: unknown) {
                 </div>
               </div>
               <!-- Day tabs -->
-              <div class="day-tabs-container">
+              <div class="day-tabs-container" :class="{ compact: dayPlans.length <= 4 }">
                 <button class="day-scroll-btn prev" type="button" aria-label="이전 일차" @click="scrollDayTabs('prev')">
                   <span class="material-symbols-rounded">chevron_left</span>
                 </button>
@@ -5113,13 +5144,16 @@ function textAvatarStyle(index: unknown) {
                   @mousemove="onTabsMouseMove"
                   @mouseup="onTabsMouseUp"
                   @mouseleave="onTabsMouseLeave">
-                  <button :class="['day-tab', { active: activeDay === 0 }]" type="button" @click="selectItineraryDay(0)">
+                  <button :class="['day-tab', { active: activeDay === 0 }]" :aria-pressed="activeDay === 0" type="button" @click="selectItineraryDay(0)">
+                    <span class="material-symbols-rounded" aria-hidden="true">calendar_month</span>
                     <span class="day-title">전체</span>
                   </button>
                   <button v-for="day in dayPlans" :key="day.id"
                     :class="['day-tab', { active: activeDay === day.day }]"
-                    type="button" @click="activeDay = day.day">
+                    :aria-pressed="activeDay === day.day" type="button" @click="selectItineraryDay(day.day)">
+                    <span v-if="!tabDate(day)" class="material-symbols-rounded" aria-hidden="true">event_note</span>
                     <span class="day-title">{{ day.groupType === 'UNSCHEDULED' ? '일차 미정' : `${day.day}일차` }}</span>
+                    <span v-if="tabDate(day)" class="tab-date">{{ tabDate(day) }}</span>
                   </button>
                 </div>
                 <button class="day-scroll-btn next" type="button" aria-label="다음 일차" @click="scrollDayTabs('next')">
@@ -5165,8 +5199,10 @@ function textAvatarStyle(index: unknown) {
                       <div :class="['stop', getDayColorClass(day.day), routeGroupClass(item.id, day.items[idx - 1]?.id, day.items[idx + 1]?.id), { 'route-pen-pending': pendingRouteFrom === item.id, 'route-linked': !!getLinkedPartner(item.id), 'has-thumb': !!routeStopImage(item) }]"
 						:data-step-id="item.id" :data-place-id="item.placeExternalId"
 						@pointerdown="onPointerDown"
-                        @click.stop="handleStopClick(item)">
-                        <span class="stop-num">{{ idx + 1 }}</span>
+                        @mouseenter="hoveredStopId = item.id"
+                      @mouseleave="hoveredStopId = null"
+                      @click.stop="handleStopClick(item)">
+                        <span class="stop-num"><span>{{ idx + 1 }}</span></span>
                         <img
                           v-if="routeStopImage(item)"
                           class="stop-thumb"
@@ -5175,7 +5211,7 @@ function textAvatarStyle(index: unknown) {
                           :alt="item.title"
                           loading="lazy"
                         />
-                        <div class="stop-content">
+                        <div class="stop-content" :title="item.title">
                           <strong>{{ item.title }}</strong>
                           <span class="small muted">{{ item.time }}</span>
                         </div>
@@ -5210,12 +5246,18 @@ function textAvatarStyle(index: unknown) {
                     <span class="day-stop-count">{{ formatUiText("{0}곳", "{0} places", [activePlan.items.length]) }}</span>
                     <span class="line"></span>
                   </div>
+                  <button v-if="!activePlan.items.length" type="button" class="empty-day" @click="openSearchPanel">
+                    <span class="material-symbols-rounded" aria-hidden="true">add_location_alt</span>
+                    첫 장소를 찾아보세요
+                  </button>
                   <template v-for="(item, idx) in activePlan.items" :key="item.id">
                     <div :class="['stop', getDayColorClass(activeDay), routeGroupClass(item.id, activePlan.items[idx - 1]?.id, activePlan.items[idx + 1]?.id), { 'route-pen-pending': pendingRouteFrom === item.id, 'route-linked': !!getLinkedPartner(item.id), 'has-thumb': !!routeStopImage(item) }]"
 					:data-step-id="item.id" :data-place-id="item.placeExternalId"
 					@pointerdown="onPointerDown"
+                      @mouseenter="hoveredStopId = item.id"
+                      @mouseleave="hoveredStopId = null"
                       @click.stop="handleStopClick(item)">
-                      <span class="stop-num">{{ idx + 1 }}</span>
+                      <span class="stop-num"><span>{{ idx + 1 }}</span></span>
                       <img
                         v-if="routeStopImage(item)"
                         class="stop-thumb"
@@ -5224,7 +5266,7 @@ function textAvatarStyle(index: unknown) {
                         :alt="item.title"
                         loading="lazy"
                       />
-                      <div class="stop-content">
+                      <div class="stop-content" :title="item.title">
                         <strong>{{ item.title }}</strong>
                         <span class="small muted">{{ item.time }}</span>
                       </div>
@@ -5283,7 +5325,7 @@ function textAvatarStyle(index: unknown) {
                 </Transition>
 
                 <button v-if="!isSearchPanelOpen" class="add-stop-dashed" type="button" :disabled="dayPlans.length === 0 || itinerary.mutating.value" @click="openSearchPanel">
-                  <span class="material-symbols-rounded">add_circle</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">add</span>
                   <span>일정 추가</span>
                 </button>
                 <button v-else :class="['add-stop-dashed', 'search-panel-custom-trigger', { 'is-close': showCustomForm }]" :aria-expanded="showCustomForm" type="button" @click="showCustomForm = !showCustomForm">
@@ -5308,15 +5350,17 @@ function textAvatarStyle(index: unknown) {
             </div>
 
             <!-- 장소 검색 사이드 패널 -->
-            <div :class="['sidebar-search-panel', { show: isSearchPanelOpen }]" id="sidebar-search-panel">
+            <div :class="['sidebar-search-panel', { show: isSearchPanelOpen }]" id="sidebar-search-panel" :inert="!isSearchPanelOpen">
               <div class="search-panel-header">
                 <button class="icon-btn" id="search-panel-back" type="button" aria-label="일정으로 돌아가기" @click="closeSearchPanel">
                   <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span><span>일정으로</span>
                 </button>
-
+                <h2>일정 추가</h2>
+                <span v-if="activePlan && activeDay !== 0" class="target-day">{{ dayPlanLabel(activePlan) }}</span>
               </div>
               <div class="search-panel-body">
                 <PlaceDiscoveryPanel
+                  :visible="isSearchPanelOpen"
                   :trip-id="tripId"
                   :bbox="placeDiscoveryBbox"
                   :scheduled-place-keys="scheduledPlaceKeys"
@@ -5365,6 +5409,8 @@ function textAvatarStyle(index: unknown) {
 			<MapboxItineraryMap
 				ref="itineraryMapRef"
 				:stops="mapStops"
+                :hovered-stop-id="hoveredStopId"
+                :panel-offset="isRouteOverlayLayout ? 0 : ((isLeftSidebarOpen ? 360 : 0) - (isRouteUtilityCollapsed ? 0 : 380)) / 2"
 				:routes="visibleMapRoutes"
 				:route-display="routeState"
               :card-display="cardState"
@@ -5384,6 +5430,8 @@ function textAvatarStyle(index: unknown) {
               :map-cursors="visibleMapCursors"
               :current-client-id="collaborationTransport.sessionId"
               :selected-map-object-id="selectedMapObjectId"
+              :deleting-map-object="itinerary.mutating.value || deletingMapObject"
+              @map-object-delete="deleteSelectedMapObject"
               :map-object-placement="mapObjectPlacement"
               :map-object-epoch="mapObjectEpoch"
               :drawings-visible="drawingOn"
@@ -5438,14 +5486,6 @@ function textAvatarStyle(index: unknown) {
                 <img :src="stickerHref(sticker.code) ?? undefined" alt="" aria-hidden="true">
               </button>
               <span class="map-sticker-help">지도에서 놓을 위치를 선택하세요</span>
-            </div>
-
-            <div v-if="selectedMapObjectId && activeTool === 'cursor'" class="map-object-actions">
-              <span>모서리로 크기 조절 · 위 핸들로 회전</span>
-              <button type="button" :disabled="itinerary.mutating.value" @click="deleteSelectedMapObject">
-                <span class="material-symbols-rounded" aria-hidden="true">delete</span>
-                삭제
-              </button>
             </div>
 
             <div v-if="mapViewport.loading.value" class="map-viewport-status" role="status">
@@ -5537,30 +5577,30 @@ function textAvatarStyle(index: unknown) {
 
             <!-- ===== Toolbox ===== -->
             <div class="map-tools-viewport" @scroll.passive="updateToolPopoverPositions">
-              <div class="map-tools" data-tour-section="map-tools">
+              <div class="map-tools" role="group" aria-label="지도 도구" data-tour-section="map-tools">
               <!-- Drawing tools -->
               <button :class="['tool-btn', { active: activeTool === 'cursor' }]" type="button" data-tool="cursor" :aria-pressed="activeTool === 'cursor'" :disabled="itinerary.mutating.value" @click="selectMapTool('cursor')">
-                <span class="material-symbols-rounded">near_me</span>
+                <span class="material-symbols-rounded" aria-hidden="true">arrow_selector_tool</span>
                 <span class="tool-tip">기본 선택</span>
               </button>
               <button ref="routeToolButtonRef" :class="['tool-btn', { active: activeTool === 'route-pen' }]" type="button" data-tool="route-pen" :aria-controls="activeTool === 'route-pen' ? 'route-mode-popover' : undefined" :aria-expanded="activeTool === 'route-pen'" :aria-pressed="activeTool === 'route-pen'" :disabled="itinerary.mutating.value" @click="selectMapTool('route-pen')">
-                <span class="material-symbols-rounded">route</span>
+                <span class="material-symbols-rounded" aria-hidden="true">route</span>
                 <span class="tool-tip">경로 연결 펜</span>
               </button>
               <button ref="penToolButtonRef" :class="['tool-btn', { active: activeTool === 'pen' }]" type="button" id="pen-btn" data-tool="pen" aria-controls="pen-popover" :aria-expanded="isPenPopoverOpen" :aria-pressed="activeTool === 'pen'" :disabled="itinerary.mutating.value" @click="selectMapTool('pen')">
-                <span class="material-symbols-rounded">draw</span>
+                <span class="material-symbols-rounded" aria-hidden="true">draw</span>
                 <span class="tool-tip">자유 그리기</span>
               </button>
               <button :class="['tool-btn', { active: activeTool === 'eraser' }]" type="button" data-tool="eraser" :aria-pressed="activeTool === 'eraser'" :disabled="itinerary.mutating.value" @click="selectMapTool('eraser')">
-                <span class="material-symbols-rounded">ink_eraser</span>
+                <span class="material-symbols-rounded" aria-hidden="true">ink_eraser</span>
                 <span class="tool-tip">그림 지우개</span>
               </button>
               <button ref="stickerToolButtonRef" :class="['tool-btn', { active: activeTool === 'sticker' }]" type="button" data-tool="sticker" aria-controls="sticker-popover" :aria-expanded="activeTool === 'sticker'" :aria-pressed="activeTool === 'sticker'" :disabled="itinerary.mutating.value" @click="selectMapTool('sticker')">
-                <span class="material-symbols-rounded">add_reaction</span>
+                <span class="material-symbols-rounded" aria-hidden="true">add_reaction</span>
                 <span class="tool-tip">스티커 삽입</span>
               </button>
               <button :class="['tool-btn', { active: activeTool === 'image' }]" type="button" data-tool="image" :aria-pressed="activeTool === 'image'" :disabled="itinerary.mutating.value || mapImageUploading" @click="openMapImagePicker">
-                <span class="material-symbols-rounded">add_photo_alternate</span>
+                <span class="material-symbols-rounded" aria-hidden="true">add_photo_alternate</span>
                 <span class="tool-tip">이미지 삽입</span>
               </button>
 
@@ -5572,8 +5612,11 @@ function textAvatarStyle(index: unknown) {
                 :data-route-state="routeState"
                 :aria-pressed="routeState !== 'hidden'"
                 @click="toggleRouteState">
-                <span class="material-symbols-rounded icon-route">timeline</span>
-                <span class="material-symbols-rounded icon-hidden">visibility_off</span>
+                <svg class="planner-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="5" cy="18" r="2.5" /><circle cx="19" cy="6" r="2.5" />
+                  <path d="M7.5 18H16a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8.5" />
+                  <path v-if="routeState === 'hidden'" class="glyph-slash" d="M3 3l18 18" />
+                </svg>
                 <span class="tool-tip">{{ routeState === 'route' ? '경로 표시: 실선' : '경로 표시: 숨김' }}</span>
               </button>
               <button class="tool-btn" :class="cardState !== 'hidden' ? 'is-on' : 'is-off'" type="button"
@@ -5581,16 +5624,20 @@ function textAvatarStyle(index: unknown) {
                 :data-card-state="cardState"
                 :aria-pressed="cardState !== 'hidden'"
                 @click="toggleCardState">
-                <span class="material-symbols-rounded icon-full">tooltip</span>
-                <span class="material-symbols-rounded icon-min">location_on</span>
-                <span class="material-symbols-rounded icon-hidden-card">visibility_off</span>
+                <span v-if="cardState === 'min'" class="material-symbols-rounded" aria-hidden="true">location_on</span>
+                <svg v-else class="planner-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-3l-3 3.5L9 18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" />
+                  <circle cx="8" cy="8" r="1" />
+                  <path d="m6 14 3-3 2.5 2.5L15 10l3 3" />
+                  <path v-if="cardState === 'hidden'" class="glyph-slash" d="M3 3l18 18" />
+                </svg>
                 <span class="tool-tip">{{ cardState === 'full' ? '여행지 카드: 전체 보기' : cardState === 'min' ? '여행지 카드: 최소화 (핀)' : '여행지 카드: 숨김' }}</span>
               </button>
               <button :class="['tool-btn', drawingOn ? 'is-on' : 'is-off']" type="button"
                 data-toggle="drawing" :disabled="itinerary.mutating.value"
                 :aria-pressed="drawingOn"
                 @click="drawingOn = !drawingOn">
-                <span class="material-symbols-rounded">visibility</span>
+                <span class="material-symbols-rounded" aria-hidden="true">{{ drawingOn ? 'visibility' : 'visibility_off' }}</span>
                 <span class="tool-tip">지도 그림 표시</span>
               </button>
               <button :class="['tool-btn', mapIsTilted ? 'is-on' : 'is-off']" type="button"
@@ -5598,7 +5645,10 @@ function textAvatarStyle(index: unknown) {
                 :aria-pressed="mapIsTilted"
                 :aria-label="mapIsTilted ? '지도 틸트 초기화' : '3D 보기'"
                 @click="toggleStandardMapView">
-                <span class="material-symbols-rounded">{{ mapIsTilted ? 'restart_alt' : 'terrain' }}</span>
+                <span v-if="mapIsTilted" class="material-symbols-rounded" aria-hidden="true">restart_alt</span>
+                <svg v-else class="planner-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m12 2 9 5v10l-9 5-9-5V7Z M3 7l9 5 9-5 M12 12v10" />
+                </svg>
                 <span class="tool-tip">{{ mapIsTilted ? '지도 틸트 초기화' : '3D 보기' }}</span>
               </button>
 
@@ -5609,14 +5659,14 @@ function textAvatarStyle(index: unknown) {
                 data-action="undo"
                 :disabled="!canUndo || itinerary.mutating.value || historyActionPending"
                 @click="undo">
-                <span class="material-symbols-rounded">undo</span>
+                <span class="material-symbols-rounded" aria-hidden="true">undo</span>
                 <span class="tool-tip">실행 취소 (Ctrl+Z)</span>
               </button>
               <button :class="['tool-btn', canRedo ? 'is-on' : 'is-off']" type="button"
                 data-action="redo"
                 :disabled="!canRedo || itinerary.mutating.value || historyActionPending"
                 @click="redo">
-                <span class="material-symbols-rounded">redo</span>
+                <span class="material-symbols-rounded" aria-hidden="true">redo</span>
                 <span class="tool-tip">다시 실행 (Ctrl+Y)</span>
               </button>
               </div>
@@ -5833,7 +5883,7 @@ function textAvatarStyle(index: unknown) {
           </aside>
 
           <!-- ═══ ROUTE UTILITY SIDEBAR ═══ -->
-          <aside id="route-utility-sidebar" data-tour-section="collaboration" :class="['route-utility-sidebar', `route-utility-sidebar--${activeRoutePanel}`, { 'is-collapsed': isRouteUtilityCollapsed }]" aria-label="여행 협업 도구" :aria-hidden="isRouteUtilityCollapsed || isDetailbarOpen" :inert="isDetailbarOpen">
+          <aside id="route-utility-sidebar" data-tour-section="collaboration" :class="['route-utility-sidebar', `route-utility-sidebar--${activeRoutePanel}`, { 'is-collapsed': isRouteUtilityCollapsed }]" aria-label="여행 협업 도구" :aria-hidden="isRouteUtilityCollapsed || isDetailbarOpen" :inert="isRouteUtilityCollapsed || isDetailbarOpen">
             <button
               class="route-utility-toggle"
               type="button"
@@ -5846,6 +5896,13 @@ function textAvatarStyle(index: unknown) {
               <span class="material-symbols-rounded" aria-hidden="true">{{ isRouteUtilityCollapsed ? 'chevron_left' : 'chevron_right' }}</span>
             </button>
             <div class="route-utility-content">
+            <div class="workspace-heading">
+              <img v-if="activeRoutePanel === 'ai'" :src="aiProfileImage" alt="" />
+              <span v-else class="material-symbols-rounded" aria-hidden="true">{{ activeRoutePanel === 'chat' ? 'forum' : activeRoutePanel === 'memo' ? 'edit_note' : 'checklist' }}</span>
+              <h2>{{ workspaceTitles[activeRoutePanel] }}</h2>
+              <span v-if="activeRoutePanel === 'chat'" class="workspace-count">{{ mapPresenceMembers.filter(m => m.online).length }}명 접속 중</span>
+              <span v-if="activeRoutePanel === 'todo'" class="workspace-count">{{ completedTodoCount }} / {{ currentTodos.length }} 완료</span>
+            </div>
             <div class="route-utility-tabs" role="tablist" aria-label="여행 도구">
               <button
                 class="route-utility-tab route-utility-tab--ai"
@@ -5992,7 +6049,7 @@ function textAvatarStyle(index: unknown) {
               </div>
               <div class="route-send-box">
                 <input ref="aiChatInputRef" type="text" id="ai-chat-input" aria-label="AI 가이드에게 질문하기" placeholder="AI에게 일정에 관해 물어보세요." v-model="aiMessage" @keydown.enter="sendAiMessage" @keydown.esc="aiGuideOpen = false" />
-                <button id="ai-chat-send-btn" class="btn primary compact-send-btn" type="button" @click="sendAiMessage">
+                <button id="ai-chat-send-btn" aria-label="AI에게 보내기" class="btn primary compact-send-btn" type="button" @click="sendAiMessage">
                   <span class="material-symbols-rounded">send</span>
                 </button>
               </div>
@@ -6011,6 +6068,7 @@ function textAvatarStyle(index: unknown) {
                 <span>{{ conversationError }}</span>
                 <button type="button" class="btn ghost" style="font-size:11px;padding:4px 8px;min-height:0;height:auto" @click="loadConversations">다시 시도</button>
               </div>
+              <p v-if="!conversationLoading && !conversationError && !chatMessages.length" class="workspace-empty">첫 메시지로 여행 이야기를 시작해 보세요.</p>
               <div v-for="msg in chatMessages" :key="msg.id" :class="['ai-message', msg.sender.id === currentUserId ? 'user' : 'assistant']">
                 <div class="ai-message-avatar trip-chat-avatar">
                   <img v-if="msg.sender.profileImageUrl" :src="msg.sender.profileImageUrl" :alt="msg.sender.displayName" />
@@ -6027,7 +6085,7 @@ function textAvatarStyle(index: unknown) {
             <div class="ai-chat-input-row">
               <div class="route-send-box">
                 <input type="text" id="trip-chat-input" aria-label="여행방 메시지 입력" placeholder="여행 멤버에게 메시지를 보내세요." v-model="aiMessage" @keydown.enter="sendAiMessage" />
-                <button id="trip-chat-send-btn" class="btn primary compact-send-btn" type="button" @click="sendAiMessage">
+                <button id="trip-chat-send-btn" aria-label="메시지 보내기" class="btn primary compact-send-btn" type="button" @click="sendAiMessage">
                   <span class="material-symbols-rounded">send</span>
                 </button>
               </div>
@@ -6088,6 +6146,8 @@ function textAvatarStyle(index: unknown) {
             <div class="panel-body todo-body">
               <p v-if="todoError" class="text-sm" style="color:var(--rose)">{{ todoError }}</p>
               <p v-else-if="todoLoading && currentTodos.length === 0" class="text-sm text-muted">불러오는 중…</p>
+              <progress v-if="currentTodos.length" class="todo-completion" aria-label="나의 할 일 진행률" :max="currentTodos.length" :value="completedTodoCount" />
+              <p v-else-if="!todoLoading" class="workspace-empty">준비물이나 예약할 일을 아래에 적어 보세요.</p>
               <ul class="todo-list" id="todo-list-items">
                 <li v-for="todo in currentTodos" :key="todo.id" class="todo-item">
                   <label style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;">
@@ -6108,7 +6168,7 @@ function textAvatarStyle(index: unknown) {
             <div class="panel-footer todo-footer">
               <div class="todo-input-row route-send-box">
                 <input type="text" id="todo-input" aria-label="할 일 추가" placeholder="할 일을 입력하세요." v-model="newTodo" @keydown.enter="addTodo" />
-                <button id="todo-add-btn" class="btn primary compact-send-btn" type="button" @click="addTodo">
+                <button id="todo-add-btn" aria-label="할 일 추가" class="btn primary compact-send-btn" type="button" @click="addTodo">
                   <span class="material-symbols-rounded">add</span>
                 </button>
               </div>
@@ -8527,43 +8587,6 @@ function textAvatarStyle(index: unknown) {
   text-align: center;
 }
 
-.map-object-actions {
-  position: absolute;
-  left: 50%;
-  bottom: 82px;
-  z-index: 24;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 8px 7px 12px;
-  border: 1px solid rgba(15, 23, 42, .1);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .95);
-  color: #475569;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, .16);
-  font-size: 11px;
-  font-weight: 700;
-  transform: translateX(-50%);
-}
-
-.map-object-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: #fee2e2;
-  color: #b91c1c;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.map-object-actions .material-symbols-rounded {
-  font-size: 16px;
-}
-
 .route-page-section .tool-popover::after {
   left: var(--popover-anchor-x, 50%);
 }
@@ -8785,14 +8808,11 @@ function textAvatarStyle(index: unknown) {
     border-radius: 14px;
   }
 
-  .map-object-actions,
   .map-drawing-status {
     bottom: calc(74px + env(safe-area-inset-bottom));
   }
 
-  .map-object-actions > span {
-    display: none;
-  }
+
 
   .map-sticker-palette {
     max-width: calc(100% - 24px);
@@ -8984,3 +9004,5 @@ function textAvatarStyle(index: unknown) {
 .trip-sidebar-back:hover { background:#f1f6fb; border-color:#b7cde2; }
 .trip-sidebar-back:focus-visible { outline:2px solid #487db5; outline-offset:3px; }
 </style>
+
+<style scoped src="../styles/route-planner.css"></style>

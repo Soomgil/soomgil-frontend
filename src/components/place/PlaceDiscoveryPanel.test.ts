@@ -1,8 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { search, getPlace, getRecommendations, react, savePlace, unsavePlace } = vi.hoisted(() => ({
+const { search, getPlace, getRecommendations, listSaved, react, savePlace, unsavePlace } = vi.hoisted(() => ({
   search: vi.fn(),
+  listSaved: vi.fn(),
   getPlace: vi.fn(),
   getRecommendations: vi.fn(),
   react: vi.fn(),
@@ -11,7 +12,7 @@ const { search, getPlace, getRecommendations, react, savePlace, unsavePlace } = 
 }))
 
 vi.mock('@/api/place.api', () => ({ placeApi: { search, getPlace } }))
-vi.mock('@/api/swipe.api', () => ({ swipeApi: { getRecommendations, react, savePlace, unsavePlace } }))
+vi.mock('@/api/swipe.api', () => ({ swipeApi: { getRecommendations, listSaved, react, savePlace, unsavePlace } }))
 
 import PlaceDiscoveryPanel from './PlaceDiscoveryPanel.vue'
 
@@ -71,7 +72,6 @@ describe('PlaceDiscoveryPanel', () => {
     expect(wrapper.emitted('select')?.[0]?.[0]).toEqual(expect.objectContaining({ description: '부산을 대표하는 해변입니다.' }))
     expect(wrapper.emitted('select')?.[0]?.[1]).toEqual(expect.objectContaining({ recommendationReason: '그룹 취향과 잘 맞아요' }))
 
-    await wrapper.get('button[data-mode="search"]').trigger('click')
     await wrapper.get('input[type="search"]').setValue('해운대')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -106,7 +106,7 @@ describe('PlaceDiscoveryPanel', () => {
     expect(wrapper.find('button[data-action="reload-area"]').exists()).toBe(false)
   })
 
-  it('loads the separate SUPER_LIKE tab and exposes retry on failure', async () => {
+  it('retries recommendations and restores personal saves after search', async () => {
     getRecommendations.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ items: [], page: { page: 0, size: 20, totalElements: 0, totalPages: 0, sort: [] } })
     const wrapper = mount(PlaceDiscoveryPanel, {
       props: { tripId: 'trip-1', bbox: '129,35,130,36' },
@@ -117,9 +117,18 @@ describe('PlaceDiscoveryPanel', () => {
     await wrapper.get('button[data-action="retry"]').trigger('click')
     await flushPromises()
 
-    await wrapper.get('button[data-mode="super-like"]').trigger('click')
+    listSaved.mockResolvedValue({ items: [{ place }], page: { totalPages: 1 } })
+    await wrapper.get('button[data-mode="saved"]').trigger('click')
     await flushPromises()
-    expect(getRecommendations).toHaveBeenLastCalledWith('trip-1', expect.objectContaining({ tab: 'SUPER_LIKE' }))
+    expect(listSaved).toHaveBeenCalledWith(0, 30)
+    expect(wrapper.text()).toContain(place.placeName)
+    await wrapper.get('input[type="search"]').setValue('제주')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.get('input[type="search"]').setValue('')
+    await flushPromises()
+    expect(wrapper.get('[data-mode="saved"]').attributes('aria-pressed')).toBe('true')
+    expect(listSaved).toHaveBeenCalledTimes(2)
   })
 
   it('renders a real place image from photos when thumbnail is missing', async () => {

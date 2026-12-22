@@ -30,6 +30,9 @@ const props = defineProps<{
   cursors: MapCursorView[]
   currentClientId: string | null
   selectedId: string | null
+  selectedStroke?: LngLat[]
+  canDelete?: boolean
+  deleting?: boolean
   placementMode: boolean
   projectionRevision: number
   project: (coordinate: LngLat) => ScreenPoint | null
@@ -38,6 +41,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [drawingId: string | null]
+  remove: []
   place: [transform: MapObjectTransform]
   editStart: [drawingId: string]
   editEnd: [drawingId: string]
@@ -51,6 +55,7 @@ let active: {
   pointerId: number
   drawingId: string
   mode: EditMode
+  moved: boolean
   startPoint: ScreenPoint
   startTransform: MapObjectTransform
   startAngle: number
@@ -76,6 +81,30 @@ const projectedObjects = computed(() => {
     if (!projected) return []
     return [{ drawing, transform, projected }]
   })
+})
+
+const deletePosition = computed(() => {
+  void props.projectionRevision
+  if (!props.canDelete || !props.selectedId || isLockedByOther(props.selectedId)) return null
+  const object = projectedObjects.value.find(item => item.drawing.id === props.selectedId)
+  const points = object?.projected.corners ?? props.selectedStroke?.map(props.project).filter((p): p is ScreenPoint => !!p)
+  if (!points?.length) return null
+  let top = Infinity, left = Infinity, right = -Infinity
+  for (const point of points) {
+    top = Math.min(top, point.y)
+    left = Math.min(left, point.x)
+    right = Math.max(right, point.x)
+  }
+  const handle = object?.projected.rotationHandle
+  const x = (left + right) / 2
+  const y = Math.min(top - 10, handle ? handle.y - 11 : top)
+  const bounds = surface.value
+  if (bounds?.clientHeight && (points.every(point => point.y < 0) || top > bounds.clientHeight
+    || right < 0 || left > bounds.clientWidth)) return null
+  return {
+    left: `clamp(24px, ${x}px, 100% - 24px)`,
+    top: `max(6px, ${y - 40}px)`,
+  }
 })
 
 const projectedCursors = computed(() => {
@@ -122,6 +151,7 @@ function startEdit(event: PointerEvent, drawingId: string, mode: EditMode) {
     pointerId: event.pointerId,
     drawingId,
     mode,
+    moved: false,
     startPoint: point,
     startTransform: { ...object.transform },
     startAngle: Math.atan2(point.y - center.y, point.x - center.x),
@@ -129,13 +159,17 @@ function startEdit(event: PointerEvent, drawingId: string, mode: EditMode) {
   }
   surface.value?.setPointerCapture?.(event.pointerId)
   emit('select', drawingId)
-  emit('editStart', drawingId)
 }
 
 function moveEdit(event: PointerEvent) {
   if (!active || event.pointerId !== active.pointerId) return
   const point = localPoint(event)
   if (!point) return
+  if (!active.moved) {
+    if (Math.hypot(point.x - active.startPoint.x, point.y - active.startPoint.y) < 3) return
+    active.moved = true
+    emit('editStart', active.drawingId)
+  }
   const current = { ...active.startTransform }
   const projected = projectedObjects.value.find((candidate) => candidate.drawing.id === active!.drawingId)?.projected
   if (!projected) return
@@ -164,7 +198,7 @@ function finishEdit(event: PointerEvent) {
   const transform = draftTransforms.value[editing.drawingId] ?? editing.startTransform
   active = null
   if (surface.value?.hasPointerCapture?.(event.pointerId)) surface.value.releasePointerCapture(event.pointerId)
-  emit('change', editing.drawingId, transform)
+  if (editing.moved) emit('change', editing.drawingId, transform)
 }
 
 function cancelEdit(event: PointerEvent) {
@@ -174,7 +208,7 @@ function cancelEdit(event: PointerEvent) {
   delete next[editing.drawingId]
   draftTransforms.value = next
   active = null
-  emit('editEnd', editing.drawingId)
+  if (editing.moved) emit('editEnd', editing.drawingId)
 }
 </script>
 
@@ -257,9 +291,43 @@ function cancelEdit(event: PointerEvent) {
       <text :x="12" :y="-6" :fill="cursor.color">{{ cursor.displayName }}</text>
     </g>
   </svg>
+  <button
+    v-if="deletePosition"
+    class="map-selection-delete"
+    :style="deletePosition"
+    type="button"
+    aria-label="선택한 지도 그림 삭제"
+    title="삭제"
+    :disabled="deleting"
+    @pointerdown.stop
+    @click.stop="emit('remove')"
+  >
+    <span class="material-symbols-rounded" aria-hidden="true">delete</span>
+  </button>
 </template>
 
 <style scoped>
+.map-selection-delete {
+  position: absolute;
+  z-index: 30;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid #f8d6de;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 4px 14px #17355330;
+  color: #db3154;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.map-selection-delete span { font-size: 21px; font-variation-settings: 'FILL' 1; }
+.map-selection-delete:is(:hover,:focus-visible) { background: #d82c50; color: white; }
+.map-selection-delete:disabled { opacity: .6; cursor: wait; }
+
 .map-object-overlay {
   height: 100%;
   inset: 0;

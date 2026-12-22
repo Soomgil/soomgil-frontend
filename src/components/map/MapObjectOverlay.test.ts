@@ -78,6 +78,20 @@ describe('MapObjectOverlay', () => {
     expect(wrapper.emitted('editStart')).toBeUndefined()
   })
 
+  it('selects without saving or leasing on click and emits removal separately', async () => {
+    const wrapper = mount(MapObjectOverlay, { props: { ...baseProps, canDelete: true } })
+    const surface = wrapper.get('svg').element
+    await dispatchPointer(wrapper.get('.map-object > g').element, 'pointerdown', { button: 0, pointerId: 2, clientX: 100, clientY: 100 })
+    await dispatchPointer(surface, 'pointerup', { pointerId: 2, clientX: 101, clientY: 100 })
+    expect(wrapper.emitted('select')).toEqual([[object.id]])
+    for (const event of ['change', 'editStart', 'preview']) expect(wrapper.emitted(event)).toBeUndefined()
+    await wrapper.setProps({ selectedId: object.id })
+    await wrapper.get('.map-selection-delete').trigger('click')
+    expect(wrapper.emitted('remove')).toHaveLength(1)
+    await wrapper.setProps({ selectedId: null })
+    expect(wrapper.find('.map-selection-delete').exists()).toBe(false)
+  })
+
   it('moves an object by unprojecting the pointer delta', async () => {
     const wrapper = mount(MapObjectOverlay, { props: baseProps })
     const surface = wrapper.find('svg').element
