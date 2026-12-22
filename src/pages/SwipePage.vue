@@ -838,7 +838,7 @@ onMounted(async () => {
 .swipe-place-placeholder .material-symbols-rounded { font-size: 52px; }
 .swipe-place-placeholder strong { font-size: 16px; }
 /* Match My Trips: paper background, serif headings and white album cards. */
-.swipe-discovery { --ink:#35465a; --muted:#647c92; --violet:#328be0; --blue:#328be0; --line:#dfeaf5; --surface:#fff; --surface-2:#eaf4ff; background:#f8fbff; min-height:100svh; }
+.swipe-discovery { --ink:#35465a; --muted:#647c92; --violet:#328be0; --blue:#328be0; --line:#dfeaf5; --surface:#fff; --surface-2:#eaf4ff; background:#fff; min-height:100svh; }
 .swipe-discovery main { background:transparent; padding:0; overflow:visible }
 .swipe-discovery .section { max-width:1200px; margin:0 auto; padding:48px 32px; }
 .swipe-discovery .page-hero__gradient { background:none; -webkit-text-fill-color:#35465a; color:#35465a; }
@@ -935,7 +935,7 @@ onMounted(async () => {
  .swipe-success .swipe-success-icon { animation:none; }
 
 }
-.app-shell.swipe-discovery { background:linear-gradient(180deg,#e1f4ff,#f6fbff 640px,white); color:#132e4a; letter-spacing:-.035em }
+.app-shell.swipe-discovery { color:#132e4a; letter-spacing:-.035em }
 .swipe-discovery .section { width:min(1160px,92%); padding:28px 0 50px; display:block }
 .taste-top,.taste-heading,.taste-toolbar,.undo-pick,.action-row,:deep(.taste-actions) { display:flex; align-items:center }
 .taste-top,.taste-toolbar,.action-row { justify-content:space-between; gap:10px }

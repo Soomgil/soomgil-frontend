@@ -354,8 +354,9 @@ it('보드에서 고른 장소를 카드에서도 유지하고 해당 장소만 
     await flushPromises()
     const tiles = wrapper.findAll('.place-tile')
     const collection = wrapper.get('.collection-hero')
+    expect(collection.findAll('img')).toHaveLength(1)
     expect(collection.find('button').exists()).toBe(false)
-    expect(collection.get('.album').attributes('src')).toContain('collection-pocket')
+    expect(collection.get('.album').attributes('src')).toContain('collection-scene')
     expect(tiles[0]!.attributes('aria-expanded')).toBe('true')
     expect(wrapper.get('.expanded-cell .swipe-card').text()).toContain('해운대')
     expect(wrapper.find('.tile-check').exists()).toBe(false)
@@ -436,7 +437,7 @@ it('다음에 카드를 다시 열어 실패 후 재시도해도 탐색 중인 �
   }
 })
 
-it('저장한 열 곳의 중복 태그를 장소별로 한 번만 집계하고 분석을 펼친다', async () => {
+it('저장한 열 곳의 중복 태그를 장소별로 한 번만 집계하고 버튼 없이 취향별 비중을 보여준다', async () => {
   setActivePinia(createPinia())
   routeState.name = 'Swipe'
   saved.mockResolvedValueOnce(Array.from({ length: 10 }, (_, i) => ({
@@ -447,8 +448,9 @@ it('저장한 열 곳의 중복 태그를 장소별로 한 번만 집계하고 �
   try {
     await flushPromises()
     const hero = wrapper.get('.collection-hero')
-    expect(hero.find('progress').exists()).toBe(false)
-    await hero.get('button').trigger('click')
+    expect(hero.find('button').exists()).toBe(false)
+    expect(hero.get('progress').attributes('max')).toBe('10')
+    expect(hero.get('progress').attributes('value')).toBe('6')
     expect(hero.text()).toContain('바다 6곳')
     expect(hero.text()).toContain('산 4곳')
   } finally { wrapper.unmount() }

@@ -12,9 +12,9 @@ import { useUiLocalizer } from '@/i18n/ui-localizer'
 
 const route = useRoute()
 const isPreferenceOnboarding = computed(() => route.name === 'OnboardingPreferences')
-const hasWhiteCanvas = computed(() => /^\/(community|my-trips)(\/|$)/.test(route.path))
+const hasWhiteCanvas = computed(() => /^\/(community|swipe|my-trips)(\/|$)/.test(route.path))
 const hasServiceBackground = computed(() => !route.meta.hideLayout &&
-  /^\/(home|login|register|reset-password|auth\/reset-password|trip-invites|swipe|search|mypage|settings)(\/|$)/.test(route.path))
+  /^\/(home|login|register|reset-password|auth\/reset-password|trip-invites|search|mypage|settings)(\/|$)/.test(route.path))
 const showServiceFooter = computed(() => {
   if (route.meta.hideLayout || route.path === '/') return false
   return !/^\/(login|register|verify-email|reset-password|auth\/oauth)(\/|$)/.test(route.path)
@@ -52,7 +52,6 @@ body:has(> #app) { padding-top:0; }
 .app-layout.white-canvas { background:#fff; }
 .app-layout.has-service-background .paper-shell,
 .app-layout.has-service-background .travel-paper,
-.app-layout.has-service-background .swipe-discovery,
 .app-layout.has-service-background .home-canvas,
 .app-layout.has-service-background .auth-modern-page,
 .app-layout.has-service-background .invite-shell,
