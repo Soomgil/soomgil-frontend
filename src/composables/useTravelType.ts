@@ -4,6 +4,9 @@ import http from '@/api/http'
 
 const travelCodes = ['REST', 'SNAP', 'TREK', 'BITE'] as const
 export type TravelCode = typeof travelCodes[number]
+export const companionNames: Record<TravelCode, string> = {
+  REST:'쉼표 물범', SNAP:'찰칵 햄스터', TREK:'탐험 공룡', BITE:'한입 토끼',
+}
 const current = shallowRef<{ owner: string; code?: TravelCode }>()
 let revision = 0
 let saving = false

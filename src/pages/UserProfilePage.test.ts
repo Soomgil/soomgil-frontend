@@ -119,15 +119,43 @@ describe('UserProfilePage', () => {
     const wrapper = mountPage()
     await flushPromises()
 
-    expect(wrapper.get('.mypage-page-heading').classes()).toEqual(expect.arrayContaining([
-      'page-hero', 'primary-page-hero', 'account-page-hero',
-    ]))
-    expect(wrapper.get('.page-hero__eyebrow').text()).toBe('Profile')
-    expect(wrapper.find('.page-hero__eyebrow .material-symbols-rounded').exists()).toBe(false)
-    expect(wrapper.find('.mypage-profile-card.profile-header-card').exists()).toBe(true)
-    expect(wrapper.find('.mypage-glass-container .mypage-body-container').exists()).toBe(true)
-    expect(wrapper.findAll('.profile-bottom-col .mypage-empty-state.profile-empty-card')).toHaveLength(2)
-    expect(wrapper.get('.pref-empty').classes()).toContain('mypage-empty-state')
+    expect(wrapper.get('.profile-pass h1').text()).toBe('여행자')
+    expect(wrapper.findAll('.profile-pass nav button')).toHaveLength(3)
+    expect(wrapper.findAll('.pages .empty')).toHaveLength(3)
+    expect(wrapper.text()).not.toContain('traveler@soomgil.local')
+  })
+
+  it('shows the viewed traveler’s type and read-only regional stamps', async () => {
+    userApi.getUserProfile.mockResolvedValueOnce({
+      displayName: '여행자', profileVisibility: 'PRIVATE', followStatus: 'ACTIVE',
+      travelType: 'BITE', footprints: ['jeju', 'busan'],
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.get('.cover').attributes('data-type')).toBe('BITE')
+    expect(wrapper.get('.identity').text()).toContain('한입 토끼')
+    expect(wrapper.findAll('.stamps button:not(.unvisited)')).toHaveLength(2)
+    expect(wrapper.find('.book').exists()).toBe(true)
+    expect(wrapper.find('dialog .primary').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('＋ 방문 기록')
+    wrapper.unmount()
+  })
+
+  it('keeps private travel data hidden while a follow request is pending', async () => {
+    userApi.getUserProfile.mockResolvedValueOnce({
+      displayName: '여행자', profileVisibility: 'PRIVATE', followStatus: null,
+      travelType: 'SNAP', footprints: ['jeju'], superLikedPlaces: [{ placeName: '비공개 장소' }],
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+    await wrapper.get('.follow').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.follow').text()).toContain('요청됨')
+    expect(wrapper.find('.profile-pass nav').exists()).toBe(false)
+    expect(wrapper.get('.cover').attributes('data-type')).toBe('DEFAULT')
+    expect(wrapper.find('.book').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('비공개 장소')
+    expect(communityApi.getPosts).not.toHaveBeenCalled()
   })
 
   it('shows a toast after copying another user profile link', async () => {

@@ -16,6 +16,7 @@ const emit = defineEmits<{ search: [keyword: string] }>()
 const dialog = ref<HTMLDialogElement>()
 const selected = ref<number[]>([])
 const done = ref(false)
+watch(done, () => { if (dialog.value) dialog.value.scrollTop = 0 }, { flush:'post' })
 const resumed = ref(types.findIndex(type => type.code === props.resume))
 onMounted(() => {
   if (props.preview && resumed.value >= 0) {
@@ -88,25 +89,26 @@ function toggle(index: number) {
         <button type="button" class="primary travel-result" :disabled="selected.length !== 4" @click="finish">내 여행 타입 보기 · {{ selected.length }}/4</button>
       </template>
       <div v-else class="ticket" :data-type="result.code" aria-live="polite">
-        <small>나의 여행 탑승권</small>
         <div class="boarding-pass">
           <div class="pass-top">
             <img src="@/assets/images/soomgil.svg" alt="Soomgil" width="86">
             <span class="flight-line" aria-hidden="true"><span class="material-symbols-rounded">flight</span></span>
-            <strong>{{ result.code }}</strong>
+            <small>나의 여행 탑승권</small>
           </div>
           <div class="ticket-scene" :style="{backgroundPosition:position(winner)}" aria-hidden="true"></div>
-          <h2 id="quiz-title">{{ result.name }}</h2>
+          <div class="ticket-type"><h2 id="quiz-title">{{ result.name }}</h2><strong>{{ result.code }}</strong></div>
           <p>{{ result.story }}</p>
+        </div>
+        <div class="pass-stub">
           <div class="stub">
             <span>추천 여행 키워드 <strong>#{{ result.search }}</strong></span>
             <span class="barcode" aria-hidden="true"></span>
           </div>
+          <slot v-if="preview" name="result" :result="result" :saved="code === result.code" :save="saveResult" :pending="pending" />
+          <button v-else type="button" class="primary" @click="dialog?.close(); emit('search',result.search)">#{{ result.search }} 여행지 둘러보기 →</button>
+          <p v-if="failed" role="alert">결과를 저장하지 못했어요. <button type="button" @click="saveResult">다시 저장</button></p>
+          <button type="button" :disabled="pending" class="travel-reset" @click="done=false; selected=[]; resumed=-1; failed=false">다시 검사하기</button>
         </div>
-        <slot v-if="preview" name="result" :result="result" :saved="code === result.code" :save="saveResult" :pending="pending" />
-        <button v-else type="button" class="primary" @click="dialog?.close(); emit('search',result.search)">#{{ result.search }} 여행지 둘러보기 →</button>
-        <p v-if="failed" role="alert">결과를 저장하지 못했어요. <button type="button" @click="saveResult">다시 저장</button></p>
-        <button type="button" :disabled="pending" class="travel-reset" @click="done=false; selected=[]; resumed=-1; failed=false">다시 검사하기</button>
       </div>
     </dialog>
   </section>
@@ -136,28 +138,41 @@ h2 { font-size:clamp(17px,3vw,22px); font-weight:800; margin:12px 0 }
 b { position:absolute; top:4px; right:4px; width:22px; line-height:22px; border-radius:50%; background:#0969ed; color:white }
 button:disabled { opacity:.5; cursor:default }
 .primary { background:#0969ed; color:white; padding:13px; width:100%; margin-top:16px; border-radius:14px; font-weight:700 }
-dialog.issued { width:min(94vw,452px); padding:20px clamp(16px,4vw,26px) 12px; background:#f6faff }
-.issued .close { top:8px; right:10px; color:#48617d }
+dialog.issued { width:min(92vw,404px); padding:0; background:transparent; overflow-y:auto; max-height:calc(100dvh - 24px) }
+.issued .close { top:11px; right:10px; color:#48617d; z-index:1; border-radius:50% }
+.issued .close:hover { background:#edf5ff }
 .ticket { --accent:#1067ca; --tint:#e6f5ff; word-break:keep-all; line-height:1.6 }
 .ticket[data-type=SNAP] { --accent:#9f4675; --tint:#ffedf6 }
 .ticket[data-type=TREK] { --accent:#20734f; --tint:#e7f8eb }
 .ticket[data-type=BITE] { --accent:#ad5028; --tint:#fff0df }
-.ticket > small { font-size:17px; letter-spacing:-.03em; color:#182f50 }
-.boarding-pass { margin-top:14px; background:white; border-radius:20px; overflow:hidden; box-shadow:0 6px 22px #16396513 }
+.boarding-pass,.pass-stub {
+  --cut:bottom;
+  mask-image:radial-gradient(circle at left var(--cut),transparent 11px,black 12px),
+    radial-gradient(circle at right var(--cut),transparent 11px,black 12px);
+  mask-composite:intersect;
+}
+.boarding-pass { background:white }
+.pass-stub { display:flex; flex-direction:column; --cut:top; background:var(--tint); padding:0 26px 16px }
+.pass-stub::before { content:""; display:block; border-top:2px dashed #94a8ba80; margin:0 -10px }
+.pass-top small { white-space:nowrap; font-size:13px; letter-spacing:-.025em; color:#39536e }
 .pass-top,.stub,.flight-line { display:flex; align-items:center; justify-content:space-between }
-.pass-top { padding:9px 18px; gap:16px }
-.pass-top strong { background:var(--tint); color:var(--accent); font-size:13px; letter-spacing:.09em; padding:3px 11px; border-radius:12px }
+.pass-top { padding:0 60px 0 24px; height:64px; gap:10px }
+.ticket-type { display:flex; align-items:center; justify-content:center; gap:9px; padding:22px 0 9px }
+.ticket-type strong { background:var(--tint); color:var(--accent); font-size:13px; letter-spacing:.09em; padding:3px 11px; border-radius:12px }
 .flight-line { flex:1; gap:7px; color:var(--accent) }
 .flight-line span { transform:rotate(90deg); font-size:19px }
 .flight-line:before,.flight-line:after { content:""; flex:1; border-top:1px dashed #b5cce1 }
 .ticket-scene { aspect-ratio:3/2; background:url('@/assets/backgrounds/ticket-scenes.webp') no-repeat 0 0 / 200% 200% }
-.ticket h2 { font-size:25px; margin:14px 0 5px; letter-spacing:-.04em }
-.ticket p { margin:0; padding:0 7% 18px; color:#405770; font-size:14px }
-.stub { text-align:left; padding:11px 7%; font-size:12px; color:#455975; border-top:2px dashed #cbdbe8; position:relative; background:var(--tint) }
-.stub::before,.stub::after { content:''; position:absolute; top:-11px; left:-10px; width:20px; height:20px; border-radius:50%; background:#f6faff }
-.stub::after { left:auto; right:-10px }
+.ticket h2 { font-size:25px; margin:0; letter-spacing:-.04em }
+.ticket p { margin:0; padding:0 7% 24px; color:#405770; font-size:14px }
+.stub { text-align:left; padding:18px 0; font-size:12px; color:#455975 }
+.pass-stub .primary,.pass-stub :slotted(.pill) {
+  width:100%; margin:0; padding:13px 10px; border-radius:14px; font-size:15px; font-weight:750;
+  background:#1269da; color:white; box-shadow:none;
+}
+.pass-stub .primary:hover { background:#0c56b6 }
 .stub strong { display:block; color:var(--accent); font-size:16px }
-.ticket .travel-reset { color:#566c83; font-size:14px; margin-top:6px }
+.ticket .travel-reset { color:#566c83; font-size:14px; margin-top:10px }
 .barcode { width:34%; height:32px; background:repeating-linear-gradient(90deg,#294464 0 2px,transparent 2px 4px,#294464 4px 5px,transparent 5px 8px,#294464 8px 12px,transparent 12px 14px) }
 .travel-reset { margin-top:12px; padding:6px }
 @media(max-width:720px) {
@@ -165,5 +180,31 @@ dialog.issued { width:min(94vw,452px); padding:20px clamp(16px,4vw,26px) 12px; b
   .invite>span { padding:16px 5px 4px }
   .album-action { margin:10px auto 0; padding:9px 15px }
   .friends { width:100%; mask-image:linear-gradient(transparent,black 18%) }
+}
+@media(max-height:710px), (max-width:360px) {
+  dialog.issued { width:min(92vw, max(310px, 60dvh), 386px) }
+  .pass-top { height:52px; padding:0 48px 0 16px; gap:6px }
+  .pass-top img { width:72px }
+  .issued .close { top:5px; right:4px }
+  .ticket-type { padding:15px 0 6px }
+  .ticket h2 { font-size:21px }
+  .ticket p { padding:0 18px 17px; line-height:1.5 }
+  .pass-stub { padding:0 18px 9px }
+  .stub { padding:12px 0 }
+  .pass-stub .primary,.pass-stub :slotted(.pill) { padding:10px; line-height:1.5 }
+  .ticket .travel-reset { margin-top:6px }
+}
+@media(max-height:600px) {
+  .ticket-type { padding-top:11px }
+  .stub { padding:9px 0 }
+  .pass-stub { padding-bottom:6px }
+}
+@media(max-height:580px) and (min-width:560px) {
+  dialog.issued { width:min(94vw,680px) }
+  .ticket { position:relative; padding-left:44% }
+  .ticket-scene { position:absolute; left:0; top:50%; transform:translateY(-50%); width:44% }
+  .ticket::before { content:''; position:absolute; inset:0 56% 0 0; background:var(--tint) }
+  .boarding-pass,.pass-stub { mask-image:none }
+  .pass-stub { background:white }
 }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StoryReactions from '@/components/mypage/StoryReactions.vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import TravelTest from '@/components/home/TravelTest.vue'
@@ -7,7 +8,7 @@ import AppShell from '@/components/layout/AppShell.vue'
 import { useModal } from '@/composables/useModal'
 import { useAuthStore } from '@/stores/auth.store'
 import TravelCompanion from '@/components/layout/TravelCompanion.vue'
-import { useTravelType } from '@/composables/useTravelType'
+import { companionNames, useTravelType } from '@/composables/useTravelType'
 import { userApi } from '@/api/user.api'
 import { mediaApi } from '@/api/media.api'
 import { IMAGE_UPLOAD_ACCEPT, prepareImageUpload } from '@/utils/imageUpload'
@@ -338,7 +339,6 @@ async function shareProfile() {
 // Stats for profile card
 const profileStats = computed(() => [
   { icon: 'luggage', value: String(myTripCount.value), label: '내 여행' },
-  { icon: 'star', value: String(likedPlacesSource.value.length), label: '슈퍼라이크' },
   { icon: 'auto_stories', value: String(myStories.value.length), label: '여행기' },
   { icon: 'group', value: String(followers.value.length), label: '팔로워' },
   { icon: 'person_add', value: String(following.value.length), label: '팔로잉' },
@@ -347,9 +347,7 @@ const profileStats = computed(() => [
 function onStatClick(label: string) {
   if (label === '팔로워') followersModal.open()
   else if (label === '팔로잉') followingModal.open()
-  else if (label === '슈퍼라이크') {
-    document.getElementById('section-liked-places-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  } else if (label === '여행기') {
+  else if (label === '여행기') {
     document.getElementById('section-my-stories-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } else if (label === '내 여행') {
     router.push('/my-trips')
@@ -411,7 +409,7 @@ function handleUserClick(userId: string) {
   router.push(`/mypage/${userId}`)
 }
 const companionName = computed(() => travelCode.value
-  ? { REST:'쉼표 물범', SNAP:'찰칵 햄스터', TREK:'탐험 공룡', BITE:'한입 토끼' }[travelCode.value]
+  ? companionNames[travelCode.value]
   : '여행 MBTI 미검사')
 </script>
 
@@ -430,16 +428,19 @@ const companionName = computed(() => travelCode.value
               <h1 data-no-translate>{{ displayName }} 님</h1>
               <strong>{{ companionName }}</strong>
               <p v-if="displayBio" data-no-translate>{{ displayBio }}</p>
-              <div class="actions">
-                <button @click="openProfileEdit">프로필 수정</button>
-                <button @click="shareProfile">공유하기</button>
-                <RouterLink to="/settings" aria-label="환경 설정"><span class="material-symbols-rounded">settings</span></RouterLink>
-              </div>
             </div>
+          </div>
+          <div class="actions">
+            <button @click="openProfileEdit">프로필 수정</button>
+            <button @click="shareProfile">공유하기</button>
+            <RouterLink to="/settings" aria-label="환경 설정"><span class="material-symbols-rounded">settings</span></RouterLink>
           </div>
           <nav aria-label="나의 활동">
             <button v-for="stat in profileStats" :key="stat.label" @click="onStatClick(stat.label)">
-              <span>{{ stat.label }}</span>
+              <span class="activity-label">
+                <span class="material-symbols-rounded" aria-hidden="true">{{ stat.icon }}</span>
+                {{ stat.label }}
+              </span>
               <b>{{ isLoading ? '…' : stat.value }}</b>
             </button>
           </nav>
@@ -491,7 +492,10 @@ const companionName = computed(() => travelCode.value
             <button v-for="story in myStories.slice(0,2)" :key="story.id" class="mypage-story-magazine-item" @click="openCommunityStory(story.id)">
               <StoryCover :story="story" />
               <strong class="story-magazine-title" data-no-translate>{{ story.title }}</strong>
-              <p>{{ story.location }}　♥ {{ story.likes }}　댓글 {{ story.comments }}</p>
+              <p class="story-meta">
+                <span v-if="story.location">{{ story.location }}</span>
+                <StoryReactions :likes="story.likes" :comments="story.comments" />
+              </p>
             </button>
           </div>
           <RouterLink v-else class="empty" to="/community">여행에서 만난 순간을 첫 여행기로 남겨보세요　›</RouterLink>

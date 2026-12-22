@@ -10,6 +10,8 @@ export interface UserProfile extends User {
 }
 
 export interface PublicUserProfile {
+  travelType: import('@/composables/useTravelType').TravelCode | null
+  footprints: string[]
   id: string
   displayName: string
   profileImageUrl: string | null

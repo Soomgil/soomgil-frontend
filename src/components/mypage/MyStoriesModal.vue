@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StoryReactions from '@/components/mypage/StoryReactions.vue'
 import StoryCover from './StoryCover.vue'
 import ArchiveDialog from './ArchiveDialog.vue'
 import { ref, computed, watch } from 'vue'
@@ -38,10 +39,7 @@ function goToPage(value: number) {
         <span class="place-region-category">{{ story.location }}　{{ story.publishedAt ? new Date(story.publishedAt).toLocaleDateString('ko-KR') : '' }}</span>
         <h3 class="place-title-h3" data-no-translate>{{ story.title }}</h3>
         <div class="place-tag-row"><span v-for="tag in story.tags.slice(0,3)" :key="tag">#{{ tag }}</span></div>
-        <div class="reactions">
-          <span class="material-symbols-rounded" aria-label="좋아요">favorite</span>{{ story.likes }}
-          <span class="material-symbols-rounded" aria-label="댓글">chat_bubble</span>{{ story.comments }}
-        </div>
+        <div class="reactions"><StoryReactions :likes="story.likes" :comments="story.comments" /></div>
       </div>
     </button>
   </ArchiveDialog>
