@@ -17,6 +17,7 @@ const TAG_POLL_INTERVAL_MS = 750
 export interface SwipeFeedGateway {
   getFeed(params?: SwipeFeedParams): Promise<SwipeFeed>
   react(provider: PlaceProvider, externalPlaceId: string, reaction: SwipeAction): Promise<SwipeReactionResult>
+  removeReaction?(provider: PlaceProvider, externalPlaceId: string): Promise<void>
   getTagStatuses?(externalPlaceIds: string[]): Promise<SwipeTagStatus[]>
 }
 
@@ -37,7 +38,50 @@ export function createSwipeFeedQueue(gateway: SwipeFeedGateway) {
 
   const activeQueue = computed(() => items.value.slice(0, QUEUE_CAPACITY))
   const queueDepth = computed(() => activeQueue.value.length)
-  const currentItem = computed(() => activeQueue.value[0] ?? null)
+  const selectedKey = ref('')
+  const history = ref<{ item: SwipeFeedItem; action: SwipeAction }[]>([])
+  const choices = computed(() => {
+    const latest = new Map<string, (typeof history.value)[number]>()
+    for (const entry of history.value) {
+      const id = keyOf(entry.item)
+      latest.delete(id)
+      latest.set(id, entry)
+    }
+    return [...latest.values()]
+  })
+  const currentItem = computed(() =>
+    activeQueue.value.find(item => keyOf(item) === selectedKey.value) ?? activeQueue.value[0] ?? null,
+  )
+  function selectItem(item: SwipeFeedItem) {
+    if (!submitting.value && activeQueue.value.includes(item)) selectedKey.value = keyOf(item)
+  }
+
+  async function undoLast() {
+    const previous = history.value.at(-1)
+    if (!previous || !gateway.removeReaction || submitting.value) return
+    const version = sessionVersion
+    const { item } = previous
+    const { provider, externalPlaceId } = item.place
+    submitting.value = true
+    error.value = null
+    try {
+      const earlier = history.value.slice(0, -1).reverse().find(entry => keyOf(entry.item) === keyOf(item))
+      const restore = earlier?.action ?? item.myReaction
+      if (restore) await gateway.react(provider, externalPlaceId, restore)
+      else await gateway.removeReaction(provider, externalPlaceId)
+      if (version !== sessionVersion) return
+      history.value.pop()
+      if (earlier) return
+      selectedKey.value = keyOf(item)
+      items.value = [item, ...items.value.filter(other => keyOf(other) !== selectedKey.value)]
+      currentIndex.value = Math.max(0, currentIndex.value - 1)
+      scheduleTagRefresh()
+    } catch {
+      if (version === sessionVersion) error.value = '선택을 되돌리지 못했습니다. 다시 시도해 주세요.'
+    } finally {
+      if (version === sessionVersion) submitting.value = false
+    }
+  }
   const completedCount = computed(() => currentIndex.value)
   const finished = computed(() => (
     initialized.value
@@ -63,6 +107,7 @@ export function createSwipeFeedQueue(gateway: SwipeFeedGateway) {
     if (silent) warming.value = true
     else loading.value = true
     error.value = null
+    selectedKey.value = ''
     currentIndex.value = 0
     items.value = []
     nextSeed.value = null
@@ -131,25 +176,37 @@ export function createSwipeFeedQueue(gateway: SwipeFeedGateway) {
     }
   }
 
-  async function persistReaction(action: SwipeAction): Promise<boolean> {
-    const item = currentItem.value
+  async function reviseChoice(item: SwipeFeedItem, action: SwipeAction) {
+    const entry = choices.value.find(choice => choice.item === item)
+    if (!entry || entry.action === action) return false
+    return persistReaction(action, item, true)
+  }
+
+  async function persistReaction(action: SwipeAction, item = currentItem.value, editing = false): Promise<boolean> {
+    const version = sessionVersion
     if (!item || submitting.value) return false
     submitting.value = true
     error.value = null
     try {
       await gateway.react(item.place.provider, item.place.externalPlaceId, action)
+      if (version !== sessionVersion) return false
+      if (gateway.removeReaction) history.value.push({ item, action })
       return true
     } catch {
-      error.value = '반응을 저장하지 못했습니다. 다시 시도해 주세요.'
+      if (version !== sessionVersion) return false
+      if (!editing) error.value = '반응을 저장하지 못했습니다. 다시 시도해 주세요.'
       return false
     } finally {
-      submitting.value = false
+      if (version === sessionVersion) submitting.value = false
     }
   }
 
-  function advance() {
-    if (items.value.length === 0) return
-    items.value.shift()
+  function advance(target = currentItem.value) {
+    if (!target) return
+    const index = items.value.findIndex(item => keyOf(item) === keyOf(target))
+    if (index < 0) return
+    items.value.splice(index, 1)
+    selectedKey.value = ''
     currentIndex.value += 1
     void maintainBuffer()
     scheduleTagRefresh()
@@ -194,6 +251,8 @@ export function createSwipeFeedQueue(gateway: SwipeFeedGateway) {
   }
 
   function applyExternalReaction(provider: PlaceProvider, externalPlaceId: string, reaction: SwipeAction) {
+    history.value = history.value.filter(({ item }) =>
+      item.place.provider !== provider || item.place.externalPlaceId !== externalPlaceId)
     const matching=items.value.findIndex(item=>item.place.provider===provider && item.place.externalPlaceId===externalPlaceId)
     if(matching<0) return
     const item=items.value[matching]
@@ -205,6 +264,8 @@ export function createSwipeFeedQueue(gateway: SwipeFeedGateway) {
   }
 
   function reset() {
+    selectedKey.value = ''
+    history.value = []
     sessionVersion += 1
     activeLoad = null
     if (tagPollTimer) clearTimeout(tagPollTimer)
@@ -249,6 +310,10 @@ export function createSwipeFeedQueue(gateway: SwipeFeedGateway) {
     error,
     lastParams,
     activeQueue,
+    choices,
+    selectItem,
+    undoLast,
+    reviseChoice,
     queueDepth,
     currentItem,
     completedCount,
