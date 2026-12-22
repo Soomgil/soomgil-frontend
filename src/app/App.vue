@@ -12,8 +12,9 @@ import { useUiLocalizer } from '@/i18n/ui-localizer'
 
 const route = useRoute()
 const isPreferenceOnboarding = computed(() => route.name === 'OnboardingPreferences')
+const hasWhiteCanvas = computed(() => /^\/community(\/|$)/.test(route.path))
 const hasServiceBackground = computed(() => !route.meta.hideLayout &&
-  /^\/(home|login|register|reset-password|auth\/reset-password|my-trips|trip-invites|swipe|community|search|mypage|settings)(\/|$)/.test(route.path))
+  /^\/(home|login|register|reset-password|auth\/reset-password|my-trips|trip-invites|swipe|search|mypage|settings)(\/|$)/.test(route.path))
 const showServiceFooter = computed(() => {
   if (route.meta.hideLayout || route.path === '/') return false
   return !/^\/(login|register|verify-email|reset-password|auth\/oauth)(\/|$)/.test(route.path)
@@ -33,8 +34,8 @@ watch(
 </script>
 
 <template>
- <div class="app-layout" :class="{ 'has-service-background': hasServiceBackground }">
-  <ServiceBackdrop />
+ <div class="app-layout" :class="{ 'has-service-background': hasServiceBackground, 'white-canvas': hasWhiteCanvas }">
+  <ServiceBackdrop v-if="!hasWhiteCanvas" />
   <AppHeader v-show="!route.meta.hideLayout && route.path !== '/' && !isPreferenceOnboarding" />
   <OnboardingHeader v-if="isPreferenceOnboarding" />
   <RouterView />
@@ -48,10 +49,10 @@ watch(
 body:has(> #app) { padding-top:0; }
 .app-layout > .topbar { position:sticky; top:0; background:#f8fbff; }
 .app-layout { position: relative; isolation: isolate; display: flow-root; min-height: 100svh; }
+.app-layout.white-canvas { background:#fff; }
 .app-layout.has-service-background .paper-shell,
 .app-layout.has-service-background .travel-paper,
 .app-layout.has-service-background .swipe-discovery,
-.app-layout.has-service-background .community-paper,
 .app-layout.has-service-background .home-canvas,
 .app-layout.has-service-background .auth-modern-page,
 .app-layout.has-service-background .invite-shell,
