@@ -2,123 +2,54 @@
 import { createFeedWheelGate } from "@/utils/feedWheelGate";
 import { formatUiText } from '@/i18n/ui-localizer'
 import { translateUiText } from '@/i18n/ui-localizer'
-import { ref, computed, onMounted, onUnmounted, watch } from "vue";
+import { nextTick, ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { useRouter } from "vue-router";
 import { communityApi } from "@/api/community.api";
-import { userApi } from "@/api/user.api";
 import type {
   CommunityComment,
   CommunityPostDetail,
-  CommunityPostSummary,
   ReportReason,
   ReportReasonCode,
 } from "@/types/community";
+import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
+import StoryReactionIcon from "@/components/community/StoryReactionIcon.vue";
+import StoryWriteModal from "@/components/community/StoryWriteModal.vue";
+import { useModal } from "@/composables/useModal";
 import { useToast } from "@/composables/useToast";
 import { useAuthStore } from "@/stores/auth.store";
-import StoryWriteModal from "@/components/community/StoryWriteModal.vue";
-import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
-
-export interface StoryView {
-  id: string;
-  author: string;
-  authorUserId?: string | null;
-  authorProfileImageUrl?: string | null;
-  avatar: string;
-  location: string;
-  title: string;
-  image: string;
-  photos: string[];
-  likes: number;
-  likedByMe?: boolean;
-  comments: number;
-  tags: string[];
-  summary: string;
-  content: string;
-}
-
-const props = defineProps<{
-  stories: StoryView[];
-  initialStoryId: string;
-}>();
-
-const emit = defineEmits<{
-  close: [];
-  changed: [];
-}>();
-
+import { FALLBACK_IMAGE, printDate, toStoryView, useStoryAuthors, type StoryView } from '@/composables/useStoryView'
 const router = useRouter();
 const toast = useToast();
 const auth = useAuthStore();
 
-const FALLBACK_IMAGE = "/images/랜딩페이지/korea_hero.png";
-const profileImageRequests = new Map<string, Promise<string | null>>();
-
-function getProfileImage(userId: string): Promise<string | null> {
-  const cached = profileImageRequests.get(userId);
-  if (cached) return cached;
-  const request = userApi
-    .getUserProfile(userId)
-    .then((profile) => profile.profileImageUrl ?? null)
-    .catch(() => null);
-  profileImageRequests.set(userId, request);
-  return request;
+const props = defineProps<{
+  initialStoryId: string
+  stories: Pick<StoryView, 'id' | 'title' | 'image' | 'author' | 'location' | 'summary'>[]
+}>()
+const emit = defineEmits<{
+  close: []
+  changed: []
+  updated: [post: CommunityPostDetail]
+  deleted: [id: string]
+}>()
+const { enrichPostAuthors, enrichCommentAuthors } = useStoryAuthors()
+const stories = computed(() => props.stories)
+let changed = false
+function notifyUpdate(post: CommunityPostDetail) {
+  changed = true
+  emit('updated', post)
 }
-
-async function enrichPostAuthors(items: Array<CommunityPostSummary | CommunityPostDetail>) {
-  await Promise.all(
-    items.map(async (post) => {
-      if (!post.publishedBy || post.publishedBy.profileImageUrl) return;
-      post.publishedBy.profileImageUrl = await getProfileImage(post.publishedBy.id);
-    }),
-  );
-}
-
-async function enrichCommentAuthors(items: CommunityComment[]) {
-  await Promise.all(
-    items.map(async (comment) => {
-      if (!comment.author || comment.author.profileImageUrl) return;
-      comment.author.profileImageUrl = await getProfileImage(comment.author.id);
-    }),
-  );
-}
-
-function openUserProfile(userId: string | null | undefined) {
-  if (userId) router.push(`/mypage/${userId}`);
-}
-
-function toStoryView(post: CommunityPostSummary | CommunityPostDetail): StoryView {
-  const detail = "snapshot" in post ? post : null;
-  const firstPlace = detail?.snapshot?.days?.flatMap((day) => day.items ?? [])[0];
-  const image =
-    post.coverMedia?.publicUrl ??
-    detail?.media?.find((media) => media.publicUrl)?.publicUrl ??
-    firstPlace?.thumbnailUrl ??
-    FALLBACK_IMAGE;
-  const photos =
-    detail?.media?.flatMap((media) => (media.publicUrl ? [media.publicUrl] : [])) ?? [];
-  return {
-    id: post.id,
-    author: post.publishedBy?.displayName ?? "숨길 여행자",
-    authorUserId: post.publishedBy?.id ?? null,
-    authorProfileImageUrl: post.publishedBy?.profileImageUrl ?? null,
-    avatar: (post.publishedBy?.displayName ?? "?").slice(0, 1),
-    location: firstPlace?.address ?? firstPlace?.placeName ?? "여행 기록",
-    title: post.title,
-    image,
-    photos: photos.length > 0 ? photos : [image],
-    likes: post.likeCount ?? 0,
-    likedByMe: post.likedByMe === true,
-    comments: post.commentCount ?? 0,
-    tags: post.hashtags ?? [],
-    summary: post.summary ?? "",
-    content: post.summary ?? "",
-  };
-}
-
 const selectedPost = ref<CommunityPostDetail | null>(null);
+const storyWriteModal = useModal();
 const editingPost = ref<CommunityPostDetail | null>(null);
 const pendingDeleteStory = ref<StoryView | null>(null);
 const deletingStory = ref(false);
+
+function openUserProfile(userId: string | null) {
+  if (userId) router.push(`/mypage/${userId}`);
+}
+
+const selectedStory = computed(() => (selectedPost.value ? toStoryView(selectedPost.value) : null));
 const photoDirection = ref(1);
 const photoTransitioning = ref(false);
 const storyPhotoIndexes = ref<Record<string, number>>({});
@@ -139,35 +70,60 @@ function moveStoryPhoto(story: StoryView, direction: -1 | 1) {
   };
 }
 
-// 첫 렌더 전에 클릭한 글 인덱스로 맞춰, 마운트 시 0번 글에서 타겟으로
-// 슬라이드 전환되는 깜빡임을 방지한다.
-const visibleStoryIdx = ref(
-  Math.max(0, props.stories.findIndex((s) => s.id === props.initialStoryId)),
-);
+let visibleStoryRequest = 0;
+const loadingStory = ref(false);
+const closeButton = ref<HTMLButtonElement>();
+const composer = ref<HTMLTextAreaElement>();
+const commentList = ref<HTMLElement>();
+let opener: HTMLElement | null = null;
 
-const visibleStory = computed<StoryView>(() => {
-  const idxStory = props.stories[visibleStoryIdx.value];
-  const base = idxStory ?? props.stories[0];
-  if (!base) {
-    return {
-      id: props.initialStoryId,
-      author: "",
-      avatar: "",
-      location: "",
-      title: "",
-      image: FALLBACK_IMAGE,
-      photos: [FALLBACK_IMAGE],
-      likes: 0,
-      likedByMe: false,
-      comments: 0,
-      tags: [],
-      summary: "",
-      content: "",
-    };
+async function openStory(story: Pick<StoryView, "id">, direction?: -1 | 1) {
+  const request = ++visibleStoryRequest;
+  loadingStory.value = true;
+  try {
+    const [post, commentPage] = await Promise.all([
+      communityApi.getPost(story.id),
+      communityApi.getComments(story.id),
+    ]);
+    await Promise.all([enrichPostAuthors([post]), enrichCommentAuthors(commentPage.items)]);
+    if (request !== visibleStoryRequest) return;
+    if (!selectedPost.value) opener = document.activeElement as HTMLElement;
+    if (direction) isTransitioning.value = true;
+    replyTarget.value = null;
+    overlayComment.value = "";
+    selectedPost.value = post;
+    apiComments.value = commentPage.items;
+    visibleStoryIdx.value = Math.max(
+      0,
+      stories.value.findIndex((item) => item.id === story.id),
+    );
+    transitionName.value = direction === -1 ? "slide-down" : "slide-up";
+    await nextTick();
+    if (commentList.value) commentList.value.scrollTop = 0;
+    if (!direction) closeButton.value?.focus({ preventScroll: true });
+    const layout = closeButton.value?.closest('.story-detail-panel')?.querySelector('.feed-layout');
+    if (layout) layout.scrollTop = 0;
+  } catch {
+    if (request === visibleStoryRequest) {
+      toast.error("여행기 상세를 불러오지 못했습니다.");
+      if (!selectedPost.value) emit("close")
+    }
+  } finally {
+    if (request === visibleStoryRequest) loadingStory.value = false;
   }
-  if (selectedPost.value?.id === base.id) return toStoryView(selectedPost.value);
-  return base;
-});
+}
+
+function closeModal() {
+  visibleStoryRequest++;
+  loadingStory.value = false;
+  photoTransitioning.value = false;
+  if (changed) emit("changed")
+  emit("close")
+  opener?.focus({ preventScroll: true });
+  selectedPost.value = null;
+  apiComments.value = [];
+  isTransitioning.value = false;
+}
 
 const apiComments = ref<CommunityComment[]>([]);
 const comments = computed(() => {
@@ -219,17 +175,31 @@ const comments = computed(() => {
   });
 });
 
+function closeWriter() {
+  if (!selectedPost.value) selectedPost.value = editingPost.value
+  storyWriteModal.close();
+  editingPost.value = null;
+}
+
 const overlayComment = ref("");
 const replyTarget = ref<{ id: string; name: string } | null>(null);
-const activeCommentMenu = ref<string | null>(null);
+const sending = ref(false);
+async function replyTo(id: string, name: string) {
+  replyTarget.value = { id, name };
+  await nextTick();
+  composer.value?.focus({ preventScroll:true });
+  composer.value?.closest("form")?.scrollIntoView?.({ block:"nearest" });
+}
+function updateCount(delta: number) {
+  const post = selectedPost.value;
+  if (!post) return;
+  post.commentCount = Math.max(0, (post.commentCount ?? 0) + delta);
+  notifyUpdate(post)
+}
 const reportModal = ref(false);
 const reportReason = ref<ReportReasonCode | "">("");
 const reportDetail = ref("");
 const reportReasons = ref<ReportReason[]>([]);
-const scrollGuideVisible = ref(true);
-const transitionName = ref<"slide-up" | "slide-down">("slide-up");
-const isTransitioning = ref(false);
-const likingPostIds = ref(new Set<string>());
 
 async function openReport() {
   reportReason.value = "";
@@ -261,37 +231,41 @@ async function submitReport() {
 
 async function submitComment() {
   const content = overlayComment.value.trim();
-  if (!selectedPost.value || !content) return;
+  const post = selectedPost.value;
+  if (!post || !content || sending.value || loadingStory.value) return;
+  sending.value = true;
   try {
     const comment = await communityApi.createComment(
-      selectedPost.value.id,
+      post.id,
       content,
       replyTarget.value?.id,
     );
+    if (post !== selectedPost.value) return;
     apiComments.value.push(comment);
-    selectedPost.value.commentCount += 1;
+    updateCount(1);
     overlayComment.value = "";
     replyTarget.value = null;
+    await nextTick();
+    commentList.value?.querySelectorAll<HTMLElement>('.note')[comments.value.findIndex(item => item.id === comment.id)]?.scrollIntoView?.({ block:'nearest' });
   } catch {
     toast.error("댓글을 등록하지 못했습니다.");
+  } finally {
+    sending.value = false;
   }
 }
 
 async function deleteComment(commentId: string) {
   if (!selectedPost.value || !window.confirm(translateUiText("댓글을 삭제할까요?"))) return;
   try {
-    await communityApi.deleteComment(selectedPost.value.id, commentId);
+    const post = selectedPost.value;
+    await communityApi.deleteComment(post.id, commentId);
+    if (post !== selectedPost.value) return;
+    if (replyTarget.value?.id === commentId) replyTarget.value = null;
     apiComments.value = apiComments.value.filter((comment) => comment.id !== commentId);
-    selectedPost.value.commentCount = Math.max(0, selectedPost.value.commentCount - 1);
+    updateCount(-1);
   } catch {
     toast.error("댓글을 삭제하지 못했습니다.");
   }
-}
-
-function closeCommentMenuSoon() {
-  window.setTimeout(() => {
-    activeCommentMenu.value = null;
-  }, 200);
 }
 
 async function editStory(story: StoryView) {
@@ -299,19 +273,11 @@ async function editStory(story: StoryView) {
     editingPost.value = selectedPost.value?.id === story.id
       ? selectedPost.value
       : await communityApi.getPost(story.id);
+    selectedPost.value = null;
+    storyWriteModal.open();
   } catch {
     toast.error("수정할 여행기를 불러오지 못했습니다.");
   }
-}
-
-function closeEditor() {
-  editingPost.value = null;
-}
-
-function handlePostUpdated(post: CommunityPostDetail) {
-  selectedPost.value = post;
-  editingPost.value = null;
-  emit("changed");
 }
 
 function deleteStory(story: StoryView) {
@@ -324,10 +290,11 @@ async function confirmDeleteStory() {
   deletingStory.value = true;
   try {
     await communityApi.deletePost(story.id);
+    changed = true
+    emit("deleted", story.id)
     pendingDeleteStory.value = null;
+    closeModal();
     toast.success("여행기를 삭제했습니다.");
-    emit("changed");
-    emit("close");
   } catch {
     toast.error("여행기를 삭제하지 못했습니다.");
   } finally {
@@ -335,18 +302,21 @@ async function confirmDeleteStory() {
   }
 }
 
+const likingPostIds = ref(new Set<string>());
 async function toggleStoryLike(story: StoryView) {
   if (likingPostIds.value.has(story.id)) return;
   likingPostIds.value = new Set(likingPostIds.value).add(story.id);
   try {
-    const liked = story.likedByMe === true;
+    const liked = story.likedByMe;
     const result = liked
       ? await communityApi.unlikePost(story.id)
       : await communityApi.likePost(story.id);
     if (selectedPost.value?.id === result.postId) {
       selectedPost.value.likedByMe = result.liked;
       selectedPost.value.likeCount = result.likeCount;
+      notifyUpdate(selectedPost.value)
     }
+
   } catch (error: unknown) {
     const status = (error as { response?: { status?: number } }).response?.status;
     toast.error(
@@ -363,7 +333,7 @@ async function retripStory(story: StoryView) {
   try {
     const trip = await communityApi.retrip(story.id);
     toast.success("새 여행방으로 가져왔습니다.");
-    emit("close");
+    closeModal();
     await router.push(`/trips/${trip.id}/route`);
   } catch (error: unknown) {
     const detail = (error as { response?: { data?: { detail?: string } } }).response?.data?.detail;
@@ -382,20 +352,40 @@ async function shareStory(story: StoryView) {
   }
 }
 
-function closeModal() {
-  emit("close");
+function handlePostUpdated(post: CommunityPostDetail) {
+  notifyUpdate(post)
+  selectedPost.value = post;
+  closeWriter();
+}
+const visibleStoryIdx = ref(0);
+
+const visibleStory = selectedStory
+const transitionName = ref<"slide-up" | "slide-down">("slide-up");
+const isTransitioning = ref(false);
+
+function finishFeedTransition() {
+  feedReleaseY.value = 0;
+  feedDragY.value = 0;
+  isTransitioning.value = false;
+}
+function goToStory(direction: -1 | 1) {
+  if (isTransitioning.value || photoTransitioning.value) return;
+  const next = visibleStoryIdx.value + direction;
+  if (next < 0 || next >= stories.value.length) return;
+  if (loadingStory.value || sending.value) return;
+  void openStory(stories.value[next]!, direction);
 }
 
-const feedDragY = ref(0);
 const feedReleaseY = ref(0);
+const feedDragY = ref(0);
 const feedDragging = ref(false);
 const adjacentDragStory = computed(() => {
   if (!feedDragging.value || !feedDragY.value) return null;
-  return props.stories[visibleStoryIdx.value + (feedDragY.value < 0 ? 1 : -1)] ?? null;
+  return stories.value[visibleStoryIdx.value + (feedDragY.value < 0 ? 1 : -1)] ?? null;
 });
-watch(() => [visibleStoryIdx.value, props.stories], () => {
+watch(() => [visibleStoryIdx.value, stories.value], () => {
   for (const index of [visibleStoryIdx.value - 1, visibleStoryIdx.value + 1]) {
-    const story = props.stories[index];
+    const story = stories.value[index];
     if (story?.image) { const image = new Image(); image.src = story.image; }
   }
 }, { immediate: true });
@@ -404,6 +394,19 @@ let feedStartY = 0;
 let feedPointerId: number | null = null;
 const wheelGate = createFeedWheelGate();
 function onWheel(e: WheelEvent) {
+  if (window.innerWidth <= 760) return;
+  const target = e.target as HTMLElement;
+  const post = target.closest('.story-post');
+  if (post && post.scrollHeight > post.clientHeight + 1) return;
+  const body = post?.querySelector<HTMLElement>('.story-body');
+  if (body && body.scrollHeight > body.clientHeight + 1) {
+    // Keep wheel momentum inside long stories, including at either boundary.
+    if (!body.contains(target)) {
+      e.preventDefault();
+      body.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? body.clientHeight : 1);
+    }
+    return;
+  }
   e.preventDefault();
   const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 600 : 1);
   const direction = wheelGate(delta, performance.now(), isTransitioning.value || feedDragging.value || photoTransitioning.value);
@@ -411,17 +414,17 @@ function onWheel(e: WheelEvent) {
 }
 
 function onFeedPointerDown(e: PointerEvent) {
+  if (window.innerWidth <= 760 || !(e.target as HTMLElement).closest('.story-post-photo-frame')) return;
   if (!e.isPrimary || e.button !== 0 || isTransitioning.value || (e.target as HTMLElement).closest('button,a,input,textarea')) return;
   feedPointerId = e.pointerId;
   feedStartY = e.clientY;
   feedDragging.value = true;
-  scrollGuideVisible.value = false;
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 }
 function onFeedPointerMove(e: PointerEvent) {
   if (feedPointerId !== e.pointerId) return;
   const distance = e.clientY - feedStartY;
-  const atEdge = distance > 0 ? visibleStoryIdx.value === 0 : visibleStoryIdx.value >= props.stories.length - 1;
+  const atEdge = distance > 0 ? visibleStoryIdx.value === 0 : visibleStoryIdx.value >= stories.value.length - 1;
   feedDragY.value = distance * (atEdge ? .22 : .85);
 }
 function onFeedPointerUp(e: PointerEvent) {
@@ -436,6 +439,16 @@ function cancelFeedDrag() {
   feedDragY.value = 0;
 }
 function onKeydown(e: KeyboardEvent) {
+  if ((e.target as HTMLElement).closest("button,.story-body") || window.innerWidth <= 760) return;
+  const body = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.story-body');
+  if (body && body.scrollHeight > body.clientHeight + 1) {
+    if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", " "].includes(e.key)) {
+      e.preventDefault();
+      const up = e.key.endsWith("Up") || (e.key === " " && e.shiftKey);
+      body.scrollTop += (up ? -1 : 1) * (e.key.startsWith("Arrow") ? 40 : body.clientHeight * .9);
+    }
+    return;
+  }
   if (e.repeat) { e.preventDefault(); return; }
   if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") {
     e.preventDefault();
@@ -446,220 +459,120 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-function finishFeedTransition() {
-  feedReleaseY.value = 0;
-  feedDragY.value = 0;
-  isTransitioning.value = false;
-}
 
-function goToStory(direction: -1 | 1) {
-  if (isTransitioning.value || photoTransitioning.value) return;
-  const next = visibleStoryIdx.value + direction;
-  if (next < 0 || next >= props.stories.length) return;
-  feedReleaseY.value = feedDragY.value;
-  isTransitioning.value = true;
-  transitionName.value = direction > 0 ? "slide-up" : "slide-down";
-  visibleStoryIdx.value = next;
-  scrollGuideVisible.value = false;
-  void selectVisibleStory(next);
-
-}
-
-let visibleStoryRequest = 0;
-async function selectVisibleStory(index: number) {
-  const story = props.stories[index];
-  if (!story || selectedPost.value?.id === story.id) return;
-  const request = ++visibleStoryRequest;
-  try {
-    const [post, commentPage] = await Promise.all([
-      communityApi.getPost(story.id),
-      communityApi.getComments(story.id),
-    ]);
-    await Promise.all([enrichPostAuthors([post]), enrichCommentAuthors(commentPage.items)]);
-    if (request !== visibleStoryRequest) return;
-    selectedPost.value = post;
-    apiComments.value = commentPage.items;
-  } catch {
-    toast.error("다음 여행기를 불러오지 못했습니다.");
-  }
-}
-
-async function loadInitial() {
-  const initialIdx = Math.max(
-    0,
-    props.stories.findIndex((story) => story.id === props.initialStoryId),
-  );
-  visibleStoryIdx.value = initialIdx;
-  const story = props.stories[initialIdx];
-  if (!story) return;
-  try {
-    const [post, commentPage] = await Promise.all([
-      communityApi.getPost(story.id),
-      communityApi.getComments(story.id),
-    ]);
-    await Promise.all([enrichPostAuthors([post]), enrichCommentAuthors(commentPage.items)]);
-    selectedPost.value = post;
-    apiComments.value = commentPage.items;
-    transitionName.value = "slide-up";
-  } catch {
-    toast.error("여행기 상세를 불러오지 못했습니다.");
-  }
-}
-
-function lockBody() {
-  if (typeof document !== "undefined") document.body.style.overflow = "hidden";
-}
-function unlockBody() {
-  if (typeof document !== "undefined") document.body.style.overflow = "";
-}
-
+const previousOverflow = document.body.style.overflow
 onMounted(() => {
-  lockBody();
-  void loadInitial();
-});
+  void openStory({ id: props.initialStoryId })
+})
 onUnmounted(() => {
-  unlockBody();
-});
-
-// stories prop이 바뀌어도 현재 보고 있는 스토리가 유지되도록 인덱스 보정
+  visibleStoryRequest++
+  document.body.style.overflow = previousOverflow
+})
 watch(
-  () => props.stories,
-  (list) => {
-    const currentId = visibleStory.value?.id;
-    if (!currentId) return;
-    const idx = list.findIndex((story) => story.id === currentId);
-    if (idx >= 0 && idx !== visibleStoryIdx.value) visibleStoryIdx.value = idx;
+  () => !!selectedStory.value,
+  (open) => {
+    if (typeof document === "undefined") return;
+    document.body.style.overflow = open ? "hidden" : previousOverflow;
   },
 );
 </script>
 
 <template>
-  <div class="story-overlay" role="dialog" aria-modal="true" aria-label="여행기 상세">
-    <div class="story-overlay-backdrop" @click="closeModal"></div>
-    <div class="story-overlay-panel story-detail-panel" @click="scrollGuideVisible = false">
-      <button class="story-overlay-close" type="button" aria-label="닫기" @click="closeModal">
-        <span class="material-symbols-rounded">close</span>
-      </button>
-      <div class="feed-layout" id="overlay-feed-layout">
-        <section class="story-feed" aria-label="여행기 피드">
-          <div
-            class="story-feed-window" :class="{ 'is-dragging': feedDragging }" :style="{ '--feed-drag-y': `${feedDragY}px`, '--feed-release-y': `${feedReleaseY}px` }"
-            aria-label="여행기 피드"
-            id="overlay-feed-stories"
-            tabindex="0"
-            
-            
-            @wheel="onWheel" @pointerdown="onFeedPointerDown" @pointermove="onFeedPointerMove" @pointerup="onFeedPointerUp" @pointercancel="cancelFeedDrag" @lostpointercapture="cancelFeedDrag"
-            @keydown="onKeydown"
-          >
-            <article v-if="adjacentDragStory" class="feed-drag-preview" aria-hidden="true"
+  <Teleport to="body">
+    <!-- Story detail overlay -->
+    <div
+      v-if="visibleStory"
+      class="story-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="여행기 상세"
+      @keydown.esc.stop="!reportModal && closeModal()"
+    >
+      <div class="story-overlay-backdrop" @click="closeModal"></div>
+      <div class="story-overlay-panel story-detail-panel">
+        <header class="reader-bar" :aria-busy="loadingStory">
+          <span class="material-symbols-rounded" aria-hidden="true">auto_stories</span>
+          <strong>여행 이야기</strong>
+          <nav aria-label="여행기 이동">
+            <button type="button" aria-label="이전 여행기" :disabled="!visibleStoryIdx || loadingStory || sending" @click="goToStory(-1)"><span class="material-symbols-rounded">chevron_left</span></button>
+            <span>{{ visibleStoryIdx + 1 }} / {{ stories.length }}</span>
+            <button type="button" aria-label="다음 여행기" :disabled="visibleStoryIdx >= stories.length - 1 || loadingStory || sending" @click="goToStory(1)"><span class="material-symbols-rounded">chevron_right</span></button>
+          </nav>
+          <button ref="closeButton" type="button" aria-label="닫기" @click="closeModal"><span class="material-symbols-rounded">close</span></button>
+        </header>
+        <div class="feed-layout" id="overlay-feed-layout">
+          <section class="story-feed" aria-label="여행기 피드">
+            <div
+              class="story-feed-window" :class="{ 'is-dragging': feedDragging }" :style="{ '--feed-drag-y': `${feedDragY}px`, '--feed-release-y': `${feedReleaseY}px` }"
+              aria-label="여행기 피드"
+              id="overlay-feed-stories"
+              tabindex="0"
+
+
+              @wheel="onWheel" @pointerdown="onFeedPointerDown" @pointermove="onFeedPointerMove" @pointerup="onFeedPointerUp" @pointercancel="cancelFeedDrag" @lostpointercapture="cancelFeedDrag"
+              @keydown="onKeydown"
+            >
+              <article v-if="adjacentDragStory" class="feed-drag-preview" aria-hidden="true"
                 :style="{ transform: `translateY(calc(${feedDragY < 0 ? '100%' : '-100%'} + ${feedDragY}px))` }">
                 <div class="story-post-head"><strong>{{ adjacentDragStory.author }}</strong><span>{{ adjacentDragStory.location }}</span></div>
                 <div class="story-post-photo-frame"><img class="story-post-photo-img" :src="adjacentDragStory.image" alt="" /></div>
                 <div class="story-body"><h3>{{ adjacentDragStory.title }}</h3><p>{{ adjacentDragStory.summary }}</p></div>
               </article>
               <Transition :name="transitionName" @after-enter="finishFeedTransition">
-              <article
-                :key="visibleStory.id"
-                :data-story-id="visibleStory.id"
-                class="story-post"
-              >
-                <div
-                  class="story-post-head"
-                  style="
-                    padding: 16px 20px;
-                    display: flex;
-                    flex-direction: column;
-                    align-items: flex-start;
-                    gap: 12px;
-                  "
+                <article
+                  :key="visibleStory.id"
+                  :data-story-id="visibleStory.id"
+                  class="story-post"
                 >
-                  <div
-                    style="
-                      display: flex;
-                      align-items: center;
-                      justify-content: space-between;
-                      width: 100%;
-                    "
-                  >
-                    <div
-                      class="story-author"
-                      style="display: flex; align-items: center; gap: 10px; cursor: pointer"
-                      @click="openUserProfile(visibleStory.authorUserId)"
-                    >
-                      <div
-                        class="fc-avatar"
-                        style="width: 40px; height: 40px; background: var(--violet)"
-                      >
-                        <img
-                          v-if="visibleStory.authorProfileImageUrl"
-                          :src="visibleStory.authorProfileImageUrl"
-                          :alt="`${visibleStory.author} 프로필 사진`"
-                        />
-                        <span v-else>{{ visibleStory.avatar }}</span>
-                      </div>
-                      <div>
-                        <strong data-no-translate style="font-size: 15px; color: var(--violet)">{{
-                          visibleStory.author
-                        }}</strong>
-                        <span data-no-translate class="small muted" style="display: block">{{ visibleStory.location }}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      class="story-report-btn"
-                      aria-label="게시글 신고"
-                      title="신고"
-                      @click.stop="openReport"
-                    >
-                      <span class="material-symbols-rounded">campaign</span>
+                  <div class="story-post-head">
+                    <button type="button" class="reader-author" @click="openUserProfile(visibleStory.authorUserId)">
+                      <span class="note-avatar"><img v-if="visibleStory.authorProfileImageUrl" :src="visibleStory.authorProfileImageUrl" alt="" /><span v-else>{{ visibleStory.avatar }}</span></span>
+                      <span data-no-translate><strong>{{ visibleStory.author }}</strong><small>{{ printDate(visibleStory.publishedAt) }} · {{ visibleStory.location }}</small></span>
                     </button>
+                    <button class="report-link" type="button" aria-label="게시글 신고" title="신고" @click.stop="openReport"><span class="material-symbols-rounded">flag</span></button>
                   </div>
-                </div>
-                <div class="story-post-photo-frame">
-                  <button
-                    v-if="visibleStory.photos.length > 1"
-                    type="button"
-                    class="feed-photo-nav carousel-btn prev-btn prev"
-                    aria-label="이전 사진"
-                    @click="moveStoryPhoto(visibleStory, -1)"
-                  >
-                    <span class="material-symbols-rounded">chevron_left</span>
-                  </button>
-                  <Transition :name="photoDirection > 0 ? 'photo-next' : 'photo-prev'" @after-enter="photoTransitioning = false" @enter-cancelled="photoTransitioning = false"><img :key="currentStoryPhoto(visibleStory)" :alt="visibleStory.title" :src="currentStoryPhoto(visibleStory)" class="story-post-photo-img" draggable="false" /></Transition>
-                  <button
-                    v-if="visibleStory.photos.length > 1"
-                    type="button"
-                    class="feed-photo-nav carousel-btn next-btn next"
-                    aria-label="다음 사진"
-                    @click="moveStoryPhoto(visibleStory, 1)"
-                  >
-                    <span class="material-symbols-rounded">chevron_right</span>
-                  </button>
-                  <span v-if="visibleStory.photos.length > 1" class="feed-photo-count"
-                    >{{ (storyPhotoIndexes[visibleStory.id] ?? 0) + 1 }} / {{ visibleStory.photos.length }}</span
-                  >
-                </div>
-                <div class="story-body">
-                  <h3 data-no-translate style="font-size: 20px; line-height: 1.4; margin: 0 0 10px">
-                    {{ visibleStory.title }}
-                  </h3>
-                  <div class="tag-row" style="margin-bottom: 10px">
-                    <span data-no-translate v-for="tag in visibleStory.tags" :key="tag" class="tag">{{ tag }}</span>
+                  <div v-if="currentStoryPhoto(visibleStory) !== FALLBACK_IMAGE" class="story-post-photo-frame">
+                    <button
+                      v-if="visibleStory.photos.length > 1"
+                      type="button"
+                      class="feed-photo-nav carousel-btn prev-btn prev"
+                      aria-label="이전 사진"
+                      @click="moveStoryPhoto(visibleStory, -1)"
+                    >
+                      <span class="material-symbols-rounded">chevron_left</span>
+                    </button>
+                    <Transition :name="photoDirection > 0 ? 'photo-next' : 'photo-prev'" @after-enter="photoTransitioning = false" @enter-cancelled="photoTransitioning = false"><img :key="currentStoryPhoto(visibleStory)" :alt="visibleStory.title" :src="currentStoryPhoto(visibleStory)" class="story-post-photo-img" draggable="false" /></Transition>
+                    <button
+                      v-if="visibleStory.photos.length > 1"
+                      type="button"
+                      class="feed-photo-nav carousel-btn next-btn next"
+                      aria-label="다음 사진"
+                      @click="moveStoryPhoto(visibleStory, 1)"
+                    >
+                      <span class="material-symbols-rounded">chevron_right</span>
+                    </button>
+                    <span v-if="visibleStory.photos.length > 1" class="feed-photo-count"
+                      >{{ (storyPhotoIndexes[visibleStory.id] ?? 0) + 1 }} / {{ visibleStory.photos.length }}</span
+                    >
                   </div>
-                  <p data-no-translate class="muted" style="font-size: 15px; line-height: 1.7; margin: 0">
-                    {{ visibleStory.summary }}
-                  </p>
+                  <div class="story-body" tabindex="0" role="region" aria-label="여행기 본문">
+                    <h3 data-no-translate>{{ visibleStory.title }}</h3>
+                    <div v-if="visibleStory.tags.length" class="reader-tags">
+                      <span data-no-translate v-for="tag in visibleStory.tags" :key="tag" class="story-tag">#{{ tag }}</span>
+                    </div>
+                    <p data-no-translate v-if="visibleStory.summary">{{ visibleStory.summary }}</p>
+                  </div>
                   <div class="story-action-bar">
                     <button
                       type="button"
                       class="story-like-button story-heart-button"
+                      aria-label="좋아요"
                       :class="{ active: visibleStory.likedByMe }"
                       :disabled="likingPostIds.has(visibleStory.id)"
                       :aria-pressed="visibleStory.likedByMe"
                       @click="toggleStoryLike(visibleStory)"
                     >
-                      <span class="material-symbols-rounded" style="font-size: 20px">favorite</span>
+                      <StoryReactionIcon kind="like" />
                       {{ visibleStory.likes }}
                     </button>
                     <button type="button" class="story-like-button" @click="retripStory(visibleStory)">
@@ -683,140 +596,52 @@ watch(
                       </button>
                     </template>
                   </div>
-                </div>
-              </article>
-            </Transition>
-          </div>
+                </article>
+              </Transition>
+            </div>
 
-          <div v-show="scrollGuideVisible" class="feed-scroll-guide" data-scroll-guide>
-            <div class="feed-scroll-guide-pill">
-              <div class="swipe-track-container">
-                <div class="swipe-track-line"></div>
-                <div class="swipe-ripple"></div>
-                <span class="material-symbols-rounded animated-finger">swipe_up</span>
+          </section>
+
+          <aside class="notes" aria-label="여행기 댓글">
+            <h3><StoryReactionIcon kind="comment" /> 댓글 <b>{{ visibleStory.comments }}</b></h3>
+            <div class="note-list" ref="commentList">
+              <div v-if="!comments.length" class="no-notes">
+                <span class="material-symbols-rounded" aria-hidden="true">markunread_mailbox</span>
+                <strong>첫 댓글을 남겨보세요</strong>
+                <span>여행에서 궁금한 점을 물어보세요.</span>
               </div>
-              <span
-                class="guide-text"
-                style="font-weight: 800; font-size: 16px; letter-spacing: -0.02em"
-                >위로 드래그하거나 스크롤해 다음 여행 보기</span
-              >
-            </div>
-          </div>
-        </section>
-
-        <aside class="feed-sidebar" aria-label="사이드바 정보 패널">
-          <div class="widget-card feed-comment-widget">
-            <div class="feed-comment-header">
-              <h3>
-                <span
-                  class="material-symbols-rounded"
-                  style="font-size: 20px; color: var(--violet)"
-                  >forum</span
-                >
-                댓글
-                <span class="comment-count-badge">{{ visibleStory.comments }}</span>
-              </h3>
-            </div>
-
-            <div class="feed-comment-scroll" id="overlay-comment-scroll">
-              <div
-                v-for="comment in comments"
-                :key="comment.id"
-                class="fc-item"
-                :class="{ 
-                  'is-featured': comment.featured, 
-                  'is-reply': comment.isReply,
-                  'is-last-reply': comment.isLastReply,
-                  'has-replies': comment.hasReplies
-                }"
-              >
-                <button
-                  class="fc-avatar fc-avatar-button"
-                  type="button"
-                  :style="{ background: comment.color }"
-                  :aria-label="`${comment.name} 프로필 보기`"
-                  @click="openUserProfile(comment.authorUserId)"
-                >
-                  <img
-                    v-if="comment.profileImageUrl"
-                    :src="comment.profileImageUrl"
-                    :alt="`${comment.name} 프로필 사진`"
-                  />
+              <article v-for="comment in comments" :key="comment.id" class="reader-note" :class="{ nested:comment.isReply }">
+                <button class="note-avatar" type="button" :aria-label="comment.name + ' 프로필 보기'" @click="openUserProfile(comment.authorUserId)">
+                  <img v-if="comment.profileImageUrl" :src="comment.profileImageUrl" alt="" />
                   <span v-else>{{ comment.avatar }}</span>
                 </button>
-                <div class="fc-body">
-                  <div class="fc-meta">
-                    <button
-                      class="fc-name fc-name-button"
-                      type="button"
-                      @click="openUserProfile(comment.authorUserId)"
-                    >
-                      @{{ comment.name }}
-                    </button>
-                    <span class="fc-time">{{ comment.time }}</span>
-                    <div style="position: relative;" v-if="comment.authorUserId === auth.user?.id">
-                      <button
-                        class="fc-more-btn"
-                        type="button"
-                        @blur="closeCommentMenuSoon"
-                        @click="activeCommentMenu = activeCommentMenu === comment.id ? null : comment.id"
-                      >
-                        <span class="material-symbols-rounded">more_horiz</span>
-                      </button>
-                      <div v-if="activeCommentMenu === comment.id" class="fc-dropdown-menu">
-                        <button type="button" class="fc-dropdown-item" @click="deleteComment(comment.id)">
-                          <span class="material-symbols-rounded" style="font-size:16px;">delete</span>삭제하기
-                        </button>
-                      </div>
-                    </div>
+                <div>
+                  <div class="note-by">
+                    <button type="button" data-no-translate @click="openUserProfile(comment.authorUserId)">{{ comment.name }}</button>
+                    <small v-if="comment.authorUserId && comment.authorUserId === visibleStory.authorUserId">작성자</small>
+                    <button v-if="comment.authorUserId && comment.authorUserId === auth.user?.id" class="remove-note" type="button" aria-label="댓글 삭제" @click="deleteComment(comment.id)"><span class="material-symbols-rounded">delete</span></button>
                   </div>
-                  <p v-if="comment.isReply && comment.parentName" class="fc-reply-context">
-                    {{ formatUiText("{0}님에게 보낸 답글", "Reply to {0}", [comment.parentName]) }}</p>
-                  <p data-no-translate class="fc-text">{{ comment.text }}</p>
-                  <div class="fc-actions">
-                    <button
-                      type="button"
-                      v-if="!comment.isReply" class="fc-action-btn fc-reply-btn" :aria-pressed="replyTarget?.id === comment.id"
-                      @click="replyTarget = { id: comment.id, name: comment.name }"
-                    >
-                      답글
-                    </button>
+                  <p data-no-translate><b v-if="comment.isReply && comment.parentName">@{{ comment.parentName }} </b>{{ comment.text }}</p>
+                  <div class="note-meta">{{ comment.time }}
+                    <button v-if="!comment.isReply" type="button" :disabled="sending" :aria-pressed="replyTarget?.id === comment.id" @click="replyTo(comment.id,comment.name)">답글</button>
                   </div>
                 </div>
-              </div>
+              </article>
             </div>
-
-            <div class="feed-comment-input-area">
-              <div
-                v-if="replyTarget"
-                class="small muted"
-                style="display: flex; justify-content: space-between; padding: 0 4px 6px"
-              >
-                <span>{{ formatUiText("{0}님에게 답글", "Reply to {0}", [replyTarget.name]) }}</span
-                ><button type="button" @click="replyTarget = null">취소</button>
+            <form class="write-note" @submit.prevent="submitComment">
+              <div v-if="replyTarget" class="replying">
+                <span>{{ formatUiText("{0}님에게 답글", "Reply to {0}", [replyTarget.name]) }}</span>
+                <button type="button" :disabled="sending" @click="replyTarget = null">취소</button>
               </div>
-              <div class="feed-comment-composer">
-                <div class="feed-comment-input-wrap">
-                  <input
-                    v-model="overlayComment"
-                    type="text"
-                    placeholder="댓글을 남겨보세요..."
-                  />
-                  <button
-                    class="comment-submit-btn"
-                    type="button"
-                    aria-label="댓글 등록"
-                    :disabled="!overlayComment.trim()"
-                    @click="submitComment"
-                  >
-                    <span class="material-symbols-rounded" style="font-size: 16px">send</span>
-                    <span class="submit-label">등록</span>
-                  </button>
-                </div>
+              <div class="note-field">
+                <textarea ref="composer" v-model="overlayComment" rows="1" :readonly="sending" :aria-label="replyTarget ? '답글 작성' : '댓글 작성'" :placeholder="replyTarget ? '답글을 남겨보세요' : '댓글을 남겨보세요'" @keydown.ctrl.enter.prevent="submitComment" @keydown.meta.enter.prevent="submitComment"></textarea>
+                <button type="submit" :disabled="!overlayComment.trim() || sending || loadingStory" :aria-label="replyTarget ? '답글 등록' : '댓글 등록'">
+                  <span class="material-symbols-rounded" aria-hidden="true">send</span>{{ sending ? '등록 중' : '등록' }}
+                </button>
               </div>
-            </div>
-          </div>
-        </aside>
+            </form>
+          </aside>
+        </div>
       </div>
     </div>
 
@@ -950,10 +775,11 @@ watch(
       </div>
     </div>
 
+    <!-- Story write modal -->
     <StoryWriteModal
-      v-if="editingPost"
+      v-if="storyWriteModal.isOpen.value"
       :post="editingPost"
-      @close="closeEditor"
+      @close="closeWriter"
       @updated="handlePostUpdated"
     />
     <ConfirmDialog
@@ -967,10 +793,11 @@ watch(
       @cancel="pendingDeleteStory = null"
       @confirm="confirmDeleteStory"
     />
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>
+/* ===== Story overlay (preserved) ===== */
 .story-overlay {
   position: fixed;
   inset: 0;
@@ -1153,7 +980,7 @@ watch(
 .slide-up-leave-active,
 .slide-down-enter-active,
 .slide-down-leave-active {
-  transition: transform .48s cubic-bezier(.22,.72,.18,1);
+  transition: transform 0.32s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .slide-up-enter-from {
   transform: translateY(100%);
@@ -1201,6 +1028,7 @@ watch(
   box-shadow: var(--shadow);
 }
 
+/* ===== Comment widget (preserved) ===== */
 .feed-comment-header {
   padding: 18px 20px 14px;
   background: #f8fbff;
@@ -1334,9 +1162,9 @@ watch(
   background: var(--line);
   z-index: 0;
 }
-.fc-item.is-reply { 
-  margin-left: 48px; 
-  background: transparent; 
+.fc-item.is-reply {
+  margin-left: 48px;
+  background: transparent;
   border: none;
 }
 .fc-item.is-reply::before {
@@ -1535,6 +1363,7 @@ watch(
   font-weight: 900;
 }
 
+/* Story report button (overlay) */
 .story-report-btn {
   width: 34px;
   height: 34px;
@@ -1576,10 +1405,9 @@ watch(
 .story-like-button.active {
   color: #111827;
 }
-.story-action-bar .story-heart-button.active .material-symbols-rounded {
-  color: var(--rose);
-}
 
+
+/* Report reason options */
 .report-reason-option {
   display: flex;
   align-items: center;
@@ -1625,4 +1453,5 @@ watch(
   }
 }
 </style>
-<style scoped src="../../styles/story-detail-theme.css"></style>
+<style scoped src="@/styles/story-detail-theme.css"></style>
+<style scoped src="@/styles/community-reader.css"></style>

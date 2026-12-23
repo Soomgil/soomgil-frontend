@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import OwnerVoteSetupPanel from '@/components/voting/OwnerVoteSetupPanel.vue'
+import VotePostcards from './VotePostcards.vue'
 import VoteCandidateDeck from '@/components/voting/VoteCandidateDeck.vue'
 import VoteResultPanel from '@/components/voting/VoteResultPanel.vue'
 import VoteStickerCart from '@/components/voting/VoteStickerCart.vue'
@@ -59,12 +60,28 @@ async function loadTargetResult() {
   finally { targetLoading.value = false }
 }
 const closeConfirmOpen = ref(false)
+const closeDialog = ref<HTMLDialogElement>()
+watch(closeDialog, dialog => dialog?.showModal?.(), { flush: 'post' })
+function dismissCloseDialog() {
+  if (voting.closing) return
+  closeDialog.value?.close?.()
+  closeConfirmOpen.value = false
+}
 /** 마감 API가 결과를 반환한 직후 current-session 응답이 비어도 결과 화면을 유지한다. */
 const completedInCurrentView = ref(false)
 /** 제출 성공 뒤 세션 응답이 잠시 비어도 방장의 새 투표 화면으로 돌아가지 않게 한다. */
 const submittedInCurrentView = ref(false)
 
 const candidates = computed(() => voting.session?.candidates ?? [])
+function chosenPlaces() {
+  const places = new Map(candidates.value.map(place => [place.id, place]))
+  return [...voting.draftPlacements]
+    .filter(item => item.stickerCount > 0)
+    .sort((a, b) => b.stickerCount - a.stickerCount)
+    .flatMap(item => places.get(item.candidateId) ?? [])
+}
+const submittedPlaces = ref<ReturnType<typeof chosenPlaces>>([])
+const waitingPlaces = computed(() => submittedPlaces.value.length ? submittedPlaces.value : chosenPlaces())
 const participantSummary = computed(() => voting.session?.participantSummary ?? null)
 
 /**
@@ -97,7 +114,9 @@ const mode = computed(() => {
 async function submit() {
   const submittedSessionId = voting.session?.id
   try {
+    const chosen = chosenPlaces()
     await voting.submit()
+    submittedPlaces.value = chosen
     submittedInCurrentView.value = true
     if (voting.session?.status === 'COMPLETED' || !voting.session) {
       const result = await voting.loadResult(submittedSessionId)
@@ -149,6 +168,7 @@ function arrangeWithAi() {
 }
 
 async function handleSessionOpened() {
+  submittedPlaces.value = []
   completedInCurrentView.value = false
   submittedInCurrentView.value = false
   restartRequested.value = false
@@ -236,7 +256,14 @@ onUnmounted(() => {
         :trip-destination="tripDestination"
         :trip-days="setupTripDays"
         @opened="handleSessionOpened"
-      />
+      >
+        <template v-if="restartRequested" #back="{ opening }">
+          <button type="button" class="vote-return" :disabled="opening" @click="restartRequested = false; completedInCurrentView = Boolean(voting.result)">
+            <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
+            이전 결과 보기
+          </button>
+        </template>
+      </OwnerVoteSetupPanel>
 
       <!-- 세션 없음 + 멤버 -->
       <div v-else-if="mode === 'idle'" class="trip-vote__panel trip-vote__idle" data-testid="vote-idle">
@@ -254,21 +281,23 @@ onUnmounted(() => {
           :session="historical ? null : voting.session"
           :result="displayedResult"
           data-testid="vote-result"
-        />
+        >
+          <template v-if="isOwner && !historical" #actions>
           <button
-            v-if="isOwner && !historical"
             type="button"
             class="trip-vote__ghost trip-vote__restart"
             data-testid="vote-restart"
             @click="completedInCurrentView = false; restartRequested = true"
           >
             <span class="material-symbols-rounded" aria-hidden="true">restart_alt</span>
-            새 투표 시작하기
+            새 투표 설정
           </button>
+          </template>
+        </VoteResultPanel>
         <div class="trip-vote__result-actions">
           <button type="button" class="trip-vote__cta" data-testid="vote-result-map" @click="goToMap(true)">
             <span class="material-symbols-rounded" aria-hidden="true">map</span>
-            지도에서 일정 확인하기
+            지도에서 보기
           </button>
           <!-- 뽑힌 장소는 일차 미정에 들어가 있다. 바로 AI에게 날짜별 배치를 맡기도록 유도한다. -->
           <button
@@ -279,7 +308,7 @@ onUnmounted(() => {
             @click="arrangeWithAi"
           >
             <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
-            AI에게 일정 배치 맡기기
+            AI에 일정 배치 요청
           </button>
         </div>
       </div>
@@ -311,52 +340,21 @@ onUnmounted(() => {
 
       <!-- 제출 완료: 다른 멤버의 제출을 기다리는 진행 현황 -->
       <section v-else-if="mode === 'waiting'" class="trip-vote__waiting-card" data-testid="vote-waiting">
-        <header class="trip-vote__state-header">
-          <p class="trip-vote__state-eyebrow">VOTE SUBMITTED</p>
-          <h2>내 투표를 제출했어요</h2>
-          <p class="trip-vote__state-lead trip-vote__waiting-copy">이제 다른 여행 메이트의 선택을 기다리고 있어요. 모두 제출하면 선정된 장소가 일정에 자동으로 정리됩니다.</p>
+        <header class="trip-vote__waiting-header">
+          <VotePostcards :places="waitingPlaces" />
+          <h2>내 투표를 제출했어요!</h2>
+          <p>모두 투표하면 여기서 결과를 볼 수 있어요.</p>
         </header>
-
-        <div class="trip-vote__waiting-overview">
-          <div class="trip-vote__waiting-heading">
-            <span>멤버 제출 현황</span>
-            <strong>{{ participantSummary?.submitted ?? 0 }}<small>/{{ participantSummary?.total ?? 0 }}명</small></strong>
+        <div class="trip-vote__waiting-body" role="status">
+          <div v-if="participantSummary && participantSummary.total > 0" class="trip-vote__waiting-overview">
+            <p><span>멤버 투표 현황</span>{{ participantSummary.total }}명 중 <strong>{{ participantSummary.submitted }}명</strong> 제출</p>
+            <progress aria-label="투표 제출 진행률" :value="participantSummary.submitted" :max="participantSummary.total" />
           </div>
-          <div
-            class="trip-vote__waiting-progress"
-            role="progressbar"
-            aria-label="투표 제출 진행률"
-            :aria-valuenow="participantSummary?.submitted ?? 0"
-            aria-valuemin="0"
-            :aria-valuemax="participantSummary?.total ?? 0"
-          >
-            <div
-              class="trip-vote__waiting-bar"
-              :style="{ width: `${participantSummary && participantSummary.total > 0
-                ? (participantSummary.submitted / participantSummary.total) * 100 : 0}%` }"
-            />
-          </div>
-          <p class="trip-vote__waiting-caption">
-            <span class="material-symbols-rounded" aria-hidden="true">notifications_active</span>
-            결과가 확정되면 이 화면에서 바로 알려드릴게요.
-          </p>
-        </div>
-
-        <div class="trip-vote__waiting-summary" aria-label="투표 처리 상태">
-          <div><span class="material-symbols-rounded" aria-hidden="true">check_circle</span><span><small>내 상태</small><strong>제출 완료</strong></span></div>
-          <div><span class="material-symbols-rounded" aria-hidden="true">groups</span><span><small>남은 인원</small><strong>{{ Math.max(0, (participantSummary?.total ?? 0) - (participantSummary?.submitted ?? 0)) }}명</strong></span></div>
-          <div><span class="material-symbols-rounded" aria-hidden="true">event_available</span><span><small>완료 후</small><strong>일정 자동 반영</strong></span></div>
-        </div>
-
-        <div class="trip-vote__waiting-actions">
-          <button type="button" class="trip-vote__ghost" @click="goToMap()">
-            <span class="material-symbols-rounded" aria-hidden="true">map</span>
-            지도 보며 기다리기
-          </button>
+          <p v-else>제출 현황을 확인하고 있어요.</p>
           <button
             v-if="isOwner && !historical && voting.session?.status === 'OPEN'"
             type="button"
-            class="trip-vote__ghost trip-vote__close"
+            class="trip-vote__finish"
             data-testid="vote-close-open"
             @click="closeConfirmOpen = true"
           >
@@ -368,17 +366,12 @@ onUnmounted(() => {
 
       <!-- 투표 진행 중: 후보 선택 -->
       <template v-else>
-        <div class="page-hero trip-vote__hero">
-          <div class="page-hero__copy">
-            <p class="trip-vote__state-eyebrow">VOTE IN PROGRESS</p>
-            <h1 class="page-hero__title">
-              <span class="page-hero__gradient">어디로 갈까요?</span>
-            </h1>
-            <p class="page-hero__lead">
-              멤버들의 취향으로 고른 후보예요. 사진을 넘겨 보며 가고 싶은 곳에 스티커를 붙여주세요.
-            </p>
+        <header class="trip-vote__hero">
+          <div>
+            <h1 class="vote-heading">어디로 갈까요?</h1>
+            <p class="vote-guide">마음에 드는 곳에 스티커를 붙여요. 한 곳에 여러 개도 가능해요.</p>
           </div>
-          <div class="page-hero__actions trip-vote__hero-actions">
+          <div class="trip-vote__hero-actions">
             <p class="trip-vote__progress" data-testid="vote-progress">
               <span class="material-symbols-rounded" aria-hidden="true">group</span>{{ formatUiText("{0}/{1}명 제출", "{0}/{1} submitted", [participantSummary?.submitted ?? 0, participantSummary?.total ?? 0]) }}</p>
             <!-- 마감은 방장의 진행 관리 동작이라 개인 제출 버튼과 분리해 진행 현황 옆에 둔다. -->
@@ -393,7 +386,7 @@ onUnmounted(() => {
               투표 마감
             </button>
           </div>
-        </div>
+        </header>
 
         <!-- 투표: 큰 사진 덱 + 스티커 장바구니 -->
         <div class="trip-vote__layout">
@@ -403,64 +396,38 @@ onUnmounted(() => {
       </template>
 
       <!-- 조기 종료 확인 -->
-      <div
-        v-if="closeConfirmOpen"
+      <dialog
+        v-if="closeConfirmOpen && voting.session?.status === 'OPEN'"
+        ref="closeDialog"
         class="trip-vote__modal"
         data-testid="vote-close-modal"
         role="dialog"
-        aria-modal="true"
         aria-labelledby="vote-close-title"
+        aria-describedby="vote-close-impact"
+        @cancel.prevent="dismissCloseDialog"
+        @keydown.esc.stop
       >
+        <header class="trip-vote__modal-header">
+          <span class="material-symbols-rounded" aria-hidden="true">timer_off</span>
+          <h2 id="vote-close-title">투표를 마감할까요?</h2>
+        </header>
         <div class="trip-vote__modal-body">
-          <header class="trip-vote__modal-header">
-            <div>
-              <span class="trip-vote__modal-kicker">CLOSE VOTE</span>
-              <h2 id="vote-close-title">투표를 마감할까요?</h2>
-              <p class="trip-vote__modal-lead">마감하면 현재까지 제출된 스티커로 선정 장소를 확정하고 일정에 반영해요.</p>
-            </div>
-            <button type="button" class="trip-vote__modal-dismiss" aria-label="투표 마감 창 닫기" @click="closeConfirmOpen = false">
-              <span class="material-symbols-rounded" aria-hidden="true">close</span>
-            </button>
-          </header>
-
-          <div class="trip-vote__modal-summary" aria-label="현재 투표 현황">
-            <div>
-              <small>제출 완료</small>
-              <strong>{{ participantSummary?.submitted ?? 0 }}명</strong>
-            </div>
-            <span aria-hidden="true"></span>
-            <div>
-              <small>미제출</small>
-              <strong class="is-pending">{{ Math.max(0, (participantSummary?.total ?? 0) - (participantSummary?.submitted ?? 0)) }}명</strong>
-            </div>
-          </div>
-
           <div v-if="voting.hasUnvotedParticipants" class="trip-vote__modal-warning" data-testid="vote-close-warning">
             <span class="material-symbols-rounded" aria-hidden="true">info</span>
             <p>{{ formatUiText("아직 제출하지 않은 멤버가 {0}명 있어요.", "{0} members have not submitted yet.", [(participantSummary?.total ?? 0) - (participantSummary?.submitted ?? 0)]) }}</p>
           </div>
-          <div v-else class="trip-vote__modal-ready">
-            <span class="material-symbols-rounded" aria-hidden="true">check_circle</span>
-            모든 멤버가 투표를 제출했어요.
-          </div>
-
+          <p v-else-if="participantSummary?.total" class="trip-vote__modal-ready">모든 멤버가 투표를 제출했어요.</p>
+          <p id="vote-close-impact">지금까지 제출된 표로 여행지를 정해 일정에 추가해요. 마감 후에는 더 이상 투표할 수 없어요.</p>
           <div class="trip-vote__modal-actions">
-            <button type="button" class="cancel" data-testid="vote-close-cancel" @click="closeConfirmOpen = false">
+            <button type="button" autofocus :disabled="voting.closing" data-testid="vote-close-cancel" @click="dismissCloseDialog">
               투표 계속하기
             </button>
-            <button
-              type="button"
-              class="confirm"
-              data-testid="vote-close-confirm"
-              :disabled="voting.closing"
-              @click="closeEarly"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">flag</span>
-              {{ voting.closing ? '마감 중…' : '현재 결과로 마감' }}
+            <button type="button" class="confirm" data-testid="vote-close-confirm" :disabled="voting.closing" @click="closeEarly">
+              {{ voting.closing ? '마감 중…' : '지금 마감하기' }}
             </button>
           </div>
         </div>
-      </div>
+      </dialog>
     </section>
 </template>
 
@@ -596,48 +563,53 @@ onUnmounted(() => {
 }
 
 .trip-vote__waiting-progress {
-  background: #e8f1f8;
-  border-radius: 999px;
-  height: 12px;
-  margin: 12px 0 0;
-  overflow: hidden;
+  background:#e8f1f8; border-radius:999px; height:12px; margin:12px 0 0; overflow:hidden;
 }
-
 .trip-vote__waiting-bar {
-  background: linear-gradient(90deg, var(--violet), var(--blue));
-  border-radius: 999px;
-  height: 100%;
-  transition: width 0.4s ease;
+  background:linear-gradient(90deg,var(--violet),var(--blue));
+  border-radius:999px; height:100%; transition:width .4s ease;
 }
-
 .trip-vote__waiting-card {
-  margin: 0 auto;
-  max-width: 680px;
-  padding: 14px 30px 24px;
-  text-align: left;
-  width: 100%;
+  width:100%; max-width:460px; margin:0 auto; background:white; color:#163456;
 }
-
-.trip-vote__waiting-icon { align-items: center; background: linear-gradient(145deg, #e8f4ff, #f4f0ff); border: 1px solid #d7e8f7; border-radius: 22px; color: #397fbd; display: flex; height: 76px; justify-content: center; margin: 0 auto 14px; transform: rotate(-3deg); width: 76px; }
-.trip-vote__waiting-icon .material-symbols-rounded { font-size: 38px; transform: rotate(3deg); }
+.trip-vote__waiting-header {
+  text-align:center;
+  padding:32px 16px 0;
+  background:radial-gradient(ellipse at 50% 30%,#fff9,transparent 65%),linear-gradient(#d6efff,#f3faff 60%,white);
+}
+.trip-vote__waiting-header h2 {
+  margin:16px 0 6px; color:#112e50; font-size:clamp(21px,4vw,25px);
+  font-weight:850; letter-spacing:-.04em; line-height:1.35;
+}
+.trip-vote__waiting-header p { margin:0; font-size:14px; color:#536d87; word-break:keep-all; }
+.trip-vote__waiting-body { display:grid; gap:18px; padding:26px clamp(20px,5vw,36px) 28px; }
+.trip-vote__waiting-body p { margin:0; text-align:center; font-size:13px; color:#526b86; }
+.trip-vote__waiting-overview p { display:flex; align-items:baseline; gap:4px; }
+.trip-vote__waiting-overview span { margin-right:auto; font-weight:750; color:#244365; }
+.trip-vote__waiting-overview strong { color:#1763cc; }
+.trip-vote__waiting-overview progress {
+  display:block; appearance:none; width:100%; height:8px; border:0; border-radius:8px;
+  background:#e6f0fa; margin-top:10px; overflow:hidden; accent-color:#216ade;
+}
+.trip-vote__waiting-overview progress::-webkit-progress-bar { background:#e6f0fa; }
+.trip-vote__waiting-overview progress::-webkit-progress-value { background:linear-gradient(90deg,#57beff,#2474ed); border-radius:8px; }
+@media(prefers-reduced-motion:no-preference) {
+  .trip-vote__waiting-overview progress { animation:vote-reveal .6s ease-out; }
+  .trip-vote__waiting-overview progress::-webkit-progress-value { transition:width .38s ease; }
+}
+@keyframes vote-reveal { from { clip-path:inset(0 100% 0 0) } to { clip-path:inset(0) } }
+.trip-vote__finish {
+  justify-self:center; display:inline-flex; align-items:center; gap:5px; height:38px; padding:0 12px;
+  border:1px solid #d2e1ef; border-radius:12px; background:white; color:#375572;
+  font:inherit; font-size:13px; font-weight:700; cursor:pointer;
+}
+.trip-vote__finish span { font-size:17px; }
+.trip-vote__finish:hover { background:#f0f6fc; }
+.trip-vote__finish:focus-visible { outline:3px solid #78b6ff; outline-offset:2px; }
 .trip-vote__state-header { display:grid; gap:5px; margin:0 0 20px; padding:2px 2px 4px; text-align:left; }
 .trip-vote__state-eyebrow { color:#5d89aa; font-family:Inter,'Pretendard Variable',Pretendard,sans-serif; font-size:10px; font-weight:800; letter-spacing:.14em; line-height:1.4; margin:0; text-transform:uppercase; }
 .trip-vote__state-header h2 { color:#35465a; font-family:'Noto Serif KR',Batang,serif; font-size:23px; font-weight:600; letter-spacing:-.02em; line-height:1.4; margin:0; }
 .trip-vote__state-lead { color:#647c92; font-size:12px; line-height:1.65; margin:0; }
-.trip-vote__waiting-copy { margin:0; }
-.trip-vote__waiting-overview { background: rgb(239 247 253 / 82%); border: 1px solid #dbe9f4; border-radius: 20px; padding: 18px 20px 15px; text-align: left; }
-.trip-vote__waiting-heading { align-items: flex-end; color: #587086; display: flex; font-size: 13px; font-weight: 800; justify-content: space-between; }
-.trip-vote__waiting-heading strong { color: #347db8; font-size: 25px; line-height: 1; }
-.trip-vote__waiting-heading small { color: #73899d; font-size: 12px; margin-left: 3px; }
-.trip-vote__waiting-caption { align-items: center; color: #71869a; display: flex; font-size: 12px; gap: 6px; margin: 11px 0 0; }
-.trip-vote__waiting-caption .material-symbols-rounded { color: #5a9bcf; font-size: 16px; }
-.trip-vote__waiting-summary { display: grid; gap: 10px; grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
-.trip-vote__waiting-summary > div { align-items: center; background: #fff; border: 1px solid #e1ebf3; border-radius: 16px; display: flex; gap: 9px; min-width: 0; padding: 12px; text-align: left; }
-.trip-vote__waiting-summary .material-symbols-rounded { color: #5b98ca; font-size: 21px; }
-.trip-vote__waiting-summary span:last-child { display: grid; min-width: 0; }
-.trip-vote__waiting-summary small { color: #8a9aa9; font-size: 10px; }
-.trip-vote__waiting-summary strong { color: #40566a; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trip-vote__waiting-actions { display: flex; gap: 10px; justify-content: center; margin-top: 22px; }
 
 .trip-vote__observer-card {
   margin: 0 auto;
@@ -672,11 +644,6 @@ onUnmounted(() => {
 .trip-vote__observer-cta .material-symbols-rounded { font-size: 19px; }
 
 @media (max-width: 600px) {
-  .trip-vote__waiting-card { padding: 12px 4px; }
-  .trip-vote__waiting-summary { grid-template-columns: 1fr; }
-  .trip-vote__waiting-summary > div { justify-content: center; }
-  .trip-vote__waiting-actions { align-items: stretch; flex-direction: column; }
-  .trip-vote__waiting-actions .trip-vote__ghost { width: 100%; }
   .trip-vote__observer-card { padding: 12px 4px 14px; }
   .trip-vote__observer-copy { font-size: 15px; line-height: 1.75; }
   .trip-vote__observer-copy br { display: none; }
@@ -736,193 +703,40 @@ onUnmounted(() => {
   justify-content: center;
 }
 
-/* 조기 종료 확인 모달 */
 .trip-vote__modal {
-  align-items: center;
-  backdrop-filter: blur(8px);
-  background: rgb(25 43 59 / 48%);
-  display: flex;
-  inset: 0;
-  justify-content: center;
-  padding: 20px;
-  position: fixed;
-  z-index: 1200;
+  position:fixed; inset:0; margin:auto; padding:0; box-sizing:border-box;
+  width:min(420px,calc(100vw - 32px)); max-height:90dvh; overflow:auto;
+  background:white; color:#153454; border:0; border-radius:22px;
+  box-shadow:0 18px 60px #0c2e5438; text-align:left; word-break:keep-all;
 }
-
-.trip-vote__modal-body {
-  background: #fff;
-  border: 1px solid rgb(219 233 243 / 90%);
-  border-radius: 28px;
-  box-shadow: 0 28px 80px rgb(31 58 82 / 24%);
-  max-width: 500px;
-  overflow: hidden;
-  padding: 24px 30px 30px;
-  width: 100%;
-}
-
+.trip-vote__modal::backdrop { background:#132e504d; backdrop-filter:blur(4px); }
 .trip-vote__modal-header {
-  align-items: flex-start;
-  display: grid;
-  gap: 14px;
-  grid-template-columns: 1fr auto;
+  display:flex; align-items:center; gap:10px; background:linear-gradient(110deg,#f3faff,#def1ff); padding:20px 24px;
 }
-
-.trip-vote__modal-icon {
-  align-items: center;
-  background: #fff1f3;
-  border: 1px solid #f6d7dd;
-  border-radius: 16px;
-  color: #c8576b;
-  display: flex;
-  font-size: 25px;
-  height: 48px;
-  justify-content: center;
-  width: 48px;
+.trip-vote__modal-header span { font-size:24px; color:#2269d6; }
+.trip-vote__modal-header h2 { font:inherit; margin:0; font-size:21px; font-weight:850; letter-spacing:-.04em; }
+.trip-vote__modal-body { padding:20px 24px 24px; font-size:14px; line-height:1.65; color:#49617a; }
+.trip-vote__modal-body p { margin:0; }
+.trip-vote__modal-warning,.trip-vote__modal-ready {
+  display:flex; align-items:center; gap:7px; font-weight:750; color:#196455;
 }
-
-.trip-vote__modal-kicker {
-  color: #5d89aa;
-  display: block;
-  font-family: Inter, 'Pretendard Variable', Pretendard, sans-serif;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: .14em;
-  line-height: 1.4;
-  margin: 1px 0 6px;
-  text-transform: uppercase;
-}
-
-.trip-vote__modal-body h2 {
-  color: #30465a;
-  font-family: 'Noto Serif KR', Batang, serif;
-  font-size: 23px;
-  font-weight: 600;
-  letter-spacing: -.02em;
-  line-height: 1.4;
-  margin: 0;
-}
-
-.trip-vote__modal-dismiss {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 10px;
-  color: #91a1af;
-  cursor: pointer;
-  display: flex;
-  height: 36px;
-  justify-content: center;
-  padding: 0;
-  width: 36px;
-}
-
-.trip-vote__modal-dismiss:hover { background: #f1f6fa; color: #526a7e; }
-.trip-vote__modal-dismiss .material-symbols-rounded { font-size: 21px; }
-
-.trip-vote__modal-lead {
-  color: #6d8295;
-  font-size: 12px;
-  line-height: 1.65;
-  margin: 4px 0 0;
-}
-
-.trip-vote__modal-summary {
-  align-items: center;
-  background: linear-gradient(135deg, #f2f8fd, #f8fbfd);
-  border: 1px solid #dce9f2;
-  border-radius: 18px;
-  display: grid;
-  grid-template-columns: 1fr 1px 1fr;
-  margin-bottom: 14px;
-  padding: 15px 18px;
-}
-
-.trip-vote__modal-summary > div { display: grid; gap: 3px; text-align: center; }
-.trip-vote__modal-summary > span { background: #d9e6ef; height: 30px; }
-.trip-vote__modal-summary small { color: #8396a7; font-size: 10px; font-weight: 800; }
-.trip-vote__modal-summary strong { color: #397ead; font-size: 20px; }
-.trip-vote__modal-summary strong.is-pending { color: #c0576a; }
-
-.trip-vote__modal-ready {
-  align-items: center;
-  background: #eff9f3;
-  border: 1px solid #d3eadb;
-  border-radius: 15px;
-  color: #3d7d56;
-  display: flex;
-  font-size: 13px;
-  font-weight: 750;
-  gap: 8px;
-  padding: 13px 14px;
-}
-
-.trip-vote__modal-ready .material-symbols-rounded { font-size: 19px; }
-
-.trip-vote__modal-warning {
-  align-items: flex-start;
-  background: #fff5f6;
-  border: 1px solid #f6dce1;
-  border-radius: 15px;
-  color: #a9495b;
-  display: flex;
-  font-size: 13px;
-  gap: 9px;
-  line-height: 1.6;
-  margin: 0 0 14px;
-  padding: 13px 14px;
-}
-
-.trip-vote__modal-warning .material-symbols-rounded { flex: 0 0 auto; font-size: 19px; margin-top: 1px; }
-.trip-vote__modal-warning p { margin: 0; }
-
-.trip-vote__modal-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 22px;
-}
-
+.trip-vote__modal-warning { color:#97520a; }
+.trip-vote__modal-warning span { font-size:18px; }
+.trip-vote__modal-body > * + #vote-close-impact { margin-top:8px; }
+.trip-vote__modal-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:22px; }
 .trip-vote__modal-actions button {
-  align-items: center;
-  background: #eef4f8;
-  border: none;
-  border-radius: 14px;
-  color: #61798d;
-  cursor: pointer;
-  display: inline-flex;
-  flex: 1;
-  font-size: 14px;
-  font-weight: 800;
-  gap: 7px;
-  justify-content: center;
-  min-height: 50px;
-  padding: 0 16px;
+  border-radius:13px; min-height:44px; padding:6px; background:#fff; color:#345370;
+  border:1px solid #cdddeb; font:inherit; font-weight:750; cursor:pointer;
 }
-
-.trip-vote__modal-actions button.confirm {
-  background: linear-gradient(135deg, #d25a6f, #bc465c);
-  box-shadow: 0 10px 22px rgb(188 70 92 / 22%);
-  color: #fff;
-}
-
-.trip-vote__modal-actions button:not(:disabled):hover { transform: translateY(-1px); }
-.trip-vote__modal-actions .material-symbols-rounded { font-size: 18px; }
-
-.trip-vote__modal-actions button.confirm:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-@media (max-width: 640px) {
-  .trip-vote__panel {
-    padding: 34px 20px;
-  }
-  .trip-vote__modal { align-items: flex-end; padding: 12px; }
-  .trip-vote__modal-body { border-radius: 24px; padding: 24px 18px 18px; }
-  .trip-vote__modal-header { gap: 10px; }
-  .trip-vote__modal-icon { border-radius: 14px; height: 42px; width: 42px; }
-  .trip-vote__modal-body h2 { font-size: 19px; }
-  .trip-vote__modal-actions { flex-direction: column-reverse; }
-  .trip-vote__modal-actions button { width: 100%; }
+.trip-vote__modal-actions .confirm { background:#216ade; border-color:transparent; color:white; }
+.trip-vote__modal-actions button:hover:not(:disabled) { background:#edf5ff; }
+.trip-vote__modal-actions .confirm:hover:not(:disabled) { background:#1556ba; }
+.trip-vote__modal-actions button:focus-visible { outline:3px solid #82baff; outline-offset:2px; }
+.trip-vote__modal-actions button:disabled { opacity:.6; cursor:wait; }
+@media(max-width:640px) {
+  .trip-vote__panel { padding:34px 20px; }
+  .trip-vote__modal-body { padding:16px; }
+  .trip-vote__modal-header { padding:18px 16px; }
 }
 
 /* 모달 안에서는 페이지 여백을 줄이고 히어로를 촘촘하게 쓴다. */
@@ -970,5 +784,132 @@ onUnmounted(() => {
  .trip-vote--embedded .trip-vote__result-actions { display:grid; grid-template-columns:1fr; padding:10px 0; gap:6px; }
  .trip-vote--embedded .trip-vote__result-actions .trip-vote__cta { min-height:42px; padding:10px 12px; }
  .trip-vote--embedded .trip-vote__result-actions .trip-vote__cta--ai { min-height:34px; background:transparent; border:0; padding:6px; font-size:12px; }
+}
+
+.trip-vote.trip-vote--embedded.page-with-hero:has(.vote-setup, .vote-result, .vote-deck, .trip-vote__waiting-card) {
+  --gutter: clamp(16px, 4vw, 26px);
+  padding: 0 !important;
+  min-height: 0;
+  height: auto;
+  background: white;
+}
+.trip-vote--embedded :deep(.vote-result) {
+  padding: 0;
+  gap: 16px;
+}
+.trip-vote .trip-vote__hero,
+.trip-vote--embedded :deep(.vote-result__header) {
+  display: grid;
+  gap: 5px;
+  padding: 22px 54px 20px var(--gutter);
+  background: radial-gradient(circle at 90% 130%, #bfebff, transparent 48%), linear-gradient(115deg,#f3f9ff,#e1efff);
+  text-align: left;
+  word-break: keep-all;
+}
+.trip-vote--embedded :deep(.vote-result__header p) {
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0;
+  color: #1965bf;
+}
+.trip-vote .vote-heading,
+.trip-vote--embedded :deep(.vote-result__header h2) {
+  font-family: inherit;
+  font-size: clamp(19px,4vw,24px);
+  letter-spacing: -.04em;
+  font-weight: 850;
+  color: #102f52;
+}
+.trip-vote .vote-guide,
+.trip-vote--embedded :deep(.vote-result__header span) { font-size: 13px; color: #4b657f; }
+.trip-vote--embedded .trip-vote__result-actions .trip-vote__cta:not(.trip-vote__cta--ai) {
+  width: 100%;
+  min-height: 46px;
+  border: none;
+  border-radius: 14px;
+  background: #216ade;
+  font-size: 14px;
+  box-shadow: none;
+}
+.trip-vote--embedded .trip-vote__result-actions .trip-vote__cta:not(.trip-vote__cta--ai):hover { background: #1556ba; }
+.trip-vote--embedded :deep(.vote-result__list),
+.trip-vote--embedded :deep(.vote-result__empty) { margin-inline: var(--gutter); }
+.trip-vote--embedded :deep(.vote-result__row) { border-radius: 16px; border-color: #dce8f4; }
+.trip-vote--embedded :deep(.vote-result__name) { overflow-wrap: anywhere; }
+.trip-vote--embedded .trip-vote__restart { align-self: center; margin: 0; color: #456380; }
+.trip-vote--embedded .trip-vote__result-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(174px,100%),1fr));
+  padding: 14px var(--gutter) 18px;
+  background: white;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+@media (max-height: 520px) {
+  .trip-vote--embedded .trip-vote__result-actions { position: static; }
+}
+
+.trip-vote .trip-vote__restart {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  min-height:40px; padding:0 10px; margin:0; color:#425e79; border:0;
+  background:transparent; border-radius:12px; font:inherit; font-size:13px;
+  font-weight:700; cursor:pointer; white-space:nowrap;
+}
+.trip-vote .trip-vote__restart:hover { background:#eef4fa; color:#143f6f; }
+.trip-vote .vote-return {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-height:48px; padding:0 10px; box-sizing:border-box;
+  border:1px solid #ceddeb; border-radius:14px; background:#fff; color:#365472;
+  font:inherit; font-size:15px; font-weight:700; cursor:pointer;
+}
+.trip-vote .vote-return:hover:not(:disabled) { background:#f1f7ff; border-color:#a7c8ed; }
+.trip-vote .vote-return:disabled { opacity:.5; cursor:wait; }
+.trip-vote--embedded .trip-vote__result-actions .trip-vote__cta {
+  min-height:46px; width:100%; padding:0 10px; border-radius:14px;
+  gap:6px; font-size:14px; white-space:nowrap; box-sizing:border-box;
+}
+.trip-vote .trip-vote__result-actions .trip-vote__cta--ai {
+  color:#1a59b6; background:#edf5ff; border:1px solid #c8dfff; box-shadow:none;
+}
+.trip-vote .trip-vote__result-actions .trip-vote__cta--ai:hover { background:#deedff; }
+.trip-vote :is(.vote-return,.trip-vote__restart,.trip-vote__result-actions) .material-symbols-rounded { font-size:18px; }
+.trip-vote :is(.vote-return,.trip-vote__restart,.trip-vote__result-actions button):focus-visible { outline:3px solid #75b7ff; outline-offset:2px; }
+
+.trip-vote .trip-vote__hero {
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:14px;
+  padding-block:18px;
+  margin:0;
+}
+.trip-vote .vote-heading { margin:0 0 4px; line-height:1.28; }
+.trip-vote .vote-guide { margin:0; line-height:1.55; }
+.trip-vote__hero .trip-vote__progress,
+.trip-vote__hero .trip-vote__close {
+  display:inline-flex; align-items:center; gap:5px; padding:0 10px;
+  min-height:36px; margin:0; background:#ffffffcf; color:#225789;
+  font:inherit; font-size:12px; font-weight:700; border-radius:11px; white-space:nowrap;
+}
+.trip-vote__hero .trip-vote__close { border:1px solid #c1daee; color:#3b546d; }
+.trip-vote__hero .trip-vote__close:hover { color:#a93838; background:#fff4f4; }
+.trip-vote__hero .material-symbols-rounded { font-size:17px; }
+.trip-vote--embedded.trip-vote--voting .trip-vote__layout {
+  display:grid; gap:18px; padding:18px var(--gutter) 22px;
+  grid-template-columns:minmax(0,1fr) minmax(284px,36%);
+  margin:0; width:100%; box-sizing:border-box;
+}
+@media(min-width:761px) {
+  .trip-vote--embedded .trip-vote__layout > :deep(.vote-cart) { height:auto; contain:size; }
+  .trip-vote--embedded.trip-vote--voting :deep(.vote-deck__stage) {
+    height:clamp(238px,38dvh,360px); width:100%; aspect-ratio:auto; min-height:0;
+  }
+}
+@media(max-width:760px) {
+  .trip-vote--embedded.trip-vote--voting .trip-vote__layout { grid-template-columns:minmax(0,1fr); gap:12px; padding:12px 14px; }
+  .trip-vote .trip-vote__hero { grid-template-columns:1fr; gap:8px; padding:14px 16px; }
+  .trip-vote .vote-heading { padding-right:40px; }
+  .trip-vote__hero .trip-vote__hero-actions { justify-content:space-between; }
+  .trip-vote--embedded :deep(.vote-deck__stage) { width:100%; aspect-ratio: 16/10; max-height:32dvh; min-height:185px; }
 }
 </style>

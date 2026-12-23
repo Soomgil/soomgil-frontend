@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
+  getTravelType: vi.fn(),
   route: { path: '/home', name: 'Home' as string | undefined },
   getNotifications: vi.fn(),
   markAsRead: vi.fn(),
@@ -16,13 +17,14 @@ const mocks = vi.hoisted(() => ({
   realtimeHandler: null as null | ((event: { eventType?: string }) => void),
 }))
 
+vi.mock('@/api/http', () => ({ default: { get: mocks.getTravelType } }))
 vi.mock('vue-router', () => ({
   useRoute: () => mocks.route,
   useRouter: () => ({ push: mocks.push }),
 }))
 vi.mock('@/stores/auth.store', () => ({
   useAuthStore: () => ({
-    user: { displayName: '테스트 사용자', email: 'demo@example.com', profileImageUrl: null },
+    user: { id: 'header-user', displayName: '테스트 사용자', email: 'demo@example.com', profileImageUrl: null },
     isAuthenticated: true,
     logout: vi.fn(),
   }),
@@ -75,6 +77,31 @@ describe('AppHeader 알림 API 연동', () => {
     mocks.getItinerary.mockResolvedValue({
       days: [{ id: 'day-1', groupType: 'DAY', date: '2026-06-23', items: [{ id: 'item-1', placeName: '부산역', address: '부산 동구' }] }],
     })
+  })
+
+  it('일정과 알림은 장식용 아이콘을 사용하고 프로필은 접근 가능한 이름을 제공한다', () => {
+    const wrapper = mount(AppHeader)
+    expect(wrapper.findAll('.inbox-trigger svg[aria-hidden="true"]')).toHaveLength(2)
+    expect(wrapper.get('#header-profile-btn').attributes('aria-label')).toBe('내 프로필')
+    wrapper.unmount()
+  })
+
+  it.each(['DEFAULT','REST','SNAP','TREK','BITE'])('검사 결과 %s를 기본 프로필에만 반영한다', async code => {
+    mocks.getTravelType.mockResolvedValueOnce({ data: { code: code === 'DEFAULT' ? null : code } })
+    const wrapper = mount(AppHeader)
+    try {
+      await flushPromises()
+      for (const name of ['briefing', 'notif']) {
+        await wrapper.get('#header-' + name + '-btn').trigger('click')
+        expect(wrapper.find('.inbox-heading svg.' + (name === 'briefing' ? 'calendar' : 'bell')).exists()).toBe(true)
+      }
+      expect(wrapper.get('#header-profile-btn [data-companion]').attributes('data-companion')).toBe(code)
+      await wrapper.get('#header-profile-btn').trigger('click')
+      expect(wrapper.find('a[href="/mypage"]').exists()).toBe(true)
+      expect(wrapper.find('a[href="/mypage?edit=photo"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('서비스 헤더에서 취향 수집 화면으로 이동한다', async () => {

@@ -20,6 +20,38 @@ const item = {
 }
 
 describe('useSwipeFeed', () => {
+  it('새 보드에서 중복을 제외하고 선택 기록과 되돌리기를 유지한다', async () => {
+    const card = (id: number) => ({ ...item, place: { ...item.place, externalPlaceId: String(id) } })
+    const getFeed = vi.fn()
+      .mockResolvedValueOnce({ items: Array.from({ length: 10 }, (_, i) => card(i)), nextSeed: 'second' })
+      .mockResolvedValueOnce({ items: [card(10)], nextSeed: 'third' })
+      .mockResolvedValueOnce({ items: [card(0), card(1), card(11), card(11)], nextSeed: 'fourth' })
+      .mockResolvedValueOnce({ items: Array.from({ length: 9 }, (_, i) => card(i + 12)), nextSeed: null })
+    const gateway = { getFeed, react: vi.fn().mockResolvedValue({}), removeReaction: vi.fn() }
+    const feed = useSwipeFeed(gateway)
+    await feed.load()
+    await feed.react('LIKE')
+    expect(await feed.nextBatch()).toBe(10)
+    expect(getFeed).toHaveBeenNthCalledWith(3, { seed: 'third', limit: 10, excludeRecent: true })
+    expect(feed.activeQueue.value.map(i => i.place.externalPlaceId)).toEqual(Array.from({ length: 10 }, (_, i) => String(i + 11)))
+    expect(feed.choices.value).toHaveLength(1)
+    expect(gateway.react).toHaveBeenCalledTimes(1)
+    await feed.undoLast()
+    expect(feed.currentItem.value?.place.externalPlaceId).toBe('0')
+  })
+
+  it('새 보드 요청이 실패하거나 기존 장소만 오면 현재 보드를 유지한다', async () => {
+    const getFeed = vi.fn().mockResolvedValue({ items: [item], nextSeed: null })
+    const feed = useSwipeFeed({ getFeed, react: vi.fn() })
+    await feed.load()
+    getFeed.mockRejectedValueOnce(new Error('offline'))
+    await Promise.all([feed.nextBatch(), feed.nextBatch()])
+    expect(getFeed).toHaveBeenCalledTimes(2)
+    expect(feed.error.value).toBeTruthy()
+    expect(await feed.nextBatch()).toBe(0)
+    expect(feed.currentItem.value).toEqual(item)
+  })
+
   it('loads candidates and advances only after reaction persistence succeeds', async () => {
     const gateway: SwipeFeedGateway = {
       getFeed: vi.fn().mockResolvedValue({ items: [item], nextSeed: null }),

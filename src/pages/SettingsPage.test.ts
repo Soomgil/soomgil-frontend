@@ -142,7 +142,7 @@ describe('SettingsPage', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows the account email without an email-change control', async () => {
+  it('keeps personal profile details out of the preferences page', async () => {
     const wrapper = mount(SettingsPage, {
       global: { stubs: { AppShell: { template: '<div><slot /></div>' } } },
     })
@@ -150,7 +150,8 @@ describe('SettingsPage', () => {
 
     expect(wrapper.find('.avatar-change-btn').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('소개 편집')
-    expect(wrapper.text()).toContain('test@example.com')
+    expect(wrapper.find('aside').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('test@example.com')
     expect(wrapper.text()).not.toContain('이메일 변경')
     expect(wrapper.find('input[type="email"]').exists()).toBe(false)
   })

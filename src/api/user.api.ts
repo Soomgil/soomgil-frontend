@@ -14,6 +14,9 @@ import type { PublicUserProfile, UserPreferenceAnalysis } from '@/types/user'
 import { mapPlace } from './place.api'
 
 export const userApi = {
+  resetProfileImage: async (): Promise<void> => {
+    await http.delete('/me/profile-image')
+  },
   /** 현재 사용자 조회 (GET /me) */
   getMe: async (): Promise<User> => {
     const res = await http.get<BackendUser>('/me')

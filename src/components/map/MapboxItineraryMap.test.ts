@@ -211,6 +211,13 @@ describe('MapboxItineraryMap', () => {
     const markerCall = mapbox.Marker.mock.calls[0]
     const markerElement = (markerCall![0] as { element: HTMLButtonElement }).element
     expect(markerElement.style.position).toBe('absolute')
+    markerElement.dispatchEvent(new MouseEvent('mouseenter'))
+    await nextTick()
+    expect(wrapper.find('.pin-photo-preview').exists()).toBe(false)
+    expect(markerElement.querySelector('.map-pin-title')?.textContent).toBe(stops[0]!.title)
+    markerElement.dispatchEvent(new MouseEvent('mouseleave'))
+    await nextTick()
+    expect(wrapper.find('.pin-photo-preview').exists()).toBe(false)
     expect((markerElement.querySelector('.map-pin-img') as HTMLImageElement)?.src).toBe('https://images.example.test/place.jpg')
     expect(getComputedStyle(markerElement.querySelector('.map-pin-info')!).display).toBe('block')
     expect(markerElement.querySelector('.map-pin-accessibility')?.getAttribute('aria-label')).toBe('접근성: 휠체어, 반려동물')
@@ -331,13 +338,16 @@ describe('MapboxItineraryMap', () => {
       dayIndex: 3,
       image: 'https://cdn.example.com/pick.jpg',
     }
-    const wrapper = mount(MapboxItineraryMap, { props: { stops: [], previewPlace } })
+    const wrapper = mount(MapboxItineraryMap, { props: { stops: [], previewPlace, highlightPlace: { ...previewPlace, id: 'hover' } } })
     await flushPromises()
     mapbox.handlers.get('style.load')?.()
     await nextTick()
 
     const markerOptions = mapbox.Marker.mock.calls[0]![0] as { element: HTMLButtonElement; offset: [number, number] }
     expect(markerOptions.element.classList.contains('map-preview-place-card')).toBe(true)
+    expect(mapbox.Marker).toHaveBeenCalledTimes(1)
+    expect(markerOptions.element.classList.contains('is-selected')).toBe(true)
+    expect(markerOptions.element.querySelector('.map-preview-place-category')?.textContent).toBe('관광지')
     expect(markerOptions.element.classList.contains('day-color-3')).toBe(true)
     expect(markerOptions.element.textContent).toContain('추천 명소')
     expect((markerOptions.element.querySelector('img') as HTMLImageElement).src).toBe('https://cdn.example.com/pick.jpg')

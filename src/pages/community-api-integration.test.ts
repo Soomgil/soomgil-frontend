@@ -29,6 +29,8 @@ vi.mock('@/stores/auth.store', () => ({ useAuthStore: () => ({ user: null }) }))
 
 import CommunityPage from './CommunityPage.vue'
 import StoriesPage from './StoriesPage.vue'
+vi.mock('@/api/http', () => ({ default: { get: async () => ({ data: await mocks.tripApi.getTrips() }) } }))
+import StoryWriteModal from '@/components/community/StoryWriteModal.vue'
 import StoryWritePage from './StoryWritePage.vue'
 
 const page = {
@@ -43,6 +45,7 @@ const page = {
 }
 
 const stubs = {
+  teleport: true,
   AppShell: { template: '<div><slot /></div>' },
   AppHeader: true,
   StoryWriteModal: true,
@@ -91,10 +94,10 @@ describe('커뮤니티 API 화면 연동', () => {
 
     const stats = wrapper.findAll('.story-tile-footer .story-tile-stat')
     expect(stats).toHaveLength(2)
-    expect(stats[0].text()).toContain('favorite')
-    expect(stats[0].text()).toContain('좋아요 3')
-    expect(stats[1].text()).toContain('chat_bubble')
-    expect(stats[1].text()).toContain('댓글 0')
+    expect(stats[0].get('svg').attributes('data-kind')).toBe('like')
+    expect(stats[0].text()).toMatch(/좋아요\s*3/)
+    expect(stats[1].get('svg').attributes('data-kind')).toBe('comment')
+    expect(stats[1].text()).toMatch(/댓글\s*0/)
   })
 
   it('CommunityPage에서 여행기 상세와 댓글을 API로 조회한다', async () => {
@@ -114,13 +117,13 @@ describe('커뮤니티 API 화면 연동', () => {
     await wrapper.get('.story-tile').trigger('click')
     await flushPromises()
 
-    const likeButton = wrapper.findAll('.story-like-button').find((button) => button.text().includes('favorite'))
+    const likeButton = wrapper.get('.story-action-bar [aria-label="좋아요"]')
     expect(likeButton).toBeDefined()
     await likeButton!.trigger('click')
     await flushPromises()
 
     expect(mocks.communityApi.likePost).toHaveBeenCalledWith('post-1')
-    expect(likeButton!.text()).toContain('4')
+    expect(wrapper.get('.story-action-bar [aria-label="좋아요"]').text()).toContain('4')
   })
 
   it('publicUrl이 없는 미디어도 실제 servingUrl로 목록과 상세 사진을 보여준다', async () => {
@@ -145,9 +148,36 @@ describe('커뮤니티 API 화면 연동', () => {
     await wrapper.get('.story-tile').trigger('click')
     await flushPromises()
 
-    const reply = wrapper.get('.fc-item.is-reply')
-    expect(reply.text()).toContain('민지님에게 보낸 답글')
+    const reply = wrapper.get('.reader-note.nested')
+    expect(reply.text()).toContain('@민지')
     expect(reply.text()).toContain('저도 동의해요')
+  })
+
+  it('여행기 쓰기 모달의 미리보기와 게시 요청에 선택한 사진, 여행, 태그를 반영한다', async () => {
+    mocks.mediaApi.uploadFile.mockResolvedValueOnce(page.items[0].coverMedia)
+    const wrapper = mount(StoryWriteModal)
+    try {
+      await flushPromises()
+      expect(wrapper.get('.write-publish-button').attributes('disabled')).toBeDefined()
+      await wrapper.get('#modal-story-trip-select').setValue('trip-1')
+      await wrapper.get('#modal-story-title').setValue('서울 산책')
+      await wrapper.get('#modal-story-content').setValue('한강에서 보낸 오후')
+      await wrapper.get('#modal-story-tags').setValue('#한강')
+      await wrapper.get('#modal-story-tags').trigger('keydown', { key: 'Enter' })
+      const input = wrapper.get('input[type=file]')
+      Object.defineProperty(input.element, 'files', { value: [new File([''], 'photo.jpg')] })
+      await input.trigger('change')
+      await flushPromises()
+      expect(wrapper.get('.journal-copy').text()).toContain('#한강')
+      expect(wrapper.get('.journal-photo img').attributes('src')).toBe(page.items[0].coverMedia.servingUrl)
+      expect(wrapper.get('.write-publish-button').attributes('disabled')).toBeUndefined()
+      await wrapper.get('#story-write-form').trigger('submit')
+      await flushPromises()
+      expect(mocks.communityApi.createPost).toHaveBeenCalledWith(expect.objectContaining({
+        sourceTripId:'trip-1', title:'서울 산책', summary:'한강에서 보낸 오후', hashtags:['한강'], coverMediaFileId:'media-1',
+      }))
+      expect(wrapper.emitted('published')).toHaveLength(1)
+    } finally { wrapper.unmount() }
   })
 
   it('작성 화면에 더미 본문을 채우지 않고 직접 올린 사진으로 게시물을 등록한다', async () => {

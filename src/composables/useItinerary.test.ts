@@ -79,6 +79,20 @@ const itinerary: Itinerary = {
 }
 
 describe('useItinerary', () => {
+  it('keeps existing days visible during sync and ignores older snapshots', async () => {
+    const state = useItinerary('trip-1')
+    vi.mocked(itineraryApi.getItinerary).mockResolvedValueOnce(itinerary)
+    const first = state.fetchItinerary()
+    expect(state.loading.value).toBe(true)
+    await first
+    vi.mocked(itineraryApi.getItinerary).mockResolvedValueOnce({ ...itinerary, itineraryVersion: 2, days: [] })
+    const refresh = state.fetchItinerary()
+    expect(state.loading.value).toBe(false)
+    await refresh
+    expect(state.days.value).toEqual([scheduledDay])
+    expect(state.itineraryVersion.value).toBe(3)
+  })
+
   it('이동수단 변경 결과를 affectedRouteIds 처리 후 유지한다', async () => {
     const state = useItinerary('trip-1')
     state.routes.value = [route]

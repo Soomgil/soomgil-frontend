@@ -20,25 +20,25 @@ const steps: TourStep[] = [
     selector: '[data-swipe-tour="card"]',
     eyebrow: '취향 카드',
     title: '이렇게 취향을 골라요',
-    description: '관광지를 살펴보고 마음을 정해요. 카드를 드래그하거나, 키보드 방향키, 화살표 버튼으로 고를 수 있어요.',
+    description: '관광지를 살펴보고 마음을 정해요. 카드를 드래그하거나, 키보드 방향키, 아래 선택 버튼으로 고를 수 있어요.',
   },
   {
     selector: '[data-swipe-tour="like"]',
     eyebrow: '좋아요',
     title: '마음에 들면 오른쪽',
-    description: '카드를 오른쪽으로 밀거나 → 방향키, 오른쪽 화살표를 눌러 담아요.',
+    description: '카드를 오른쪽으로 밀거나 → 방향키, 좋아요 버튼을 눌러 담아요.',
   },
   {
     selector: '[data-swipe-tour="superlike"]',
     eyebrow: '꼭 가고 싶어요',
     title: '가장 가고 싶다면 위로',
-    description: '카드를 위로 밀거나 ↑ 방향키, 위쪽 화살표를 눌러 강조해요.',
+    description: '카드를 위로 밀거나 ↑ 방향키, 별 버튼을 눌러 강조해요.',
   },
   {
     selector: '[data-swipe-tour="nope"]',
     eyebrow: '다음에',
     title: '아니면 왼쪽으로',
-    description: '카드를 왼쪽으로 밀거나 ← 방향키, 왼쪽 화살표를 눌러 넘겨요.',
+    description: '카드를 왼쪽으로 밀거나 ← 방향키, 다음에 버튼을 눌러 넘겨요.',
   },
 ]
 

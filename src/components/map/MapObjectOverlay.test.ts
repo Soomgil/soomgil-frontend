@@ -41,6 +41,16 @@ async function dispatchPointer(element: Element, type: string, options: MouseEve
 }
 
 describe('MapObjectOverlay', () => {
+  it('renders travel stickers and shared notes using separate content', () => {
+    const wrapper = mount(MapObjectOverlay, { props: { ...baseProps, objects: [
+      { ...object, style: { travelStickerVersion: 2 } },
+      { ...object, id: 'sticky', label: '역 앞에서 만나요', style: { kind: 'sticky-note', paper: 2, pinned: true } },
+    ] } })
+    expect(wrapper.get('image').attributes('href')).toContain('/stickers/travel/heart')
+    expect(wrapper.findAll('image')).toHaveLength(1)
+    expect(wrapper.get('.pin-note-text').text()).toBe('역 앞에서 만나요')
+  })
+
   it('renders sticker with a world-coordinate projection matrix', () => {
     const wrapper = mount(MapObjectOverlay, { props: baseProps })
 
@@ -76,6 +86,20 @@ describe('MapObjectOverlay', () => {
     await dispatchPointer(wrapper.find('.map-object > g').element, 'pointerdown', { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
 
     expect(wrapper.emitted('editStart')).toBeUndefined()
+  })
+
+  it('selects without saving or leasing on click and emits removal separately', async () => {
+    const wrapper = mount(MapObjectOverlay, { props: { ...baseProps, canDelete: true } })
+    const surface = wrapper.get('svg').element
+    await dispatchPointer(wrapper.get('.map-object > g').element, 'pointerdown', { button: 0, pointerId: 2, clientX: 100, clientY: 100 })
+    await dispatchPointer(surface, 'pointerup', { pointerId: 2, clientX: 101, clientY: 100 })
+    expect(wrapper.emitted('select')).toEqual([[object.id]])
+    for (const event of ['change', 'editStart', 'preview']) expect(wrapper.emitted(event)).toBeUndefined()
+    await wrapper.setProps({ selectedId: object.id })
+    await wrapper.get('.map-selection-delete').trigger('click')
+    expect(wrapper.emitted('remove')).toHaveLength(1)
+    await wrapper.setProps({ selectedId: null })
+    expect(wrapper.find('.map-selection-delete').exists()).toBe(false)
   })
 
   it('moves an object by unprojecting the pointer delta', async () => {

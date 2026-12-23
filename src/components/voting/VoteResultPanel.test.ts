@@ -7,6 +7,7 @@ const result: TripVoteSessionResult = { sessionId:'s1', tripId:'t1', status:'COM
 it('shows five ranked results, expands every result, and returns to overview', async () => {
  const wrapper=mount(VoteResultPanel,{props:{session,result}})
  expect(wrapper.findAll('[data-testid="result-row"]')).toHaveLength(5)
+ expect(wrapper.findAll('.vote-summary dd').map(item => item.text())).toEqual(['8곳', '68개', '6곳'])
  expect(wrapper.findAll('.is-winner')).toHaveLength(1)
  expect(wrapper.findAll('.is-top-three')).toHaveLength(3)
  expect(wrapper.findAll('.is-runner-up')).toHaveLength(2)

@@ -97,12 +97,19 @@ defineExpose({ select, close, refresh })
 </script>
 
 <template>
-  <div class="map-taste-control" @keydown.esc.stop="open = false">
+  <div class="map-taste-control" @focusout="!($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node | null) && close()" @keydown.esc.stop="open = false">
     <button class="taste-toggle" data-testid="taste-toggle" :class="{ active: enabled }" :aria-pressed="enabled" :aria-expanded="open" aria-controls="map-taste-panel" @click="open = !open">
       <span class="material-symbols-rounded" aria-hidden="true">favorite</span>취향 보기
     </button>
     <section :aria-busy="loading" v-if="open" id="map-taste-panel" class="taste-panel" aria-label="취향 보기 설정">
+      <header>멤버의 여행 취향 <small v-if="enabled">{{ places.length }}곳</small><button type="button" aria-label="취향 보기 닫기" class="material-symbols-rounded" @click="close">close</button></header>
       <p class="taste-description">여행 멤버가 좋아한 장소를 지도에서 찾아보세요.</p>
+      <fieldset class="taste-common">
+        <legend>공통 설정</legend>
+        <button type="button" role="switch" class="taste-switch-row" data-testid="taste-enabled" :aria-checked="enabled" @click="enabled = !enabled"><span>지도에 취향 표시</span><span class="taste-switch" aria-hidden="true"></span></button>
+        <button type="button" role="switch" class="taste-switch-row" data-testid="taste-super" :aria-checked="superOnly" @click="superOnly = !superOnly"><span>슈퍼라이크만 보기</span><span class="taste-switch" aria-hidden="true"></span></button>
+      </fieldset>
+      <h4 class="taste-scope">누구의 취향을 볼까요?</h4>
       <div class="taste-tabs" aria-label="취향 필터" :style="{ '--taste-tab-index': mode === 'mine' ? 0 : mode === 'colleagues' ? 1 : 2 }">
         <span class="taste-tab-indicator" aria-hidden="true"></span>
         <button data-testid="taste-mine" :aria-pressed="mode === 'mine'" @click="mode = 'mine'">내 취향</button>
@@ -115,8 +122,6 @@ defineExpose({ select, close, refresh })
           <img v-if="member.profileImageUrl" :src="member.profileImageUrl" alt="" /><span v-else data-no-translate>{{ member.displayName?.slice(0, 1) || '?' }}</span>
         </button>
       </div>
-      <button type="button" role="switch" class="taste-switch-row" data-testid="taste-enabled" :aria-checked="enabled" @click="enabled = !enabled"><span>지도에 취향 표시</span><span class="taste-switch" aria-hidden="true"></span></button>
-      <button type="button" role="switch" class="taste-switch-row" data-testid="taste-super" :aria-checked="superOnly" @click="superOnly = !superOnly"><span>슈퍼라이크만 보기</span><span class="taste-switch" aria-hidden="true"></span></button>
       <div v-if="error && !loading" role="alert"><p>취향 장소를 불러오지 못했습니다.</p><button class="taste-reload" @click="load">다시 시도</button></div>
       <p v-else-if="!bbox">지도를 움직여 탐색할 지역을 선택해 주세요.</p>
       <p v-else-if="enabled && !loading && !places.length">이 지역엔 여행 멤버가 좋아한 장소가 아직 없어요. 지도를 옮기거나 ‘취향 수집’에서 좋아요를 모아 보세요.</p>
@@ -158,4 +163,18 @@ button:focus-visible { outline:2px solid #488fc4; outline-offset:3px; }
 .taste-switch-row[aria-checked=true] .taste-switch::after { transform:translateX(14px); }
 .taste-tab-indicator { position:absolute; top:3px; bottom:3px; left:3px; width:calc((100% - 6px) / 3); border-radius:999px; background:#ddecfa; transform:translateX(calc(var(--taste-tab-index) * 100%)); transition:transform .3s cubic-bezier(.22,1,.36,1); pointer-events:none; }
 @media(prefers-reduced-motion:reduce) { .taste-switch,.taste-switch::after,.taste-tab-indicator { transition:none; } }
+
+@media(min-width:768px){.taste-panel{left:0;right:auto;width:310px}}
+.taste-panel header{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;color:#133557;margin-bottom:6px}
+.taste-panel header small{color:#de4774}
+.taste-panel header button{margin-left:auto;border:0;border-radius:50%;background:#eef5fc;color:#476682;font:20px 'Material Symbols Rounded';padding:5px}
+.taste-panel .taste-switch-row{border-radius:12px;padding:10px}
+.taste-panel .taste-switch-row:hover{background:#f2f8ff}
+
+.taste-common { min-width:0; margin:0 0 16px; padding:0 6px 4px; border:1px solid #dfebf5; border-radius:15px }
+.taste-common legend,.taste-scope { font-size:13px; font-weight:700; color:#234565; text-align:left }
+.taste-common legend { padding:0 6px; margin-left:4px }
+.taste-scope { margin:0 0 8px 2px }
+.taste-common .taste-switch-row + .taste-switch-row { border-top:1px solid #e7eff7; border-radius:0 0 10px 10px }
+.taste-common .taste-switch-row[aria-checked=true] .taste-switch { background:#2076d9 }
 </style>

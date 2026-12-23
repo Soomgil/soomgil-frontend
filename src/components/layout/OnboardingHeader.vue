@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.store'
 import { useOnboardingStore } from '@/stores/onboarding.store'
-import logoUrl from '@/assets/images/soomgil_logo_none_text.png'
+import logoUrl from '@/assets/images/soomgil.svg'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -78,8 +78,8 @@ async function logout() {
 }
 
 .onboarding-header__brand img {
-  width: 48px;
-  height: 48px;
+  width: 136px;
+  height: auto;
   object-fit: contain;
 }
 
@@ -168,8 +168,8 @@ async function logout() {
   }
 
   .onboarding-header__brand img {
-    width: 40px;
-    height: 40px;
+    width: 98px;
+    height: auto;
   }
 
   .onboarding-header__message {

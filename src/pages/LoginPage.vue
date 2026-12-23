@@ -22,7 +22,7 @@ const completionMessage = computed(() => {
   return ''
 })
 
-const heroImg = '/images/랜딩페이지/korea_hero.png'
+
 
 async function handleLogin() {
   if (submitting.value) return
@@ -49,23 +49,14 @@ async function handleOAuthLogin(provider: 'kakao' | 'google') {
 </script>
 
 <template>
-  <div class="app-shell">
-
-    <main class="auth-page auth-modern-page">
-      <section class="auth-card auth-modern-card auth-modern-card--split">
-        <div class="auth-visual-panel">
-          <div
-            class="auth-visual-image"
-            :style="{ backgroundImage: `linear-gradient(180deg, rgba(9, 18, 34, 0.05), rgba(9, 18, 34, 0.72)), url(${heroImg})` }"
-          ></div>
-          <div class="auth-visual-content">
-            <p class="eyebrow">{{ t('login.eyebrow') }}</p>
-            <h1>{{ t('login.hero') }}</h1>
-            <p>{{ t('login.heroDesc') }}</p>
-          </div>
+  <main class="guest login">
+      <section class="ticket">
+        <div class="illustration">
+          <small>{{ t('login.eyebrow') }}</small>
+          <h1>{{ t('login.hero') }}</h1>
+          <p>{{ t('login.heroDesc') }}</p>
         </div>
-
-        <form class="auth-form auth-modern-form" aria-label="로그인" @submit.prevent="handleLogin">
+        <form class="guest-form" aria-label="로그인" @submit.prevent="handleLogin">
           <div class="auth-form-head">
             <h2>{{ t('auth.login') }}</h2>
             <p>{{ t('login.desc') }}</p>
@@ -76,11 +67,11 @@ async function handleOAuthLogin(provider: 'kakao' | 'google') {
 
           <label>
             <span class="small muted">{{ t('login.email') }}</span>
-            <span class="auth-field-wrap"><span class="material-symbols-rounded">mail</span><input v-model="email" class="field" type="email" aria-label="이메일"></span>
+            <span class="auth-field-wrap"><span class="material-symbols-rounded">mail</span><input v-model="email" class="field" type="email" autocomplete="email" aria-label="이메일"></span>
           </label>
           <label>
             <span class="small muted">{{ t('login.password') }}</span>
-            <span class="auth-field-wrap"><span class="material-symbols-rounded">lock</span><input v-model="password" class="field" type="password" aria-label="비밀번호"></span>
+            <span class="auth-field-wrap"><span class="material-symbols-rounded">lock</span><input v-model="password" class="field" type="password" autocomplete="current-password" aria-label="비밀번호"></span>
           </label>
           <div class="auth-form-options">
             <label class="auth-check"><input v-model="rememberMe" type="checkbox"> {{ t('login.remember') }}</label>
@@ -92,7 +83,7 @@ async function handleOAuthLogin(provider: 'kakao' | 'google') {
             <p v-else-if="completionMessage" class="auth-success-message" role="status">{{ completionMessage }}</p>
           </div>
 
-          <button class="btn primary auth-main-action" type="submit" :disabled="submitting">
+          <button class="guest-submit" type="submit" :disabled="submitting">
             <span class="material-symbols-rounded">login</span>{{ t('auth.login') }}
           </button>
 
@@ -100,5 +91,6 @@ async function handleOAuthLogin(provider: 'kakao' | 'google') {
         </form>
       </section>
     </main>
-  </div>
 </template>
+
+<style scoped src="@/styles/guest.css"></style>

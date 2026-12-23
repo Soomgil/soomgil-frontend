@@ -18,7 +18,7 @@ export interface MapStickerDefinition {
   imageUrl: string
 }
 
-export const MAP_STICKERS: readonly MapStickerDefinition[] = [
+const sketchStickers: readonly MapStickerDefinition[] = [
   { code: 'STAR', label: '별', imageUrl: starUrl },
   { code: 'FOOD', label: '깃발', imageUrl: flagUrl },
   { code: 'CAMERA', label: '동그라미', imageUrl: circleUrl },
@@ -33,6 +33,23 @@ export const MAP_STICKERS: readonly MapStickerDefinition[] = [
   { code: 'TRANSPORT', label: '말풍선', imageUrl: speechBubbleUrl },
 ] as const
 
-export function stickerHref(code: MapStickerCode) {
+const images = import.meta.glob<string>('/src/assets/stickers/travel/*.png', { eager: true, import: 'default', query: '?url' })
+export const MAP_STICKERS: readonly MapStickerDefinition[] = [
+  { code: 'STAR', label: '추천', imageUrl: images['/src/assets/stickers/travel/star.png']! },
+  { code: 'CAMERA', label: '포토존', imageUrl: images['/src/assets/stickers/travel/camera.png']! },
+  { code: 'CHECK', label: '완료', imageUrl: images['/src/assets/stickers/travel/check.png']! },
+  { code: 'HEART', label: '취향저격', imageUrl: images['/src/assets/stickers/travel/heart.png']! },
+  { code: 'FOOD', label: '맛집', imageUrl: images['/src/assets/stickers/travel/food.png']! },
+  { code: 'CAFE', label: '카페', imageUrl: images['/src/assets/stickers/travel/cafe.png']! },
+  { code: 'SHOPPING', label: '쇼핑', imageUrl: images['/src/assets/stickers/travel/shopping.png']! },
+  { code: 'HOTEL', label: '숙소', imageUrl: images['/src/assets/stickers/travel/hotel.png']! },
+  { code: 'NATURE', label: '자연', imageUrl: images['/src/assets/stickers/travel/nature.png']! },
+  { code: 'BEACH', label: '바다', imageUrl: images['/src/assets/stickers/travel/beach.png']! },
+  { code: 'MUSEUM', label: '명소', imageUrl: images['/src/assets/stickers/travel/museum.png']! },
+  { code: 'TRANSPORT', label: '기차', imageUrl: images['/src/assets/stickers/travel/transport.png']! },
+]
+
+export function stickerHref(code: MapStickerCode, legacy = false) {
+  if (legacy) return sketchStickers.find(candidate => candidate.code === code)?.imageUrl ?? null
   return MAP_STICKERS.find((candidate) => candidate.code === code)?.imageUrl ?? null
 }

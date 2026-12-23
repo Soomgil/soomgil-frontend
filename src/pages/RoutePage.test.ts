@@ -511,15 +511,18 @@ describe('RoutePage itinerary integration', () => {
     })
     await flushPromises()
 
+    await wrapper.get('#ai-chat-input').setValue('AI에만 보낼 질문')
     const chatTab = wrapper.findAll('.route-utility-tab').find((button) => button.text().includes('채팅'))!
     await chatTab.trigger('click')
     await flushPromises()
+    expect((wrapper.get('#trip-chat-input').element as HTMLInputElement).value).toBe('')
     await wrapper.get('#trip-chat-input').setValue('숙소 체크인 시간 확인')
     await wrapper.get('#trip-chat-send-btn').trigger('click')
     await flushPromises()
 
     expect(connectedApis.chat.sendMessage).toHaveBeenCalledWith('trip-1', '숙소 체크인 시간 확인')
     expect(wrapper.get('#trip-chat-panel').classes()).toContain('show')
+    expect((wrapper.get('#ai-chat-input').element as HTMLInputElement).value).toBe('AI에만 보낼 질문')
   })
 
   it('헤더 없이 패널 경계 버튼으로 우측 사이드바를 접고 펼친다', async () => {
@@ -545,6 +548,10 @@ describe('RoutePage itinerary integration', () => {
   })
 
   it('지도 패널에서 여행 메모와 체크리스트 항목을 바로 저장한다', async () => {
+    connectedApis.planning.getNote.mockResolvedValue({
+      id: 'note-1', tripId: 'trip-1', scopeType: 'TRIP', itineraryDayId: null,
+      content: '예약 확인', version: 1, deletedAt: null,
+    })
     connectedApis.planning.saveNote.mockResolvedValue({
       note: {
         id: 'note-1', tripId: 'trip-1', scopeType: 'TRIP', itineraryDayId: null,
@@ -572,12 +579,15 @@ describe('RoutePage itinerary integration', () => {
 
     await wrapper.get('#memo-fab').trigger('click')
     await flushPromises()
+    await wrapper.get('.note-more').trigger('click')
+    await wrapper.get('[aria-label="메모 수정"]').trigger('click')
+    expect(wrapper.get('.sticky-board article #memo-textarea').element).toBe(wrapper.get('#memo-textarea').element)
     await wrapper.get('#memo-textarea').setValue('렌터카 예약 확인')
-    await wrapper.get('#memo-copy-btn').trigger('click')
+    await wrapper.get('.sticky-board form').trigger('submit')
     await flushPromises()
     expect(connectedApis.planning.saveNote).toHaveBeenCalledWith('trip-1', {
       scopeType: 'TRIP', itineraryDayId: null,
-    }, '렌터카 예약 확인', 0)
+    }, '렌터카 예약 확인', 1)
     expect(wrapper.get('.memo-status').text()).toBe('저장됨')
 
     await wrapper.get('#todo-fab').trigger('click')
@@ -609,6 +619,7 @@ describe('RoutePage itinerary integration', () => {
 
     await wrapper.get('#memo-fab').trigger('click')
     await flushPromises()
+    await wrapper.get('.add-note').trigger('click')
     await wrapper.get('#memo-textarea').setValue('아직 저장하지 않은 메모')
     const dayOneTab = wrapper.findAll('#memo-day-tags button').find((button) => button.text() === '1일차')
     expect(dayOneTab).toBeDefined()
@@ -635,8 +646,10 @@ describe('RoutePage itinerary integration', () => {
 
     await wrapper.get('#memo-fab').trigger('click')
     await flushPromises()
+    await wrapper.get('.note-more').trigger('click')
+    await wrapper.get('[aria-label="메모 수정"]').trigger('click')
     await wrapper.get('#memo-textarea').setValue('내가 작성 중인 메모')
-    await wrapper.get('#memo-copy-btn').trigger('click')
+    await wrapper.get('.sticky-board form').trigger('submit')
     await flushPromises()
 
     expect(connectedApis.planning.saveNote).toHaveBeenCalledWith('trip-1', {
@@ -658,6 +671,8 @@ describe('RoutePage itinerary integration', () => {
     await flushPromises()
     await wrapper.get('#memo-fab').trigger('click')
     await flushPromises()
+    await wrapper.get('.note-more').trigger('click')
+    await wrapper.get('[aria-label="메모 수정"]').trigger('click')
     await wrapper.get('#memo-textarea').setValue('내 초안')
 
     realtime.instances[0].subscriptions.get('/topic/trips/trip-1/planning')?.({
@@ -690,8 +705,10 @@ describe('RoutePage itinerary integration', () => {
     await flushPromises()
     await wrapper.get('#memo-fab').trigger('click')
     await flushPromises()
+    await wrapper.get('.note-more').trigger('click')
+    await wrapper.get('[aria-label="메모 수정"]').trigger('click')
     await wrapper.get('#memo-textarea').setValue('내 저장 내용')
-    await wrapper.get('#memo-copy-btn').trigger('click')
+    await wrapper.get('.sticky-board form').trigger('submit')
 
     realtime.instances[0].subscriptions.get('/topic/trips/trip-1/planning')?.({
       tripId: 'trip-1',
@@ -715,7 +732,44 @@ describe('RoutePage itinerary integration', () => {
     expect(wrapper.find('.memo-reload-btn').exists()).toBe(true)
   })
 
-	it('실제 여행 멤버와 체크리스트 완료자의 프로필 이미지를 표시한다', async () => {
+	it('할 일은 응답 전에 진행률을 갱신하고 실패한 항목만 되돌린다', async () => {
+    connectedApis.planning.getChecklists.mockResolvedValue([{
+      id: 'checklist-1', scopeType: 'TRIP', itineraryDayId: null,
+      items: ['one', 'two'].map((id, sortOrder) => ({ id, sortOrder, content: id, memberStatuses: [] })),
+    }])
+    const wrapper = mount(RoutePage, { global: { stubs: voteStubs } })
+    await flushPromises()
+    await wrapper.get('#todo-fab').trigger('click')
+    await flushPromises()
+    connectedApis.planning.getChecklists.mockClear()
+    let rejectFirst!: (reason: Error) => void
+    connectedApis.planning.updateMyItemStatus
+      .mockReturnValueOnce(new Promise((_, reject) => { rejectFirst = reject }))
+      .mockResolvedValueOnce({ memberStatus: { user: { id: 'user-1', displayName: '지훈' }, isCompleted: true } })
+    const inputs = wrapper.findAll('#todo-list-items input')
+    expect(wrapper.get('.todo-percent').text()).toBe('0%')
+    await inputs[0]!.setValue(true)
+    expect(wrapper.get('.todo-percent').text()).toBe('50%')
+    const pending = inputs[0]!.element as HTMLInputElement
+    expect(pending.disabled).toBe(false)
+    expect(pending.getAttribute('aria-disabled')).toBe('true')
+    pending.click()
+    await nextTick()
+    expect(pending.checked).toBe(true)
+    expect(connectedApis.planning.updateMyItemStatus).toHaveBeenCalledTimes(1)
+    expect(inputs[1]!.attributes('disabled')).toBeUndefined()
+    await inputs[1]!.setValue(true)
+    await flushPromises()
+    expect(wrapper.get('.todo-percent').text()).toBe('100%')
+    rejectFirst(new Error('failed'))
+    await flushPromises()
+    expect(wrapper.get('.todo-percent').text()).toBe('50%')
+    expect((inputs[0]!.element as HTMLInputElement).checked).toBe(false)
+    expect((inputs[1]!.element as HTMLInputElement).checked).toBe(true)
+    expect(connectedApis.planning.getChecklists).not.toHaveBeenCalled()
+  })
+
+  it('실제 여행 멤버와 체크리스트 완료자의 프로필 이미지를 표시한다', async () => {
 		connectedApis.planning.getChecklists.mockResolvedValue([{
 			id: 'checklist-1', tripId: 'trip-1', scopeType: 'TRIP', itineraryDayId: null,
 			title: '전체 체크리스트',
@@ -1394,8 +1448,10 @@ describe('RoutePage itinerary integration', () => {
     expect(wrapper.find('.search-panel-body .custom-schedule-form').exists()).toBe(false)
     expect(customScheduleForm.element.compareDocumentPosition(customScheduleTrigger.element) & Node.DOCUMENT_POSITION_FOLLOWING)
       .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    await wrapper.get('#inline-custom-title').setValue('점심 식사')
-    await wrapper.get('#inline-custom-submit').trigger('click')
+    expect(wrapper.get('#inline-custom-submit').attributes('disabled')).toBeDefined()
+    await wrapper.get('.custom-presets button').trigger('click')
+    expect((wrapper.get('#inline-custom-title').element as HTMLInputElement).value).toBe('점심 식사')
+    await customScheduleForm.trigger('submit')
     expect(holder.state.createItem).toHaveBeenCalledWith({
       itineraryDayId: 'day-1',
       sortOrder: 1,
@@ -1508,6 +1564,79 @@ describe('RoutePage itinerary integration', () => {
     expect(cursorButton.attributes('aria-pressed')).toBe('true')
     expect(routePenButton.classes()).not.toContain('active')
     expect(routePenButton.attributes('aria-pressed')).toBe('false')
+  })
+
+  it('긴 일차 메모는 원문을 유지하고 지도 위치를 연결해 보드에서 다시 읽는다', async () => {
+    const content = '여행 준비와 예약 정보를 공유해요. '.repeat(20) + '마지막 줄'
+    connectedApis.planning.getNote.mockImplementation(async (_id, scope) => scope.scopeType === 'DAY'
+      ? { ...scope, id: 'old-' + scope.itineraryDayId, version: 3, content } : null)
+    const wrapper = mount(RoutePage, { global: { stubs: voteStubs } })
+    await flushPromises()
+    await wrapper.get('#memo-fab').trigger('click')
+    await flushPromises()
+    const day = wrapper.findAll('#memo-day-tags button').find(b => b.text() === '1일차')!
+    await day.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.sticky-board article p').text()).toBe(content)
+    expect(wrapper.find('.note-menu').exists()).toBe(false)
+    await wrapper.get('.note-more').trigger('click')
+    expect(wrapper.get('.note-menu').text()).toContain('삭제')
+    await wrapper.get('.note-more').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('.note-menu').exists()).toBe(false)
+    await wrapper.get('.sticky-board article .note-pin').trigger('click')
+    const map = wrapper.getComponent(MapboxItineraryMap)
+    map.vm.$emit('mapObjectPlace', { centerLng: 127, centerLat: 36, widthMeters: 100, heightMeters: 100, rotationDeg: 0 })
+    await flushPromises()
+    const note = holder.state.createDrawing.mock.calls[0][0]
+    expect(note.style.sourceNoteId).toBe('old-' + note.itineraryDayId)
+    expect(note.style.pinned).toBe(true)
+    holder.state.mapDrawings.value = [{ ...note, id: 'pin', version: 1 }]
+    await flushPromises()
+    expect(map.props('mapObjects')?.[0]?.label).toHaveLength(100)
+    map.vm.$emit('readNote', 'pin')
+    await flushPromises()
+    expect(wrapper.get('.note-expand').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('.sticky-board article p').text()).toBe(content)
+    expect(connectedApis.planning.deleteNote).not.toHaveBeenCalled()
+  })
+
+  it('공유 메모는 보드에 보관하고 지도에서 고른 위치에만 붙인다', async () => {
+    const wrapper = mount(RoutePage, {
+      global: { stubs: { AppShell: { template: '<div><slot /></div>' }, LoadingState: true, ErrorState: true, EmptyState: true } },
+    })
+    await flushPromises()
+    await wrapper.get('#memo-fab').trigger('click')
+    expect(wrapper.find('#note-tools').exists()).toBe(false)
+    expect(wrapper.find('#memo-textarea').exists()).toBe(false)
+    await wrapper.get('.add-note').trigger('click')
+    expect(wrapper.find('.sticky-board article #memo-textarea').exists()).toBe(true)
+    await wrapper.get('.note-tools-trigger').trigger('click')
+    expect(wrapper.findAll('.paper-color')).toHaveLength(4)
+    await wrapper.get('[aria-label="민트"]').trigger('click')
+    expect(wrapper.find('#note-tools').exists()).toBe(false)
+    await wrapper.get('.sticky-board textarea').setValue('역 앞에서 만나요')
+    await wrapper.get('.sticky-board form').trigger('submit')
+    await flushPromises()
+    const note = holder.state.createDrawing.mock.calls[0][0]
+    expect(note.label).toBe('역 앞에서 만나요')
+    expect(note.style).toMatchObject({ kind: 'sticky-note', pinned: false, paper: 2 })
+    holder.state.mapDrawings.value = [{ ...note, id: 'sticky', version: 1 }]
+    await nextTick()
+    const map = wrapper.getComponent(MapboxItineraryMap)
+    expect(map.props('mapObjects')).toHaveLength(0)
+    await wrapper.get('.sticky-board article .note-pin').trigger('click')
+    expect(map.props('mapObjectPlacement')).toBe(true)
+    map.vm.$emit('mapObjectPlace', { centerLng: 127.1, centerLat: 37.5, widthMeters: 100, heightMeters: 100, rotationDeg: 0 })
+    realtime.instances[0].subscriptions.get('/topic/trips/trip-1/map-drawings')?.({
+      eventType: 'map.object.lock', tripId: 'trip-1', drawingId: 'sticky', locked: true,
+      userId: 'user-1', clientId: 'session-1', expiresAt: new Date(Date.now() + 15_000).toISOString(),
+    })
+    await flushPromises()
+    expect(holder.state.updateDrawing).toHaveBeenCalledWith('sticky', expect.objectContaining({
+      geometry: { type: 'Point', coordinates: [127.1, 37.5] },
+      style: { ...note.style, pinned: true },
+    }))
+    expect(map.props('mapObjectPlacement')).toBe(false)
   })
 
   it('스티커를 한 번 배치하면 기본 선택 도구로 돌아간다', async () => {
@@ -2129,6 +2258,14 @@ describe('RoutePage itinerary integration', () => {
     await flushPromises()
 
     expect(wrapper.get('.detailbar-main-title').text()).toBe('주변 명소')
+    expect(wrapper.get('.photo-counter').text()).toBe('1 / 2')
+    await wrapper.get('[aria-label="다음 사진"]').trigger('click')
+    expect(wrapper.get('.detailbar-hero').attributes('src')).toContain('nearby-detail.jpg')
+    await wrapper.get('[aria-label="다음 사진"]').trigger('click')
+    expect(wrapper.get('.photo-counter').text()).toBe('1 / 2')
+    await wrapper.get('.detailbar-hero').trigger('error')
+    expect(wrapper.find('.photo-counter').exists()).toBe(false)
+    expect(wrapper.get('.detailbar-hero').attributes('src')).toContain('nearby-detail.jpg')
     expect(wrapper.get('.detailbar-desc-text').text()).toContain('도심에서 산책하기 좋은')
     const saveButton = wrapper.get('.detailbar-save-place-btn')
     expect(saveButton.text()).toContain('슈퍼라이크')
@@ -2454,7 +2591,7 @@ describe('RoutePage itinerary integration', () => {
     expect(wrapper.get('.detailbar-social-likes').text()).toContain('민지')
   })
 
-  it('닫힌 우측 협업 패널을 열지 않고 관광지 상세 패널로 바로 전환한다', async () => {
+  it.each([true, false])('관광지 상세를 접고 다시 펼쳐 닫으면 기존 협업 패널 상태를 유지한다 (접힘 %s)', async (collapsed) => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1200 })
     connectedApis.place.getPlace.mockResolvedValueOnce({
       provider: 'KTO', externalPlaceId: 'nearby-1', placeName: '주변 명소',
@@ -2465,13 +2602,24 @@ describe('RoutePage itinerary integration', () => {
     })
     await flushPromises()
     expect(wrapper.get('#route-utility-sidebar').classes()).toContain('is-collapsed')
+    if (!collapsed) await wrapper.get('.route-utility-restore').trigger('click')
     wrapper.getComponent(PlaceDiscoveryPanel).vm.$emit('select', {
       provider: 'KTO', externalPlaceId: 'nearby-1', placeName: '주변 명소',
       address: '대전', lat: 36.3, lng: 127.3, thumbnailUrl: null,
     })
     await flushPromises()
     expect(wrapper.get('.detailbar').classes()).not.toContain('is-hidden')
-    expect(wrapper.get('#route-utility-sidebar').classes()).toContain('is-collapsed')
+    expect(wrapper.get('#route-utility-sidebar').classes().includes('is-collapsed')).toBe(collapsed)
+    await wrapper.get('.detail-collapse').trigger('click')
+    expect(wrapper.get('.detailbar').classes()).toContain('is-hidden')
+    expect(wrapper.get('.route-utility-restore').attributes('aria-controls')).toBe('route-place-detail')
+    await wrapper.get('.route-utility-restore').trigger('click')
+    expect(wrapper.get('.detailbar').classes()).not.toContain('is-hidden')
+    expect(wrapper.get('.detailbar-main-title').text()).toBe('주변 명소')
+    expect(wrapper.get('#route-utility-sidebar').classes().includes('is-collapsed')).toBe(collapsed)
+    await wrapper.get('.detailbar-close').trigger('click')
+    expect(wrapper.get('#route-utility-sidebar').classes().includes('is-collapsed')).toBe(collapsed)
+    expect(wrapper.find('.route-utility-restore').exists()).toBe(collapsed)
     wrapper.unmount()
   })
 
@@ -2779,6 +2927,15 @@ describe('RoutePage itinerary integration', () => {
       destination: '/app/trips/trip-1/map-object-transform-preview',
       payload: expect.objectContaining({ drawingId: 'drawing-remote', phase: 'UPDATE', transform }),
     })
+
+    holder.state.fetchItinerary.mockClear()
+    map.vm.$emit('mapObjectChange', 'drawing-remote', transform)
+    await flushPromises()
+    expect(holder.state.updateDrawing).toHaveBeenCalledWith('drawing-remote', {
+      geometry: { type: 'Point', coordinates: [127.1, 37.5] },
+      transform,
+    })
+    expect(holder.state.fetchItinerary).not.toHaveBeenCalled()
   })
 
   it('일정 갱신 중 도착한 지도 오브젝트 변경도 후속 조회로 반영한다', async () => {
@@ -3617,12 +3774,12 @@ describe('RoutePage itinerary integration', () => {
 
     expect(wrapper.get('.ai-welcome').text()).toContain('여행 계획, 무엇부터 도와드릴까요?')
     expect(wrapper.findAll('.ai-feature-guide-tabs button').map((button) => button.text())).toEqual([
-      'calendar_month 일정 보기',
-      'travel_explore 장소 찾기',
-      'edit_calendar 일정 편집',
-      'playlist_remove 장소 정리',
-      'checklist 여행 준비',
-      'route 이동 계획',
+      '일정 보기',
+      '장소 찾기',
+      '일정 편집',
+      '장소 정리',
+      '여행 준비',
+      '이동 계획',
     ])
     expect(wrapper.find('.ai-feature-guide').exists()).toBe(false)
   })
@@ -3633,8 +3790,9 @@ describe('RoutePage itinerary integration', () => {
 
     const placeTab = wrapper.findAll('.ai-feature-guide-tabs button').find((button) => button.text().includes('장소 찾기'))
     expect(placeTab, '장소 찾기 탭이 없다').toBeTruthy()
+    await wrapper.get('#ai-chat-input').setValue('내가 쓰던 질문')
     await placeTab!.trigger('click')
-    expect(wrapper.get('.ai-feature-guide').text()).toContain('AI로 이런 일을 할 수 있어요')
+    expect(wrapper.get('.ai-feature-guide').text()).toContain('장소 찾기 예시')
     expect(wrapper.get('.ai-feature-guide').text()).not.toContain('기능을 고르고 예시 문장을 사용해 보세요.')
 
     const example = wrapper.findAll('.ai-feature-guide-examples button').find((button) => button.text().includes('경복궁 검색해줘'))
@@ -3642,6 +3800,8 @@ describe('RoutePage itinerary integration', () => {
     await example!.trigger('click')
 
     expect((wrapper.get('#ai-chat-input').element as HTMLInputElement).value).toBe('경복궁 검색해줘')
+    await wrapper.get('.prompt-preview button').trigger('click')
+    expect((wrapper.get('#ai-chat-input').element as HTMLTextAreaElement).value).toBe('내가 쓰던 질문')
     expect(wrapper.find('.ai-feature-guide').exists()).toBe(false)
     expect(connectedApis.ai.sendMessage).not.toHaveBeenCalled()
   })

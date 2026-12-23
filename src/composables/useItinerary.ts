@@ -23,6 +23,7 @@ export function useItinerary(tripId: string) {
   const routes = ref<TripRoute[]>([])
   const mapDrawings = ref<MapDrawing[]>([])
   const loading = ref(false)
+  let hasSnapshot = false
   const mutating = ref(false)
   const error = ref<string | null>(null)
   let unscheduledDayCreation: Promise<ItineraryDay> | null = null
@@ -86,10 +87,12 @@ export function useItinerary(tripId: string) {
   }
 
   async function fetchItinerary() {
-    loading.value = true
+    loading.value = !hasSnapshot
     error.value = null
     try {
       const itinerary = await itineraryApi.getItinerary(tripId)
+      if (hasSnapshot && itinerary.itineraryVersion < itineraryVersion.value) return
+      hasSnapshot = true
       itineraryVersion.value = itinerary.itineraryVersion
       days.value = itinerary.days
       routes.value = itinerary.routes
@@ -296,6 +299,7 @@ export function useItinerary(tripId: string) {
         await fetchItinerary()
         const refreshed = mapDrawings.value.find((drawing) => drawing.id === drawingId)
         if (!refreshed) throw new Error('Map object not found after resync.')
+        if (current.style?.kind === 'sticky-note' && refreshed.version !== current.version) throw cause
         response = await itineraryApi.updateDrawing(tripId, drawingId, {
           ...input,
           baseVersion: itineraryVersion.value,

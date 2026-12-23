@@ -150,6 +150,7 @@ describe('TripSettingsModal', () => {
     })
 
     await wrapper.get('[data-testid="trip-period-card"]').trigger('click')
+    expect(wrapper.getComponent(TripDateRangeDialog).props('inline')).toBe(true)
     wrapper.getComponent(TripDateRangeDialog).vm.$emit('apply','2026-07-10','2026-07-12')
     await wrapper.get('form').trigger('submit')
 

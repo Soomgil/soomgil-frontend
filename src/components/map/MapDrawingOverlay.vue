@@ -31,6 +31,7 @@ const ERASER_RADIUS_PX = 12
 
 const props = withDefaults(defineProps<{
   drawings: MapDrawingStroke[]
+  selectedId?: string | null
   tool: MapDrawingTool
   color: string
   width: number
@@ -48,6 +49,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
+  select: [id: string]
   create: [drawing: MapDrawingDraft]
   erase: [drawingIds: string[]]
   preview: [event: DrawingPreviewEvent]
@@ -463,10 +465,19 @@ function zoomThroughOverlay(event: WheelEvent) {
         v-for="(path, index) in drawing.paths"
         :key="index"
         class="map-drawing-stroke"
+        :class="{ selected: tool === 'cursor' && drawing.id === selectedId }"
         :d="path"
         :stroke="drawing.color"
         :stroke-width="drawing.width"
       />
+      <template v-if="tool === 'cursor' && !drawing.id.startsWith('remote:')">
+        <path
+          v-for="(path, index) in drawing.paths" :key="'hit-' + index"
+          class="stroke-hit" :d="path" :stroke-width="Math.max(14, drawing.width)"
+          @pointerdown.stop
+          @click.stop="emit('select', drawing.id)"
+        />
+      </template>
     </template>
     <path
       v-for="(path, index) in currentPaths"
@@ -515,6 +526,8 @@ function zoomThroughOverlay(event: WheelEvent) {
   z-index: 5;
 }
 
+.stroke-hit { pointer-events: stroke; fill: none; stroke: transparent; stroke-linecap: round; cursor: pointer; }
+.map-drawing-stroke.selected { filter: drop-shadow(0 0 2px white) drop-shadow(0 0 3px #256de4); }
 .map-drawing-stroke {
   fill: none;
   pointer-events: none;

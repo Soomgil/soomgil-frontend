@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useVotingStore } from '@/stores/voting.store'
 import type { TripVoteCandidate } from '@/types/voting'
 
@@ -27,39 +27,52 @@ const rows = computed(() =>
     .filter((row): row is { candidate: TripVoteCandidate; count: number } => row !== null),
 )
 
-/** 지급량이 12개 이하일 때만 도트로 표현한다. */
-const dots = computed(() => {
-  const total = voting.stickerAllowance
-  if (total <= 0 || total > 12) return []
-  return Array.from({ length: total }, (_, index) => index < voting.usedStickerCount)
-})
+const previous = ref<{ id: string; count: number }[]>([])
+watch([() => voting.session?.id, () => voting.usedStickerCount], ([id, used], [oldId]) => {
+  if (id !== oldId || used > 0) previous.value = []
+}, { flush: 'sync' })
+
+function reset() {
+  const snapshot = rows.value.map(row => ({ id: row.candidate.id, count: row.count }))
+  voting.resetStickers()
+  previous.value = snapshot
+}
+
+function undoReset() {
+  const snapshot = previous.value
+  previous.value = []
+  for (const { id, count } of snapshot) {
+    if (props.candidates.some(candidate => candidate.id === id)) {
+      for (let i = 0; i < count; i++) voting.placeSticker(id)
+    }
+  }
+}
 </script>
 
 <template>
   <aside class="vote-cart" data-testid="vote-tray">
-    <header class="vote-cart__header">
-      <h2 class="vote-cart__title">
-        <span class="material-symbols-rounded" aria-hidden="true">shopping_bag</span>
-        스티커 보드
-      </h2>
-      <span class="vote-cart__remaining" data-testid="vote-remaining">
-        남은 스티커 <strong>{{ voting.remainingStickerCount }}</strong> / {{ voting.stickerAllowance }}
-      </span>
-    </header>
-
-    <div v-if="dots.length" class="vote-cart__dots" aria-hidden="true">
-      <span
-        v-for="(used, dotIndex) in dots"
-        :key="dotIndex"
-        class="vote-cart__dot"
-        :class="{ 'vote-cart__dot--used': used }"
-      ></span>
+    <div class="vote-cart__remaining" data-testid="vote-remaining" role="status">
+      <span class="material-symbols-rounded" aria-hidden="true">favorite</span>
+      남은 스티커
+      <span class="vote-cart__total"><strong>{{ voting.remainingStickerCount }}</strong> / {{ voting.stickerAllowance }}</span>
     </div>
-
-    <p v-if="rows.length === 0" class="vote-cart__empty" data-testid="cart-empty">
-      큰 사진을 넘겨 보며<br />마음에 드는 곳에 스티커를 붙여보세요.
-    </p>
-
+    <header class="vote-cart__header">
+      <h2 class="vote-cart__title">내가 고른 곳 <strong>{{ rows.length }}</strong></h2>
+      <button v-if="rows.length" type="button" class="vote-cart__reset" data-testid="vote-reset"
+        :disabled="voting.submitting" @click="reset">
+        <span class="material-symbols-rounded" aria-hidden="true">restart_alt</span>모두 회수
+      </button>
+    </header>
+    <div v-if="!rows.length" class="vote-cart__empty" data-testid="cart-empty">
+      <template v-if="previous.length">
+        <span role="status">스티커를 모두 회수했어요.</span>
+        <button type="button" class="vote-cart__undo" data-testid="vote-undo" @click="undoReset">되돌리기</button>
+      </template>
+      <template v-else>
+        <span class="material-symbols-rounded" aria-hidden="true">add_location_alt</span>
+        스티커를 붙이면 여기에 모여요
+      </template>
+    </div>
     <ul v-else class="vote-cart__list">
       <li v-for="row in rows" :key="row.candidate.id" class="vote-cart__item" data-testid="cart-item">
         <img
@@ -78,7 +91,8 @@ const dots = computed(() => {
           <button
             type="button"
             data-testid="cart-minus"
-            aria-label="스티커 회수"
+            :aria-label="(row.candidate.name ?? '후보') + ' 스티커 회수'"
+            :disabled="voting.submitting"
             @click="voting.withdrawSticker(row.candidate.id)"
           >
             <span class="material-symbols-rounded" aria-hidden="true">remove</span>
@@ -87,8 +101,8 @@ const dots = computed(() => {
           <button
             type="button"
             data-testid="cart-plus"
-            aria-label="스티커 추가"
-            :disabled="voting.remainingStickerCount === 0"
+            :aria-label="(row.candidate.name ?? '후보') + ' 스티커 추가'"
+            :disabled="voting.submitting || voting.remainingStickerCount === 0"
             @click="voting.placeSticker(row.candidate.id)"
           >
             <span class="material-symbols-rounded" aria-hidden="true">add</span>
@@ -97,265 +111,77 @@ const dots = computed(() => {
       </li>
     </ul>
 
-    <button
-      v-if="rows.length > 0"
-      type="button"
-      class="vote-cart__reset"
-      data-testid="vote-reset"
-      @click="voting.resetStickers()"
-    >
-      모두 회수
-    </button>
-
+    <div class="vote-cart__footer">
+      <p v-if="rows.length" id="vote-submit-note" class="vote-cart__hint">
+        <span class="material-symbols-rounded" aria-hidden="true">lock</span>
+        제출 후에는 변경할 수 없어요
+      </p>
     <button
       type="button"
       class="vote-cart__submit"
       data-testid="vote-submit"
+      :aria-describedby="rows.length ? 'vote-submit-note' : undefined"
       :disabled="!voting.canSubmit || voting.submitting"
       @click="emit('submit')"
     >
       <span class="material-symbols-rounded" aria-hidden="true">check_circle</span>
-      {{ voting.usedStickerCount > 0 ? '제출하기' : '스티커를 붙여주세요' }}
+      {{ voting.submitting ? '제출 중…' : voting.usedStickerCount > 0 ? '제출하기' : '스티커를 붙여주세요' }}
     </button>
-    <p class="vote-cart__hint">제출하면 다시 바꿀 수 없어요.</p>
+    </div>
   </aside>
 </template>
 
 <style scoped>
 .vote-cart {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px;
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background: var(--surface);
-  box-shadow: var(--soft-shadow);
+  display:flex; flex-direction:column; min-width:0; gap:10px; padding:16px;
+  background:#f6faff; border:1px solid #dce8f5; border-radius:18px;
+  color:#173655; box-sizing:border-box;
 }
-
-.vote-cart__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+.vote-cart__header,.vote-cart__item,.vote-cart__stepper,.vote-cart button {
+  display:flex; align-items:center; gap:6px;
 }
-
-.vote-cart__title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: var(--ink);
-  font-size: 17px;
-  font-weight: 900;
-}
-
-.vote-cart__title .material-symbols-rounded {
-  color: var(--violet);
-  font-size: 20px;
-}
-
+.vote-cart__header { flex-wrap:wrap; justify-content:space-between; }
+.vote-cart__title { margin:0; font-size:15px; letter-spacing:-.04em; font-weight:800; }
+.vote-cart__title strong { color:#1767cf; }
 .vote-cart__remaining {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 700;
+  display:flex; align-items:center; gap:7px; padding:0 0 12px;
+  border-bottom:1px solid #dce7f4; font-size:14px; font-weight:750;
 }
-
-.vote-cart__remaining strong {
-  color: var(--violet);
-  font-size: 15px;
-}
-
-.vote-cart__dots {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.vote-cart__dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-}
-
-.vote-cart__dot--used {
-  background: linear-gradient(135deg, var(--violet), var(--blue));
-  border-color: transparent;
-}
-
+.vote-cart__remaining .material-symbols-rounded { font-size:19px; font-variation-settings:'FILL' 1; color:#d62c62; }
+.vote-cart__total { margin-left:auto; color:#56708b; font-variant-numeric:tabular-nums; }
+.vote-cart__total strong { font-size:21px; color:#c52656; }
+.vote-cart__header { min-height:34px; }
 .vote-cart__empty {
-  margin: 8px 0;
-  padding: 22px 12px;
-  border: 1px dashed var(--line);
-  border-radius: 16px;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.7;
-  text-align: center;
+  display:grid; place-items:center; align-content:center; min-height:84px; gap:8px;
+  margin:0; font-size:13px; text-align:center; color:#57728b;
 }
-
-.vote-cart__list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.vote-cart__item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-}
-
-.vote-cart__thumb {
-  flex: 0 0 auto;
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  object-fit: cover;
-}
-
-.vote-cart__thumb--empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface-2);
-  color: rgba(0, 102, 255, 0.4);
-}
-
-.vote-cart__name {
-  flex: 1;
-  min-width: 0;
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vote-cart__stepper {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.vote-cart__stepper button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.vote-cart__stepper button:hover:not(:disabled) {
-  background: var(--surface-2);
-}
-
-.vote-cart__stepper button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.vote-cart__stepper .material-symbols-rounded {
-  font-size: 16px;
-}
-
-.vote-cart__stepper strong {
-  min-width: 18px;
-  text-align: center;
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 800;
-}
-
-.vote-cart__reset {
-  align-self: flex-end;
-  border: none;
-  background: none;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.vote-cart__reset:hover {
-  color: var(--ink);
-}
-
-.vote-cart__submit {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 14px;
-  border: none;
-  border-radius: 999px;
-  background: linear-gradient(135deg, var(--violet), var(--blue));
-  color: #fff;
-  font-size: 15px;
-  font-weight: 800;
-  cursor: pointer;
-  box-shadow: 0 12px 26px rgba(0, 102, 255, 0.28);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.vote-cart__submit:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 16px 32px rgba(0, 102, 255, 0.34);
-}
-
-.vote-cart__submit:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-.vote-cart__hint {
-  margin: -6px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: center;
-}
-
-.vote-cart__close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 2px;
-  padding: 11px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease;
-}
-
-.vote-cart__close:hover {
-  background: var(--surface-2);
-  color: var(--ink);
+.vote-cart__empty .material-symbols-rounded { font-size:32px; color:#619bdf; }
+.vote-cart__list { margin:0; padding:0; list-style:none; overflow:auto; max-height:250px; scrollbar-width:thin; }
+.vote-cart__item { padding:9px 0; gap:8px; }
+.vote-cart__item + .vote-cart__item { border-top:1px solid #e1ecf6; }
+.vote-cart__thumb { width:36px; height:36px; border-radius:10px; object-fit:cover; flex:none; }
+.vote-cart__thumb--empty { display:grid; place-items:center; background:#e0edfb; color:#698eb3; }
+.vote-cart__name { min-width:0; flex:1; font-size:13px; font-weight:750; overflow-wrap:anywhere; }
+.vote-cart__stepper { gap:2px; border:1px solid #dbe7f3; background:white; border-radius:11px; }
+.vote-cart__stepper strong { min-width:18px; text-align:center; font-size:13px; }
+.vote-cart button { border:0; justify-content:center; cursor:pointer; font:inherit; color:#185baf; background:transparent; font-size:13px; font-weight:700; }
+.vote-cart button:disabled { color:#97aabd; cursor:not-allowed; }
+.vote-cart button:focus-visible { outline:2px solid #328be0; outline-offset:-2px; }
+.vote-cart__stepper button { width:28px; height:30px; padding:0; border-radius:10px; }
+.vote-cart button .material-symbols-rounded { font-size:18px; }
+.vote-cart .vote-cart__reset { gap:3px; min-height:34px; padding:0 5px; border-radius:9px; font-size:12px; color:#506980; }
+.vote-cart button:hover:not(:disabled) { background:#e3efff; }
+.vote-cart .vote-cart__submit { width:100%; min-height:42px; color:white; background:#216ade; border-radius:14px; font-size:14px; }
+.vote-cart .vote-cart__submit:hover:not(:disabled) { background:#1556ba; }
+.vote-cart .vote-cart__submit:disabled { color:#526980; background:#e2ecf6; }
+.vote-cart .vote-cart__undo { min-height:36px; padding:0 14px; background:#e4efff; border-radius:10px; }
+.vote-cart__footer { display:grid; gap:9px; padding-top:12px; border-top:1px solid #dce7f4; }
+.vote-cart__hint .material-symbols-rounded { font-size:15px; }
+.vote-cart__hint { display:flex; justify-content:center; align-items:center; gap:4px; margin:0; text-align:center; font-size:12px; color:#526980; }
+@media(max-width:760px) {
+  .vote-cart { padding:12px; gap:7px; }
+  .vote-cart__empty { min-height:34px; }
+  .vote-cart__empty .material-symbols-rounded { display:none; }
+  .vote-cart__stepper button { width:36px; height:38px; }
 }
 </style>

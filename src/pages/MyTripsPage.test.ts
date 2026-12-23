@@ -131,6 +131,27 @@ describe('MyTripsPage', () => {
     expect(activeFilter?.attributes('aria-pressed')).toBe('true')
   })
 
+  it('생성 창 안에서 기간을 펼치고 두 날짜를 고르면 적용한다', async () => {
+    const wrapper = mount(MyTripsPage, { global: { stubs: { TripSettingsModal: true } } })
+    await wrapper.get('.trip-create-button').trigger('click')
+    const card = wrapper.get('.trip-period-card')
+    await card.trigger('click')
+    expect(card.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.findAll('[role="dialog"]')).toHaveLength(1)
+    const days = wrapper.findAll('.trip-fields [data-date]:not(.outside)')
+    await days[2]!.trigger('click')
+    expect(card.attributes('aria-expanded')).toBe('true')
+    await days[4]!.trigger('click')
+    expect(card.attributes('aria-expanded')).toBe('false')
+    expect(card.text()).toContain('총 3일 여행')
+    const period = card.text()
+    await card.trigger('click')
+    await wrapper.get('.trip-fields [data-date]').trigger('click')
+    await card.trigger('click')
+    expect(card.text()).toBe(period)
+    wrapper.unmount()
+  })
+
   it('새 여행 버튼을 누르면 생성 모달을 표시한다', async () => {
     const wrapper = mount(MyTripsPage, {
       global: {
@@ -334,6 +355,8 @@ describe('MyTripsPage', () => {
     expect(wrapper.findAll('.timeline-card')).toHaveLength(3)
     await wrapper.get('#trip-search-input').setValue('여행 0')
     expect(wrapper.findAll('.timeline-card')).toHaveLength(1)
+    expect(wrapper.find('.trip-pagination').exists()).toBe(false)
+    await wrapper.get('#trip-search-input').setValue('')
     expect(wrapper.get('[aria-current="page"]').text()).toBe('1')
   })
 
@@ -394,7 +417,9 @@ describe('MyTripsPage', () => {
     await wrapper.get('.timeline-card-avatar-wrapper img').trigger('error')
 
     expect(wrapper.find('.timeline-card-avatar-wrapper img').exists()).toBe(false)
-    expect(wrapper.get('.timeline-card-avatar-wrapper--placeholder').text()).toContain('travel_explore')
+    const cover = wrapper.get('.timeline-card-avatar-wrapper--placeholder')
+    expect(cover.get('.material-symbols-rounded').text()).toBe('explore')
+    expect(cover.get('strong').text()).toBe('부산광역시')
   })
 
   it('방장 카드에는 투표 버튼이 있고 누르면 투표 화면으로 이동한다', async () => {

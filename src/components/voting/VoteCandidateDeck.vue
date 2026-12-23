@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { formatUiText } from '@/i18n/ui-localizer'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useVotingStore } from '@/stores/voting.store'
 import type { TripVoteCandidate } from '@/types/voting'
 
@@ -15,7 +14,7 @@ const props = defineProps<{
 const voting = useVotingStore()
 
 const index = ref(0)
-const direction = ref<'next' | 'prev'>('next')
+const direction = ref<'next' | 'prev' | 'jump'>('next')
 const brokenImages = ref(new Set<string>())
 
 const current = computed(() => props.candidates[index.value] ?? null)
@@ -32,7 +31,7 @@ function go(step: number) {
 
 function jump(target: number) {
   if (target === index.value) return
-  direction.value = target > index.value ? 'next' : 'prev'
+  direction.value = 'jump'
   index.value = target
 }
 
@@ -40,6 +39,16 @@ function jump(target: number) {
 const dragX = ref(0)
 let dragging = false
 let startX = 0
+const thumbs = ref<HTMLElement | null>(null)
+watch(index, () => {
+  const strip = thumbs.value
+  const active = strip?.children[index.value]
+  if (!strip || !active) return
+  const bounds = strip.getBoundingClientRect()
+  const item = active.getBoundingClientRect()
+  if (item.left < bounds.left + 3) strip.scrollLeft += item.left - bounds.left - 3
+  else if (item.right > bounds.right - 3) strip.scrollLeft += item.right - bounds.right + 3
+}, { flush: 'post' })
 const thumbsDragging = ref(false)
 let thumbsPointerId: number | null = null
 let thumbsStartX = 0
@@ -71,7 +80,9 @@ function onThumbsPointerDown(event: PointerEvent) {
   thumbsStartX = event.clientX
   thumbsScrollLeft = container.scrollLeft
   thumbsMoved = false
-  container.setPointerCapture?.(event.pointerId)
+  // Keep the click on the thumbnail even when the pointer leaves the strip.
+  const target = (event.target as Element).closest('button') ?? container
+  target.setPointerCapture?.(event.pointerId)
 }
 
 function onThumbsPointerMove(event: PointerEvent) {
@@ -87,14 +98,12 @@ function onThumbsPointerMove(event: PointerEvent) {
 
 function onThumbsPointerUp(event: PointerEvent) {
   if (thumbsPointerId !== event.pointerId) return
-  const container = event.currentTarget as HTMLElement
-  container.releasePointerCapture?.(event.pointerId)
   thumbsPointerId = null
   thumbsDragging.value = false
 }
 
-function selectThumb(target: number) {
-  if (thumbsMoved) {
+function selectThumb(target: number, event: MouseEvent) {
+  if (thumbsMoved && event.detail !== 0) {
     thumbsMoved = false
     return
   }
@@ -122,7 +131,7 @@ function imageUrl(candidate: TripVoteCandidate | null) {
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
     >
-      <Transition :name="direction === 'next' ? 'deck-next' : 'deck-prev'">
+      <Transition :css="direction !== 'jump'" :name="direction === 'next' ? 'deck-next' : 'deck-prev'">
         <article
           v-if="current"
           :key="current.id"
@@ -146,14 +155,6 @@ function imageUrl(candidate: TripVoteCandidate | null) {
 
           <span class="vote-deck__counter" data-testid="deck-index">
             {{ index + 1 }} / {{ candidates.length }}
-          </span>
-
-          <span
-            v-if="currentCount > 0"
-            class="vote-deck__badge"
-            data-testid="deck-sticker-badge"
-          >
-            <span class="material-symbols-rounded" aria-hidden="true">favorite</span>{{ formatUiText("스티커 {0}", "{0} stickers", [currentCount]) }}
           </span>
 
           <div class="vote-deck__caption">
@@ -186,36 +187,25 @@ function imageUrl(candidate: TripVoteCandidate | null) {
       </button>
     </div>
 
-    <div v-if="current" class="vote-deck__controls">
-      <button
-        type="button"
-        class="vote-deck__step"
-        data-testid="candidate-withdraw"
-        :disabled="currentCount === 0"
-        aria-label="스티커 회수"
-        @click="voting.withdrawSticker(current.id)"
-      >
-        <span class="material-symbols-rounded" aria-hidden="true">remove</span>
-      </button>
-
-      <div class="vote-deck__count">
-        <span class="vote-deck__count-value" data-testid="candidate-sticker-count">{{ currentCount }}</span>
-        <span class="vote-deck__count-unit">개 붙임</span>
+    <div v-if="current" class="vote-deck__controls" role="group" :aria-label="(current.name ?? '현재 후보') + ' 스티커'">
+      <span class="vote-deck__label"><span class="material-symbols-rounded" aria-hidden="true">favorite</span>이곳에 붙인 스티커</span>
+      <div class="vote-deck__stepper">
+        <button type="button" data-testid="candidate-withdraw" aria-label="스티커 1개 회수" title="스티커 1개 회수"
+          :disabled="voting.submitting || currentCount === 0" @click="voting.withdrawSticker(current.id)">
+          <span class="material-symbols-rounded" aria-hidden="true">remove</span>
+        </button>
+        <span class="vote-deck__count" role="status">
+          <strong data-testid="candidate-sticker-count">{{ currentCount }}</strong>개
+        </span>
+        <button type="button" class="vote-deck__add" data-testid="candidate-place" aria-label="스티커 1개 붙이기" title="스티커 1개 붙이기"
+          :disabled="voting.submitting || voting.remainingStickerCount === 0" @click="voting.placeSticker(current.id)">
+          <span class="material-symbols-rounded" aria-hidden="true">add</span>
+        </button>
       </div>
-
-      <button
-        type="button"
-        class="vote-deck__step vote-deck__step--add"
-        data-testid="candidate-place"
-        :disabled="voting.remainingStickerCount === 0"
-        aria-label="스티커 붙이기"
-        @click="voting.placeSticker(current.id)"
-      >
-        <span class="material-symbols-rounded" aria-hidden="true">add</span>
-      </button>
     </div>
 
     <div
+      ref="thumbs"
       class="vote-deck__thumbs"
       :class="{ 'is-dragging': thumbsDragging }"
       role="tablist"
@@ -235,7 +225,7 @@ function imageUrl(candidate: TripVoteCandidate | null) {
         role="tab"
         :aria-selected="thumbIndex === index"
         :aria-label="candidate.name ?? `후보 ${thumbIndex + 1}`"
-        @click="selectThumb(thumbIndex)"
+        @click="selectThumb(thumbIndex, $event)"
       >
         <img
           v-if="imageUrl(candidate)"
@@ -326,26 +316,7 @@ function imageUrl(candidate: TripVoteCandidate | null) {
   letter-spacing: 0.04em;
 }
 
-.vote-deck__badge {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--rose, #ff5c8d);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 800;
-  box-shadow: 0 8px 20px rgba(255, 92, 141, 0.35);
-}
 
-.vote-deck__badge .material-symbols-rounded {
-  font-size: 16px;
-  font-variation-settings: 'FILL' 1;
-}
 
 .vote-deck__caption {
   position: absolute;
@@ -413,65 +384,6 @@ function imageUrl(candidate: TripVoteCandidate | null) {
   right: 14px;
 }
 
-.vote-deck__controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-}
-
-.vote-deck__step {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 52px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
-  box-shadow: var(--soft-shadow);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.vote-deck__step:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow);
-}
-
-.vote-deck__step:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-.vote-deck__step--add {
-  border: none;
-  background: linear-gradient(135deg, var(--violet), var(--blue));
-  color: #fff;
-}
-
-.vote-deck__count {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  min-width: 76px;
-  justify-content: center;
-}
-
-.vote-deck__count-value {
-  color: var(--ink);
-  font-size: 28px;
-  font-weight: 900;
-}
-
-.vote-deck__count-unit {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 700;
-}
-
 .vote-deck__thumbs {
   display: flex;
   gap: 10px;
@@ -480,8 +392,10 @@ function imageUrl(candidate: TripVoteCandidate | null) {
   cursor: grab;
   touch-action: pan-y;
   user-select: none;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
+
+.vote-deck__thumbs::-webkit-scrollbar { display:none; }
 
 .vote-deck__thumbs.is-dragging {
   cursor: grabbing;
@@ -574,5 +488,39 @@ function imageUrl(candidate: TripVoteCandidate | null) {
     width: 38px;
     height: 38px;
   }
+}
+
+.vote-deck { gap:10px; }
+.vote-deck__stage { border-radius:18px; box-shadow:none; }
+.vote-deck__name,.vote-deck__address { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.vote-deck__name { font-size:clamp(19px,2.1vw,24px); }
+.vote-deck__controls,.vote-deck__label,.vote-deck__stepper {
+  display:flex; align-items:center; gap:6px;
+}
+.vote-deck__controls { justify-content:space-between; flex-wrap:wrap; padding:0 2px; }
+.vote-deck__label { font-size:14px; font-weight:750; color:#254360; }
+.vote-deck__label .material-symbols-rounded { color:#df3868; font-size:18px; font-variation-settings:'FILL' 1; }
+.vote-deck__stepper { padding:3px; border-radius:13px; background:#f4f8fd; gap:2px; }
+.vote-deck__stepper button {
+  display:grid; place-items:center; width:34px; height:34px; padding:0;
+  border-radius:10px; border:0; color:#355775; background:#e1ebf6; cursor:pointer;
+}
+.vote-deck__stepper .material-symbols-rounded { font-size:19px; }
+.vote-deck__stepper button:hover:not(:disabled) { background:#cfe1f6; }
+.vote-deck__stepper .vote-deck__add { color:white; background:#d62c62; }
+.vote-deck__stepper .vote-deck__add:hover:not(:disabled) { background:#bd1e50; }
+.vote-deck__stepper button:disabled { color:#99acbf; background:transparent; cursor:not-allowed; }
+.vote-deck__count { min-width:42px; text-align:center; color:#24405b; font-size:13px; font-variant-numeric:tabular-nums; }
+.vote-deck__count strong { font-size:15px; }
+@media(pointer:coarse) { .vote-deck__stepper button { width:40px; height:40px; } }
+@media(prefers-reduced-motion:no-preference) {
+  .vote-deck__stepper button { transition:transform .12s,background .15s; }
+  .vote-deck__stepper button:active:not(:disabled) { transform:scale(.94); }
+}
+.vote-deck__thumb { width:56px; height:50px; border-radius:11px; }
+.vote-deck__thumbs { gap:7px; padding:3px; }
+.vote-deck button:focus-visible { outline:3px solid #6db5ff; outline-offset:1px; }
+@media(prefers-reduced-motion:reduce) {
+  .vote-deck * { transition:none; }
 }
 </style>
