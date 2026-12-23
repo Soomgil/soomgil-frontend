@@ -82,15 +82,10 @@
 .trip-fields { display:grid; gap:20px; padding:24px; overflow:auto; overscroll-behavior:contain }
 .trip-fields :deep(.legal-region-options) { max-height:136px; border:1px solid var(--line); border-radius:12px }
 .trip-fields .form-label { display:grid; gap:8px; margin:0; font-size:14px; color:var(--ink); font-weight:700 }
-.trip-fields :deep(.field),.trip-period-card { width:100%; min-height:48px; border:1px solid #dce3eb; padding:12px 15px; background:white; color:var(--ink); font-size:15px; font-weight:500; border-radius:13px }
+.trip-fields :deep(.field) { width:100%; min-height:48px; border:1px solid #dce3eb; padding:12px 15px; background:white; color:var(--ink); font-size:15px; font-weight:500; border-radius:13px }
 .trip-fields :deep(.legal-region-input-wrap .field) { padding-right:42px }
-.trip-fields :deep(.field:focus),.trip-period-card:focus-visible { outline:2px solid #5099f3; outline-offset:1px }
+.trip-fields :deep(.field:focus) { outline:2px solid #5099f3; outline-offset:1px }
 .trip-create-hint { font-weight:400 }
-.trip-period-card { display:flex; gap:10px; align-items:center; text-align:left; cursor:pointer }
-.period-card-copy { flex:1; min-width:0 }
-.period-card-copy strong,.period-card-copy small { display:block; font-size:14px; font-weight:500 }
-.period-card-copy small { color:var(--muted); font-size:12px }
-.trip-period-card span:first-child { color:var(--action-blue) }
 .trip-create-card .trip-create-actions { flex:none; flex-direction:row; border-top:1px solid var(--line); padding:16px 24px }
 .trip-create-actions .btn { min-height:44px; border-radius:14px; box-shadow:none; font-size:14px }
 .trip-create-actions .primary { background:var(--action-blue); color:white }
@@ -127,13 +122,4 @@
   .travel-paper .trip-tabs button { padding:7px 9px }
   .trip-create-button span { display:none }
   .trip-query { font-size:12px }
-}
-
-.trip-period-card[aria-expanded=true] { border-radius:13px 13px 0 0; background:#f7faff; color:#195eab }
-.trip-period-card[aria-expanded=true] > span:last-child { transform:rotate(180deg) }
-.period-calendar { display:grid; grid-template-rows:1fr; margin-top:-8px; min-width:0 }
-@media(prefers-reduced-motion:no-preference) {
-  .trip-period-card > span:last-child { transition:transform .22s }
-  .calendar-fold-enter-active,.calendar-fold-leave-active { transition:grid-template-rows .26s ease,opacity .2s ease }
-  .calendar-fold-enter-from,.calendar-fold-leave-to { grid-template-rows:0fr; opacity:0 }
 }

@@ -113,6 +113,10 @@ describe('여행 방 투표 화면', () => {
 
     expect(wrapper.find('[data-testid="candidate-name"]').exists()).toBe(true)
     expect(wrapper.findAll('[data-testid="deck-thumb"]')).toHaveLength(2)
+    const thumb = wrapper.findAll('[data-testid="deck-thumb"]')[1]!
+    await thumb.trigger('click')
+    expect(wrapper.get('[data-testid="deck-index"]').text()).toBe('2 / 2')
+    expect(thumb.attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-testid="vote-remaining"]').text()).toContain('3 / 3')
   })
 
@@ -169,6 +173,10 @@ describe('여행 방 투표 화면', () => {
 
     expect(wrapper.find('[data-testid="cart-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="vote-remaining"]').text()).toContain('3 / 3')
+    await wrapper.get('[data-testid="vote-undo"]').trigger('click')
+    expect(wrapper.get('[data-testid="cart-count"]').text()).toBe('1')
+    expect(wrapper.get('[data-testid="vote-remaining"]').text()).toContain('2 / 3')
+    expect(wrapper.find('[data-testid="vote-undo"]').exists()).toBe(false)
   })
 
   it('polling 갱신이 제출 전 로컬 스티커 초안을 덮어쓰지 않는다', async () => {
@@ -268,6 +276,22 @@ describe('여행 방 투표 화면', () => {
 		expect(wrapper.find('[data-testid="vote-setup"]').exists()).toBe(false)
 	})
 
+  it('내가 투표한 사진만 보여주고 사진 로딩 실패 시 투표 아이콘을 표시한다', async () => {
+    const vote = session()
+    vote.candidates.forEach(c => { c.thumbnailUrl = '/' + c.id + '.jpg' })
+    mocks.votingApi.getCurrentSession.mockResolvedValue(state({
+      session: vote, nextScreen: 'WAITING',
+      myParticipation: participation({ status: 'SUBMITTED', placements: [{ candidateId: 'c2', stickerCount: 2 }] }),
+    }))
+    const wrapper = mount(TripVoteFlow, { props: { tripId: 'trip-1', embedded: true }, global: { stubs } })
+    await flushPromises()
+    expect(wrapper.findAll('.postcards img')).toHaveLength(1)
+    expect(wrapper.get('.postcards img').attributes('alt')).toBe('우도')
+    await wrapper.get('.postcards img').trigger('error')
+    expect(wrapper.find('.postcards .fallback').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('제출한 참여자는 처음부터 대기 화면을 본다', async () => {
     mocks.votingApi.getCurrentSession.mockResolvedValue(
       state({ nextScreen: 'WAITING', myParticipation: participation({ status: 'SUBMITTED' }) }),
@@ -276,11 +300,12 @@ describe('여행 방 투표 화면', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="vote-waiting"]').exists()).toBe(true)
-    expect(wrapper.find('[role="progressbar"]').attributes('aria-valuenow')).toBe('1')
+    expect(wrapper.get('[data-testid="vote-waiting"] progress').attributes('value')).toBe('1')
     expect(wrapper.find('.trip-vote__status-pill').exists()).toBe(false)
     expect(wrapper.text()).toContain('내 투표를 제출했어요')
-    expect(wrapper.text()).toContain('남은 인원')
-    expect(wrapper.text()).toContain('일정 자동 반영')
+    expect(wrapper.get('[data-testid="vote-waiting"]').text()).toContain('1명 제출')
+    expect(wrapper.text()).not.toContain('지도 보며 기다리기')
+    expect(wrapper.find('.trip-vote__waiting-summary').exists()).toBe(false)
   })
 
   it('투표 참여 대상이 아닌 멤버에게 큰 안내와 제출 현황을 보여준다', async () => {
@@ -305,8 +330,8 @@ describe('여행 방 투표 화면', () => {
 
     expect(wrapper.find('[data-testid="vote-close-warning"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="vote-close-modal"]').attributes('role')).toBe('dialog')
-    expect(wrapper.get('.trip-vote__modal-summary').text()).toContain('제출 완료')
-    expect(wrapper.get('.trip-vote__modal-summary').text()).toContain('미제출')
+    expect(wrapper.get('#vote-close-impact').text()).toContain('마감 후에는 더 이상 투표할 수 없어요')
+    expect(wrapper.get('[data-testid="vote-close-cancel"]').attributes('autofocus')).toBeDefined()
     expect(wrapper.get('[data-testid="vote-close-cancel"]').text()).toContain('투표 계속하기')
     expect(wrapper.get('[data-testid="vote-close-warning"] p').text()).toBe('아직 제출하지 않은 멤버가 2명 있어요.')
     expect(wrapper.find('[data-testid="vote-close-ack"]').exists()).toBe(false)
@@ -465,6 +490,9 @@ describe('여행 방 투표 화면', () => {
     await wrapper.find('[data-testid="vote-restart"]').trigger('click')
 
     expect(wrapper.find('[data-testid="vote-setup"]').exists()).toBe(true)
+    await wrapper.get('.vote-return').trigger('click')
+    expect(wrapper.find('[data-testid="vote-result"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="vote-setup"]').exists()).toBe(false)
   })
 
   it('머무는 동안 투표가 끝나면 모달을 닫지 않고 결과를 바로 보여준다', async () => {

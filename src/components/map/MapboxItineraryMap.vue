@@ -112,6 +112,7 @@ const props = withDefaults(defineProps<{
   mapObjectEpoch: 0,
 })
 const emit = defineEmits<{
+  readNote: [id: string]
   selectPlace: [placeProvider: string | undefined, placeId: string | undefined, stopId: string]
   selectNearbyPlace: [placeProvider: string, placeId: string]
   viewportChange: [viewport: Viewport]
@@ -274,6 +275,7 @@ watch(() => props.hoveredStopId, (id) => {
   })
 })
 
+// Mapbox owns the marker transform. A separate preview keeps the hit area stationary.
 function createMarkerElement(stop: ItineraryMapStop) {
   const marker = document.createElement('button')
   marker.type = 'button'
@@ -362,6 +364,15 @@ function createNearbyMarkerElement(place: ItineraryMapNearbyPlace): HTMLElement 
   const label = document.createElement('span')
   label.className = 'map-nearby-place-label'
   label.textContent = place.title
+  if (place.image) {
+    const thumbnail = document.createElement('img')
+    thumbnail.className = 'nearby-thumbnail'
+    thumbnail.alt = ''
+    thumbnail.loading = 'lazy'
+    thumbnail.src = place.image
+    thumbnail.onerror = () => thumbnail.remove()
+    el.appendChild(thumbnail)
+  }
   el.appendChild(label)
   const accessibility = createAccessibilityElement(place.accessibility)
   if (accessibility) {
@@ -504,24 +515,26 @@ function renderTasteMarkers() {
   }
 }
 
-function createPreviewPlaceMarkerElement(place: ItineraryMapNearbyPlace): HTMLElement {
+function createPreviewPlaceMarkerElement(place: ItineraryMapNearbyPlace, selected = false): HTMLElement {
   const el = document.createElement('button')
   el.type = 'button'
   el.className = `map-preview-place-card ${dayClass(place.dayIndex ?? 1)}`
-  el.setAttribute('aria-label', `${place.title} 추천 관광지`)
+  el.classList.toggle('is-selected', selected)
+  el.setAttribute('aria-label', `${place.title} 상세 보기`)
 
   const media = document.createElement('span')
   media.className = 'map-preview-place-media'
+  const placeholder = document.createElement('span')
+  placeholder.className = 'material-symbols-rounded'
+  placeholder.textContent = 'location_on'
   if (place.image) {
     const image = document.createElement('img')
-    image.src = place.image
     image.alt = ''
+    image.onerror = () => media.replaceChildren(placeholder)
+    image.src = place.image
     media.appendChild(image)
   } else {
-    const icon = document.createElement('span')
-    icon.className = 'material-symbols-rounded'
-    icon.textContent = 'location_on'
-    media.appendChild(icon)
+    media.appendChild(placeholder)
   }
 
   const info = document.createElement('span')
@@ -725,7 +738,7 @@ function renderStops() {
 
   if (props.previewPlace) {
     markers.push(new mapbox.Marker({
-      element: createPreviewPlaceMarkerElement(props.previewPlace),
+      element: createPreviewPlaceMarkerElement(props.previewPlace, true),
       anchor: 'bottom',
       offset: [0, -18],
     })
@@ -734,7 +747,10 @@ function renderStops() {
   }
 
   // 리스트에서 마우스를 올린 추천 장소를 지도에서 강조한다. 지도를 이동시키지 않는다(hover마다 튀지 않도록).
-  if (props.highlightPlace && Number.isFinite(props.highlightPlace.lng) && Number.isFinite(props.highlightPlace.lat)) {
+  const samePlace = props.previewPlace && props.highlightPlace
+    && props.previewPlace.provider === props.highlightPlace.provider
+    && props.previewPlace.externalPlaceId === props.highlightPlace.externalPlaceId
+  if (!samePlace && props.highlightPlace && Number.isFinite(props.highlightPlace.lng) && Number.isFinite(props.highlightPlace.lat)) {
     markers.push(new mapbox.Marker({
       element: createPreviewPlaceMarkerElement(props.highlightPlace),
       anchor: 'bottom',
@@ -986,6 +1002,7 @@ onBeforeUnmount(() => {
       :selected-stroke="drawingsVisible && selectedMapObjectId ? drawings.find(d => d.id === selectedMapObjectId)?.coordinates : undefined"
       :can-delete="drawingTool === 'cursor'"
       :deleting="deletingMapObject"
+      @read-note="emit('readNote', $event)"
       @remove="emit('mapObjectDelete')"
       :projection-revision="projectionRevision"
       :project="projectDrawingCoordinate"
@@ -1088,78 +1105,87 @@ onBeforeUnmount(() => {
 }
 
 .itinerary-map :deep(.map-preview-place-card) {
-  position: absolute;
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  width: 190px;
-  min-height: 64px;
-  padding: 8px 10px 10px 8px;
-  border: 1px solid var(--day-color-border, rgba(15, 23, 42, 0.12));
-  border-radius: 8px;
-  background: #ffffff;
-  color: #0f172a;
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.2);
-  cursor: pointer;
-  opacity: 1 !important;
-  text-align: left;
+  --pin-accent: var(--day-color, #2174d2);
+  position:absolute;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  width:min(204px,55vw);
+  padding:4px;
+  box-sizing:border-box;
+  border:2px solid var(--pin-accent);
+  border-radius:18px;
+  background:white;
+  color:#163a58;
+  box-shadow:0 6px 20px #19345344;
+  font:inherit;
+  cursor:pointer;
+  text-align:left;
 }
-
+.itinerary-map :deep(.mapboxgl-marker.map-preview-place-card) { z-index:22 }
+.itinerary-map :deep(.map-preview-place-card.is-selected) { z-index:23; box-shadow:0 0 0 4px #ffffffbf,0 8px 22px #19345344 }
+.itinerary-map :deep(.map-preview-place-card:focus-visible) { outline:3px solid #337fd6; outline-offset:3px }
 .itinerary-map :deep(.map-preview-place-media) {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: var(--day-color-bg, #eef2ff);
-  color: var(--day-color, #4f46e5);
+  display:grid;
+  place-items:center;
+  width:100%;
+  aspect-ratio:1.7;
+  border-radius:13px;
+  overflow:hidden;
+  background:linear-gradient(135deg,#eaf6ff,#d5ebff);
+  color:var(--pin-accent);
 }
-
 .itinerary-map :deep(.map-preview-place-media img) {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 1;
+  display:block;
+  width:100%;
+  height:100%;
+  min-height:0;
+  object-fit:cover;
 }
-
-.itinerary-map :deep(.map-preview-place-info) {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
+.itinerary-map :deep(.map-preview-place-info) { display:block; min-width:0; padding:8px 5px 5px }
 .itinerary-map :deep(.map-preview-place-title) {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+  white-space:normal;
+  font-size:14px;
+  font-weight:800;
+  line-height:1.35;
+  letter-spacing:-.025em;
+  text-align:center;
 }
-
 .itinerary-map :deep(.map-preview-place-category) {
-  overflow: hidden;
-  color: #64748b;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  position:absolute;
+  top:11px;
+  left:11px;
+  max-width:calc(100% - 38px);
+  border-radius:20px;
+  background:#fffffff0;
+  color:#1b568b;
+  padding:4px 8px;
+  font-size:11px;
+  font-weight:700;
+  line-height:1.3;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  box-shadow:0 2px 6px #15345621;
 }
-
 .itinerary-map :deep(.map-preview-place-pointer) {
-  position: absolute;
-  left: 50%;
-  bottom: -7px;
-  width: 14px;
-  height: 14px;
-  border-right: 1px solid var(--day-color-border, rgba(15, 23, 42, 0.12));
-  border-bottom: 1px solid var(--day-color-border, rgba(15, 23, 42, 0.12));
-  background: #ffffff;
-  opacity: 1;
-  transform: translateX(-50%) rotate(45deg);
+  position:absolute;
+  left:50%;
+  bottom:-8px;
+  width:12px;
+  height:12px;
+  border-right:2px solid var(--pin-accent);
+  border-bottom:2px solid var(--pin-accent);
+  background:white;
+  transform:translateX(-50%) rotate(45deg);
+}
+@media(prefers-reduced-motion:no-preference) {
+  .itinerary-map :deep(.map-preview-place-media img) { transition:scale .2s ease }
+  .itinerary-map :deep(.map-preview-place-card:hover img) { scale:1.05 }
 }
 
 .itinerary-map__error {
@@ -1173,4 +1199,5 @@ onBeforeUnmount(() => {
   background: #f8fafc;
   color: #475569;
 }
+
 </style>

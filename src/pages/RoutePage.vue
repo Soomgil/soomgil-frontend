@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { formatUiText } from '@/i18n/ui-localizer'
 import { translateUiText } from '@/i18n/ui-localizer'
+import WorkspaceIcon from '@/components/map/WorkspaceIcon.vue'
 import aiProfileImage from '@/assets/images/ai-profile.png'
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -27,6 +28,7 @@ import MapTasteControl from '@/components/map/MapTasteControl.vue'
 import type { RouteMode } from '@/types/itinerary'
 import type { ItineraryMapStop, ItineraryMapNearbyPlace as TasteMapPlace } from '@/components/map/MapboxItineraryMap.vue'
 import type { MapDrawingDraft, MapDrawingStroke, MapDrawingTool } from '@/components/map/MapDrawingOverlay.vue'
+import { isSticky, papers, paperColor } from '@/components/map/stickyNotes'
 import type { MapCursorView, MapObjectLockView } from '@/components/map/MapObjectOverlay.vue'
 import { MAP_STICKERS, stickerHref } from '@/components/map/mapStickerCatalog'
 import PlaceDiscoveryPanel from '@/components/place/PlaceDiscoveryPanel.vue'
@@ -494,6 +496,7 @@ const routeNearbyMapPlaces = computed<ItineraryMapNearbyPlace[]>(() => {
       lat: place.lat,
       lng: place.lng,
       dayIndex: mapAccentDayIndex.value,
+      image: placeGallery(place)[0],
       accessibility: place.accessibility,
     }]
   })
@@ -2390,6 +2393,7 @@ const isTodoOpen = computed(() => activeRoutePanel.value === 'todo')
 const activeConversation = ref<'ai' | 'chat'>('ai')
 
 function togglePanel(panel: RouteUtilityPanel) {
+  if (detailFolded.value || isDetailbarOpen.value) closeDetailbar()
   activeRoutePanel.value = panel
   isRouteUtilityCollapsed.value = false
   if (isRouteOverlayLayout.value) isLeftSidebarOpen.value = false
@@ -2397,13 +2401,25 @@ function togglePanel(panel: RouteUtilityPanel) {
     activeConversation.value = panel
     void loadConversations()
   } else if (panel === 'memo') {
-    void loadNote()
+    if (!memoDirty.value) void loadNote()
   } else {
     void loadChecklists()
   }
 }
 
 function toggleRouteUtilityCollapsed() {
+  if (isDetailbarOpen.value) {
+    detailFolded.value = true
+    isDetailbarOpen.value = false
+    isRouteUtilityCollapsed.value = true
+    void nextTick(() => detailRestore.value?.focus({ preventScroll: true }))
+    return
+  }
+  if (detailFolded.value) {
+    openDetailbar()
+    void nextTick(() => detailCollapse.value?.focus({ preventScroll: true }))
+    return
+  }
   const willOpen = isRouteUtilityCollapsed.value
   isRouteUtilityCollapsed.value = !isRouteUtilityCollapsed.value
   if (willOpen && isRouteOverlayLayout.value) isLeftSidebarOpen.value = false
@@ -2444,7 +2460,30 @@ function closeResponsivePanels() {
 
 /* ── AI / trip chat ── */
 const aiMessage = ref('')
-const aiChatInputRef = ref<HTMLInputElement | null>(null)
+const chatDraft = ref('')
+const chatClock = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' })
+function messageTime(value: string) {
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) ? chatClock.format(date) : ''
+}
+function jumpToLatest(kind: 'ai' | 'chat') {
+  const el = kind === 'ai' ? aiMessagesContainerRef.value : tripChatMessagesContainerRef.value
+  if (el) el.scrollTop = el.scrollHeight
+  updateConversationScrollState(kind)
+}
+const aiChatInputRef = ref<HTMLTextAreaElement | null>(null)
+const previousAiDraft = ref<string | null>(null)
+function undoAiExample() {
+  if (previousAiDraft.value === null) return
+  aiMessage.value = previousAiDraft.value
+  previousAiDraft.value = null
+  void nextTick(() => aiChatInputRef.value?.focus())
+}
+function handleAiEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.shiftKey) return
+  event.preventDefault()
+  void sendAiMessage()
+}
 const aiGuideOpen = ref(false)
 const activeAiGuideCategory = ref<AiGuideCategoryId>('schedule')
 const aiGuideCategories: AiGuideCategory[] = [
@@ -2500,6 +2539,7 @@ function toggleAiGuideCategory(category: AiGuideCategoryId) {
 }
 
 function selectAiPrompt(prompt: string) {
+  if (previousAiDraft.value === null) previousAiDraft.value = aiMessage.value
   aiMessage.value = prompt
   aiGuideOpen.value = false
   void nextTick(() => aiChatInputRef.value?.focus())
@@ -2561,6 +2601,8 @@ if (route.query?.panel === 'ai') {
 const aiMessages = ref<RouteAiChatMessage[]>([])
 const chatMessages = ref<TripChatMessage[]>([])
 const conversationLoading = ref(false)
+const aiSending = ref(false)
+const chatSending = ref(false)
 const conversationError = ref('')
 const aiMessagesContainerRef = ref<HTMLElement | null>(null)
 const tripChatMessagesContainerRef = ref<HTMLElement | null>(null)
@@ -2692,6 +2734,7 @@ function removeOptimisticAiUserMessage(messageId: string) {
 }
 
 async function loadConversations() {
+  if (conversationLoading.value || aiSending.value || chatSending.value) return
   if (!tripId) return
   conversationLoading.value = true
   conversationError.value = ''
@@ -2712,11 +2755,14 @@ async function loadConversations() {
 }
 
 async function sendAiMessage() {
-  const content = aiMessage.value.trim()
-  if (!content || conversationLoading.value) return
+  const draft = activeConversation.value === 'ai' ? aiMessage : chatDraft
+  const sending = activeConversation.value === 'ai' ? aiSending : chatSending
+  const content = draft.value.trim()
+  if (!content || conversationLoading.value || sending.value) return
   aiGuideOpen.value = false
-  aiMessage.value = ''
-  conversationLoading.value = true
+  if (draft === aiMessage) previousAiDraft.value = null
+  draft.value = ''
+  sending.value = true
   conversationError.value = ''
   const now = new Date()
   const optimisticUserMessageId = `local-ai-user-${now.getTime()}`
@@ -2742,18 +2788,21 @@ async function sendAiMessage() {
       removePendingAiAnswer(optimisticUserMessageId)
       upsertAiMessage(response.message)
     } else {
-      chatMessages.value.push(await chatApi.sendMessage(tripId, content))
+      const sent = await chatApi.sendMessage(tripId, content)
+      if (!chatMessages.value.some(message => message.id === sent.id)) chatMessages.value.push(sent)
+      await nextTick()
+      jumpToLatest('chat')
     }
   } catch (error: any) {
     removePendingAiAnswer(optimisticUserMessageId)
     removeOptimisticAiUserMessage(optimisticUserMessageId)
-    aiMessage.value = content
+    draft.value = [content, draft.value].filter(Boolean).join(' ')
     const code = error?.response?.data?.code ?? error?.response?.data?.errorCode
     conversationError.value = code === 'AI_PROVIDER_UNAVAILABLE'
       ? 'AI 모델 연결 설정이 필요합니다. 관리자에게 문의해 주세요.'
       : '메시지를 보내지 못했습니다. 다시 시도해 주세요.'
   } finally {
-    conversationLoading.value = false
+    sending.value = false
   }
 }
 
@@ -2791,8 +2840,9 @@ function scopeForTag(tag: string): PlanningScope {
 }
 
 async function switchMemoDay(tag: string) {
-  if (tag === activeMemoDay.value || memoLoading.value) return
+  if (tag === activeMemoDay.value || memoLoading.value || stickyBusy.value) return
   if (memoDirty.value && !window.confirm(translateUiText('작성 중인 내용을 버리고 다른 메모로 이동할까요?'))) return
+  editSticky(null)
   activeMemoDay.value = tag
   await loadNote(tag)
 }
@@ -2815,6 +2865,7 @@ function formatMemo(kind: 'bold' | 'italic' | 'underline' | 'strike' | 'bullet' 
   else replacement = `${wrappers[kind][0]}${selected}${wrappers[kind][1]}`
   memoTextDisplay.value = `${memoTextDisplay.value.slice(0, start)}${replacement}${memoTextDisplay.value.slice(end)}`
   markMemoDirty()
+  noteToolsOpen.value = false
   requestAnimationFrame(() => {
     textarea.focus()
     textarea.setSelectionRange(start, start + replacement.length)
@@ -2836,20 +2887,26 @@ function isMemoVersionConflict(error: any) {
   return error?.response?.status === 409 && code === 'PLANNING_VERSION_CONFLICT'
 }
 
-async function loadNote(tag = activeMemoDay.value) {
+async function loadNote(tag = activeMemoDay.value, background = false) {
   if (!tripId) return
   const scope = scopeForTag(tag)
   if (scope.scopeType === 'DAY' && !scope.itineraryDayId) return
   const loadToken = (memoLoadTokens[tag] ?? 0) + 1
   memoLoadTokens[tag] = loadToken
-  memoLoading.value = true
-  memoStatus.value = ''
+  if (!background) {
+    memoLoading.value = true
+    memoStatus.value = ''
+  }
   try {
     const note = await planningApi.getNote(tripId, scope)
     if (memoLoadTokens[tag] !== loadToken) return
     notes.value[tag] = note
+    if (editingSourceTag.value === tag && memoDirty.value) {
+      if (note?.version !== loadedMemoVersions.value[tag]) showMemoConflict()
+      return
+    }
     loadedMemoVersions.value[tag] = note?.version ?? 0
-    if (activeMemoDay.value === tag) {
+    if (editingSourceTag.value === tag) {
       memoTextDisplay.value = note?.content ?? ''
       memoDirty.value = false
       memoConflict.value = false
@@ -2858,8 +2915,12 @@ async function loadNote(tag = activeMemoDay.value) {
     if (memoLoadTokens[tag] !== loadToken) return
     if (error?.response?.status === 404) {
       notes.value[tag] = null
+      if (editingSourceTag.value === tag && memoDirty.value) {
+        showMemoConflict()
+        return
+      }
       loadedMemoVersions.value[tag] = 0
-      if (activeMemoDay.value === tag) {
+      if (editingSourceTag.value === tag) {
         memoTextDisplay.value = ''
         memoDirty.value = false
         memoConflict.value = false
@@ -2868,12 +2929,11 @@ async function loadNote(tag = activeMemoDay.value) {
       memoStatus.value = '불러오기 실패'
     }
   } finally {
-    memoLoading.value = false
+    if (!background) memoLoading.value = false
   }
 }
 
-async function saveNote() {
-  const tag = activeMemoDay.value
+async function saveNote(tag: string) {
   const content = memoTextDisplay.value.trim()
   const scope = scopeForTag(tag)
   if (!content || (scope.scopeType === 'DAY' && !scope.itineraryDayId)) return
@@ -2896,6 +2956,7 @@ async function saveNote() {
     loadedMemoVersions.value[tag] = result.note.version
     memoDirty.value = false
     memoConflict.value = false
+    editSticky(null)
     memoStatus.value = '저장됨'
   } catch (error: any) {
     if (isMemoVersionConflict(error)) showMemoConflict()
@@ -2905,8 +2966,7 @@ async function saveNote() {
   }
 }
 
-async function clearNote() {
-  const tag = activeMemoDay.value
+async function clearNote(tag: string) {
   const note = notes.value[tag]
   if (!note) {
     memoTextDisplay.value = ''
@@ -2930,9 +2990,7 @@ async function clearNote() {
     }
     notes.value[tag] = null
     loadedMemoVersions.value[tag] = 0
-    memoTextDisplay.value = ''
-    memoDirty.value = false
-    memoConflict.value = false
+    if (editingSourceTag.value === tag) editSticky(null)
     memoStatus.value = '삭제됨'
   } catch (error: any) {
     if (isMemoVersionConflict(error)) showMemoConflict()
@@ -2944,7 +3002,11 @@ async function clearNote() {
 
 async function reloadLatestMemo() {
   if (memoDirty.value && !window.confirm(translateUiText('작성 중인 내용을 버리고 최신 메모를 불러올까요?'))) return
-  await loadNote()
+  const tag = editingSourceTag.value
+  if (!tag) return
+  memoDirty.value = false
+  await loadNote(tag)
+  if (!notes.value[tag]) editSticky(null)
 }
 
 /* ── Todo (day-filtered) ── */
@@ -2953,6 +3015,7 @@ const checklists = ref<Checklist[]>([])
 const todoLoading = ref(false)
 const todoError = ref('')
 const newTodo = ref('')
+const todoInput = ref<HTMLInputElement>()
 
 const activeChecklist = computed(() => {
   const scope = scopeForTag(activeTodoDay.value)
@@ -2960,15 +3023,22 @@ const activeChecklist = computed(() => {
     list.scopeType === scope.scopeType && (list.itineraryDayId ?? null) === (scope.itineraryDayId ?? null)
   )) ?? null
 })
+// Pending changes overlay the latest server snapshot. Removing an entry on
+// failure restores the confirmed state without replacing other members' edits.
+const pendingTodos = ref(new Map<string, boolean>())
 const currentTodos = computed(() => (activeChecklist.value?.items ?? []).map((item) => ({
 	id: item.id,
 	text: item.content,
-	done: item.memberStatuses.some((status) => status.user.id === currentUserId.value && status.isCompleted),
+	done: pendingTodos.value.get(item.id) ?? item.memberStatuses.some((status) => status.user.id === currentUserId.value && status.isCompleted),
 	completedMembers: item.memberStatuses
 		.filter((status) => status.isCompleted)
 		.map((status) => status.user),
 })))
+const hideCompleted = ref(false)
+const visibleTodos = computed(() => currentTodos.value.filter(todo => !hideCompleted.value || !todo.done))
 const completedTodoCount = computed(() => currentTodos.value.filter(item => item.done).length)
+const todoPercent = computed(() => currentTodos.value.length
+  ? Math.round(100 * completedTodoCount.value / currentTodos.value.length) : 0)
 const workspaceTitles = { ai: 'AI 여행 가이드', chat: '여행방 채팅', memo: '여행 메모', todo: '여행 체크리스트' }
 
 async function loadChecklists() {
@@ -3008,17 +3078,19 @@ async function addTodo() {
 
 async function toggleTodo(id: string) {
   const checklist = activeChecklist.value
-  const todo = currentTodos.value.find((item) => item.id === id)
-  if (!checklist || !todo || todoLoading.value) return
-  todoLoading.value = true
+  const todo = currentTodos.value.find(item => item.id === id)
+  if (!checklist || !todo || todoLoading.value || pendingTodos.value.has(id)) return
+  const next = !todo.done
+  pendingTodos.value.set(id, next)
   todoError.value = ''
   try {
-    await planningApi.updateMyItemStatus(tripId, checklist.id, id, !todo.done)
-    await loadChecklists()
+    const { memberStatus } = await planningApi.updateMyItemStatus(tripId, checklist.id, id, next)
+    if (memberStatus) upsertChecklistMemberStatus(checklist.id, id, memberStatus)
+    else await loadChecklists()
   } catch {
-    todoError.value = '완료 상태를 변경하지 못했습니다.'
+    todoError.value = '완료 상태를 변경하지 못했습니다. 다시 시도해 주세요.'
   } finally {
-    todoLoading.value = false
+    pendingTodos.value.delete(id)
   }
 }
 
@@ -3041,6 +3113,23 @@ async function deleteTodo(id: string) {
 const routeState = ref<'route' | 'hidden'>('route')
 const cardState = ref<'full' | 'min' | 'hidden'>('full')
 // 방에 들어오면 따로 누르지 않아도 지금 지도 영역의 추천 장소가 보이도록 기본 켬으로 둔다.
+const nearbyListOpen = ref(false)
+const nearbyMenu = ref<HTMLElement | null>(null)
+function closeNearbyList() {
+  nearbyListOpen.value = false
+  hoverPreviewMapPlace.value = null
+}
+function toggleNearbyList() {
+  if (nearbyListOpen.value) return closeNearbyList()
+  closeTasteControl()
+  nearbyOn.value = true
+  nearbyListOpen.value = true
+}
+function dismissNearby(event: Event) {
+  if (nearbyListOpen.value && !nearbyMenu.value?.contains(event.target as Node)) closeNearbyList()
+}
+onMounted(() => document.addEventListener('pointerdown', dismissNearby))
+onUnmounted(() => document.removeEventListener('pointerdown', dismissNearby))
 const nearbyOn = ref(true)
 const standardMapView = ref(false)
 const mapIsTilted = ref(false)
@@ -3085,15 +3174,229 @@ const remoteMapCursors = ref<Record<string, MapCursorView & { receivedAt: number
 const mapObjectEpoch = ref(0)
 const mapImageInput = ref<HTMLInputElement | null>(null)
 const mapImageUploading = ref(false)
-const mapObjects = computed(() => itinerary.mapDrawings.value.filter(
-  (drawing) => drawing.drawingType === 'STICKER' || drawing.drawingType === 'IMAGE',
-))
+// Sticky notes share the sticker transform, lease and revision protocol.
+const stickyNotes = computed(() => itinerary.mapDrawings.value.filter(isSticky).reverse())
+const stickyPaper = ref(0)
+const noteToolsOpen = ref(false)
+const noteToolButton = ref<HTMLButtonElement>()
+function closeNoteTools() {
+  if (!noteToolsOpen.value) return
+  noteToolsOpen.value = false
+  noteToolButton.value?.focus({ preventScroll: true })
+}
+watch(isMemoOpen, () => { noteToolsOpen.value = false })
+const editingSticky = ref<MapDrawing | null>(null)
+const placingStickyId = ref<string | null>(null)
+const stickyBusy = ref(false)
+const noteMenuId = ref<string | null>(null)
+function dismissNoteMenu(event: Event) {
+  if (noteMenuId.value && !(event.target as Element)?.closest?.('.note-options')) noteMenuId.value = null
+}
+onMounted(() => document.addEventListener('pointerdown', dismissNoteMenu))
+onUnmounted(() => document.removeEventListener('pointerdown', dismissNoteMenu))
+watch([isMemoOpen, activeMemoDay], () => { noteMenuId.value = null })
+function toggleNoteMenu(id: string, event: MouseEvent) {
+  noteMenuId.value = noteMenuId.value === id ? null : id
+  const button = event.currentTarget as HTMLButtonElement
+  if (noteMenuId.value) {
+    button.focus({ preventScroll: true })
+    void nextTick(() => button.nextElementSibling?.scrollIntoView?.({ block: 'nearest' }))
+  }
+}
+const expandedSticky = ref('')
+function stickyPreview(content: string) {
+  const chars = Array.from(content)
+  return chars.length > 100 ? chars.slice(0, 99).join('') + '…' : content
+}
+function needsNotePreview(note: MapDrawing) {
+  const text = stickyText(note)
+  return text.length > 100 || text.split('\n').length > 4
+}
+const editingSourceTag = computed(() => editingSticky.value?.style?.sourceNoteId ? stickyTag(editingSticky.value) : null)
+const stickyText = (note: MapDrawing) => typeof note.style?.content === 'string' ? note.style.content : note.label ?? ''
+function stickyTag(note: MapDrawing) {
+  return tagForScope(note.itineraryDayId ? 'DAY' : 'TRIP', note.itineraryDayId) ?? '전체'
+}
+
+// A planning note keeps its versioned text. Its map drawing only stores the link and position.
+const boardNotes = computed<MapDrawing[]>(() => {
+  const cards = stickyNotes.value.filter(item => !item.style?.sourceNoteId)
+  for (const tag of dayTagLabels.value) {
+    const source = notes.value[tag]
+    if (!source || source.deletedAt || source.itineraryDayId !== scopeForTag(tag).itineraryDayId) continue
+    const pin = stickyNotes.value.find(item => item.style?.sourceNoteId === source.id)
+    cards.push({
+      id: pin?.id ?? 'note-' + source.id, drawingType: 'STICKER', stickerCode: 'CHECK',
+      geometry: pin?.geometry ?? {}, geometryFormat: 'GEOJSON', transform: pin?.transform ?? null,
+      mediaFileId: null, sortOrder: null, version: pin?.version ?? 0, itineraryDayId: source.itineraryDayId,
+      label: source.content, style: { kind: 'sticky-note', paper: 1, pinned: false, ...pin?.style, sourceNoteId: source.id },
+    })
+  }
+  return cards
+})
+const filteredNotes = computed(() => boardNotes.value.filter(note =>
+  activeMemoDay.value === '전체' || stickyTag(note) === activeMemoDay.value))
+
+// Fetch other days on demand, including linked pins when the panel is closed.
+watch([isMemoOpen, () => dayPlans.value.map(d => d.id).join(','), () => stickyNotes.value
+  .filter(n => n.style?.sourceNoteId && n.style.pinned).map(n => n.id).join(',')], async (_, __, onCleanup) => {
+  let cancelled = false
+  onCleanup(() => { cancelled = true })
+  for (const tag of dayTagLabels.value) {
+    if (cancelled) return
+    if (tag === activeMemoDay.value || editingSourceTag.value === tag) continue
+    if (isMemoOpen.value || stickyNotes.value.some(n => n.style?.sourceNoteId && n.style.pinned && stickyTag(n) === tag)) {
+      await loadNote(tag, true)
+    }
+  }
+}, { immediate: true })
+
+const addingNote = ref(false)
+const boardCards = computed(() => {
+  const cards: (MapDrawing | null)[] = [...filteredNotes.value]
+  const editing = editingSticky.value
+  if (addingNote.value) cards.unshift(null)
+  else if (editing && !cards.some(card => card?.id === editing.id)) cards.unshift(editing)
+  return cards
+})
+
+function editSticky(note: MapDrawing | null, create = false) {
+  if ((note || create) && memoDirty.value && !window.confirm('작성 중인 내용을 버리고 다른 메모를 수정할까요?')) return
+  noteToolsOpen.value = false
+  addingNote.value = create
+  editingSticky.value = note
+  memoTextDisplay.value = note ? stickyText(note) : ''
+  stickyPaper.value = Number(note?.style?.paper ?? 0)
+  memoDirty.value = false
+  memoConflict.value = false
+  memoStatus.value = ''
+  if (note) {
+    const tag = editingSourceTag.value
+    if (tag) loadedMemoVersions.value[tag] = notes.value[tag]?.version ?? 0
+  }
+  if (note || create) void nextTick(() => {
+    memoTextarea.value?.focus({ preventScroll: true })
+    memoTextarea.value?.closest('article')?.scrollIntoView?.({ block: 'nearest' })
+  })
+}
+
+function placeSticky(note: MapDrawing) {
+  selectMapTool('cursor')
+  standardMapView.value = false
+  selectedMapObjectId.value = null
+  placingStickyId.value = note.id
+  if (isRouteOverlayLayout.value) isRouteUtilityCollapsed.value = true
+}
+async function readMapNote(id: string) {
+  const note = boardNotes.value.find(item => item.id === id)
+  if (!note) return
+  if (activeMemoDay.value !== '전체' && activeMemoDay.value !== stickyTag(note)) await switchMemoDay('전체')
+  if (!filteredNotes.value.some(item => item.id === id)) return
+  togglePanel('memo')
+  expandedSticky.value = id
+  await nextTick()
+  document.getElementById('board-' + id)?.scrollIntoView?.({ block: 'nearest' })
+}
+function cancelSticky(event: KeyboardEvent) {
+  if (event.key === 'Escape') placingStickyId.value = null
+}
+onMounted(() => window.addEventListener('keydown', cancelSticky))
+onUnmounted(() => window.removeEventListener('keydown', cancelSticky))
+
+async function writeSticky(note: MapDrawing | null, action: 'save' | 'pin' | 'unpin' | 'delete', point?: MapObjectTransform) {
+  if (stickyBusy.value || itinerary.mutating.value || (action === 'save' && memoLoading.value)) return
+  if (note?.style?.sourceNoteId && action === 'save') {
+    if (notes.value[stickyTag(note)]?.id !== note.style.sourceNoteId) return showMemoConflict()
+    return saveNote(stickyTag(note))
+  }
+  if (note?.style?.sourceNoteId && action === 'delete') {
+    if (note.style.pinned) {
+      itineraryActionError.value = '지도에서 메모를 먼저 떼어 주세요.'
+      return
+    }
+    return clearNote(stickyTag(note))
+  }
+  if (action === 'delete' && !window.confirm('여행방의 메모와 지도 표시를 모두 삭제할까요?')) return
+  const content = memoTextDisplay.value.trim()
+  if (action === 'save' && !content) return
+  const label = stickyPreview(content)
+  const paper = stickyPaper.value
+  if (!collaborationConnected.value || !collaborationTransport.sessionId) {
+    itineraryActionError.value = '실시간 협업 연결 후 메모를 저장해 주세요.'
+    return
+  }
+  stickyBusy.value = true
+  let locked = false
+  try {
+    if (note?.style?.sourceNoteId && action === 'pin' && point) {
+      if (note.style.pinned) return
+      await itinerary.createDrawing({
+        drawingType: 'STICKER', stickerCode: 'CHECK', itineraryDayId: note.itineraryDayId,
+        style: { ...note.style, pinned: true },
+        geometry: { type: 'Point', coordinates: [point.centerLng, point.centerLat] },
+        transform: { ...point, widthMeters: point.widthMeters * 1.5, heightMeters: point.heightMeters * 1.5 },
+        sortOrder: itinerary.mapDrawings.value.length,
+      })
+      placingStickyId.value = null
+      return
+    }
+    if (note) {
+      locked = await acquireMapObjectLease(note.id)
+      if (!locked) return
+      if (stickyNotes.value.find(n => n.id === note.id)?.version !== note.version) {
+        itineraryActionError.value = '메모가 변경됐어요. 최신 내용을 확인한 뒤 다시 시도해 주세요.'
+        return
+      }
+    }
+    if (note?.style?.sourceNoteId && action === 'unpin') {
+      await itinerary.deleteDrawing(note.id)
+    } else if (note && action === 'delete') {
+      await itinerary.deleteDrawing(note.id)
+      if (editingSticky.value?.id === note.id) editSticky(null)
+    } else if (note) {
+      await itinerary.updateDrawing(note.id, action === 'save'
+        ? { label, style: { ...note.style, paper, content } }
+        : { style: { ...note.style, pinned: action === 'pin' },
+            ...(point ? { transform: { ...point, widthMeters: point.widthMeters * 1.5, heightMeters: point.heightMeters * 1.5 },
+              geometry: { type: 'Point', coordinates: [point.centerLng, point.centerLat] } } : {}) })
+    } else {
+      const view = mapViewport.viewport.value
+      const centerLng = view ? (view.minLng + view.maxLng) / 2 : 127
+      const centerLat = view ? (view.minLat + view.maxLat) / 2 : 36
+      await itinerary.createDrawing({
+        drawingType: 'STICKER', stickerCode: 'CHECK', label, itineraryDayId: scopeForTag(activeMemoDay.value).itineraryDayId,
+        style: { kind: 'sticky-note', paper, content, pinned: false },
+        geometry: { type: 'Point', coordinates: [centerLng, centerLat] },
+        transform: { centerLng, centerLat, widthMeters: 100, heightMeters: 100, rotationDeg: 0 },
+        sortOrder: itinerary.mapDrawings.value.length,
+      })
+    }
+    if (action === 'save') {
+      editSticky(null)
+      memoStatus.value = '저장됨'
+    }
+    if (action === 'pin') selectedMapObjectId.value = note?.id ?? null
+    if (action === 'delete' || action === 'unpin') {
+      if (selectedMapObjectId.value === note?.id) selectedMapObjectId.value = null
+    }
+    if (placingStickyId.value === note?.id) placingStickyId.value = null
+  } catch {
+    itineraryActionError.value = '메모를 저장하지 못했어요. 연결 상태와 최신 내용을 확인해 주세요.'
+  } finally {
+    if (locked && note) releaseMapObjectLease(note.id)
+    stickyBusy.value = false
+  }
+}
+const mapObjects = computed(() => [
+  ...itinerary.mapDrawings.value.filter(d => !isSticky(d) && (d.drawingType === 'STICKER' || d.drawingType === 'IMAGE')),
+  ...boardNotes.value.filter(note => note.style?.pinned === true).map(note => ({ ...note, label: stickyPreview(stickyText(note)) })),
+])
 const visibleMapCursors = computed<MapCursorView[]>(() => Object.values(remoteMapCursors.value))
 const mapObjectPreviewTransforms = computed<Record<string, MapObjectTransform>>(() => Object.fromEntries(
   Object.entries(remoteMapObjectPreviews.value).map(([drawingId, preview]) => [drawingId, preview.transform]),
 ))
 const mapObjectPlacement = computed(() => (
-  activeTool.value === 'sticker' || (activeTool.value === 'image' && pendingImageMediaId.value !== null)
+  !!placingStickyId.value || activeTool.value === 'sticker' || (activeTool.value === 'image' && pendingImageMediaId.value !== null)
 ))
 
 type ToolPopoverStyle = Record<string, string>
@@ -3167,6 +3470,7 @@ watch(activeTool, (newTool) => {
 })
 
 function selectMapTool(tool: MapDrawingTool) {
+  placingStickyId.value = null
   if (activeTool.value === tool) {
     if (tool === 'pen') {
       isPenPopoverOpen.value = !isPenPopoverOpen.value
@@ -3607,6 +3911,8 @@ function upsertChecklistMemberStatus(checklistId: string, itemId: string, member
     void loadChecklists()
     return
   }
+  const previous = item.memberStatuses.find(status => status.user.id === memberStatus.user.id)
+  if (previous?.updatedAt && memberStatus.updatedAt && Date.parse(previous.updatedAt) >= Date.parse(memberStatus.updatedAt)) return
   const memberStatuses = [
     ...item.memberStatuses.filter((current) => current.user.id !== memberStatus.user.id),
     memberStatus,
@@ -3639,7 +3945,7 @@ function applyPlanningRealtimeEvent(message: unknown) {
       const isRemote = event.actorUserId !== currentUserId.value
       if (isRemote) memoRemoteRevisions[tag] = (memoRemoteRevisions[tag] ?? 0) + 1
       notes.value = { ...notes.value, [tag]: event.note }
-      if (activeMemoDay.value === tag) {
+      if (editingSourceTag.value === tag) {
         if (memoDirty.value && isRemote) {
           showMemoConflict()
         } else {
@@ -3660,7 +3966,7 @@ function applyPlanningRealtimeEvent(message: unknown) {
       const isRemote = event.actorUserId !== currentUserId.value
       if (isRemote) memoRemoteRevisions[tag] = (memoRemoteRevisions[tag] ?? 0) + 1
       notes.value = { ...notes.value, [tag]: null }
-      if (activeMemoDay.value === tag) {
+      if (editingSourceTag.value === tag) {
         if (memoDirty.value && isRemote) {
           showMemoConflict()
         } else {
@@ -3833,6 +4139,7 @@ function receiveChatEvent(message: unknown) {
 function receivePlanningEvent(message: unknown) {
   if (!isTripRealtimeEvent(message)) return
   if (!applyPlanningRealtimeEvent(message)) schedulePlanningRefresh()
+  else if (message.eventType === 'planning.checklist.member_status.updated') return
   scheduleItineraryRefresh(message)
 }
 
@@ -3966,6 +4273,12 @@ async function handleMapObjectPlace(transform: MapObjectTransform) {
     return
   }
   try {
+    if (placingStickyId.value) {
+      const note = boardNotes.value.find(n => n.id === placingStickyId.value)
+      if (note) await writeSticky(note, 'pin', transform)
+      else placingStickyId.value = null
+      return
+    }
     const mediaFileId = activeTool.value === 'image' ? pendingImageMediaId.value : null
     const stickerCode = activeTool.value === 'sticker' ? selectedStickerCode.value : null
     if (!mediaFileId && !stickerCode) return
@@ -3973,7 +4286,7 @@ async function handleMapObjectPlace(transform: MapObjectTransform) {
       itineraryDayId: activePlan.value?.id ?? null,
       drawingType: stickerCode ? 'STICKER' : 'IMAGE',
       geometry: { type: 'Point', coordinates: [transform.centerLng, transform.centerLat] },
-      style: null,
+      style: stickerCode ? { travelStickerVersion: 2 } : null,
       label: stickerCode ? MAP_STICKERS.find((sticker) => sticker.code === stickerCode)?.label ?? null : null,
       mediaFileId,
       stickerCode,
@@ -3991,6 +4304,7 @@ async function handleMapObjectPlace(transform: MapObjectTransform) {
 }
 
 function openMapImagePicker() {
+  placingStickyId.value = null
   if (!collaborationConnected.value || !collaborationTransport.sessionId) {
     itineraryActionError.value = '실시간 협업 연결 후 이미지를 업로드해 주세요.'
     return
@@ -4056,14 +4370,18 @@ function previewMapObjectChange(drawingId: string, transform: MapObjectTransform
   publishMapObjectTransformPreview(drawingId, transform)
 }
 
+// A map transform should not dim unrelated controls while the write is pending.
+const pendingTransformCount = ref(0)
+const panelBusy = computed(() => itinerary.mutating.value && pendingTransformCount.value === 0)
+
 async function changeMapObject(drawingId: string, transform: MapObjectTransform) {
   const lease = pendingMapObjectLeases.get(drawingId) ?? acquireMapObjectLease(drawingId)
   if (!await lease) {
     mapObjectEpoch.value += 1
-    await itinerary.fetchItinerary()
     return
   }
   publishMapObjectTransformPreview(drawingId, transform, 'UPDATE', true)
+  pendingTransformCount.value++
   try {
     await itinerary.updateDrawing(drawingId, {
       geometry: { type: 'Point', coordinates: [transform.centerLng, transform.centerLat] },
@@ -4071,9 +4389,11 @@ async function changeMapObject(drawingId: string, transform: MapObjectTransform)
     })
   } catch (cause) {
     mapObjectEpoch.value += 1
-    await itinerary.fetchItinerary()
+    itineraryActionError.value = '위치를 저장하지 못해 이전 위치로 돌아갔어요. 다시 시도해 주세요.'
     console.error('Map object could not be updated.', cause)
+    await itinerary.fetchItinerary()
   } finally {
+    pendingTransformCount.value--
     publishMapObjectTransformPreview(drawingId, transform, 'END', true)
     releaseMapObjectLease(drawingId)
   }
@@ -4088,7 +4408,9 @@ async function deleteSelectedMapObject() {
     if (localDrawings.value.some(stroke => stroke.id === drawingId)) {
       await eraseLocalDrawings([drawingId])
     } else if (mapObjects.value.some(object => object.id === drawingId)) {
-      await removeMapObject(drawingId)
+      const note = stickyNotes.value.find(n => n.id === drawingId)
+      if (note) await writeSticky(note, 'unpin')
+      else await removeMapObject(drawingId)
     }
   } finally {
     deletingMapObject.value = false
@@ -4293,7 +4615,13 @@ const showCustomForm = ref(false)
 
 function openSearchPanel() { isSearchPanelOpen.value = true }
 function closeSearchPanel() { isSearchPanelOpen.value = false; showCustomForm.value = false }
+const customInput = ref<HTMLInputElement>()
+const customTrigger = ref<HTMLButtonElement>()
+const customError = ref('')
 function openCustomScheduleForm() {
+  if (!customTitle.value.trim()) customDay.value = activePlan.value?.day ?? targetPlan(1)?.day ?? 1
+  customError.value = ''
+  void nextTick(() => customInput.value?.focus({ preventScroll: true }))
   isSearchPanelOpen.value = true
   showCustomForm.value = true
 }
@@ -4307,15 +4635,20 @@ function targetPlan(dayNumber = customDay.value) {
   return dayPlans.value.find((day) => day.day === dayNumber) ?? dayPlans.value[0] ?? null
 }
 
+function collapseCustomSchedule() {
+  showCustomForm.value = false
+  void nextTick(() => customTrigger.value?.focus({ preventScroll: true }))
+}
+
 async function submitCustomSchedule() {
-  if (!customTitle.value.trim()) return
-  const plan = targetPlan()
+  if (!customTitle.value.trim() || itinerary.mutating.value) return
+  const plan = dayPlans.value.find(day => day.day === customDay.value)
   if (!plan) {
-    itineraryActionError.value = '일정을 추가할 일차를 먼저 만들어 주세요.'
+    customError.value = '일정을 추가할 일차를 먼저 만들어 주세요.'
     return
   }
 
-  itineraryActionError.value = ''
+  customError.value = ''
   try {
     await itinerary.createItem({
       itineraryDayId: plan.id,
@@ -4325,9 +4658,9 @@ async function submitCustomSchedule() {
     })
     showToast(`"${customTitle.value.trim()}" 일정이 추가되었습니다.`)
     customTitle.value = ''
-    showCustomForm.value = false
+    collapseCustomSchedule()
   } catch {
-    itineraryActionError.value = '일정을 추가하지 못했습니다. 다시 시도해 주세요.'
+    customError.value = '일정을 추가하지 못했습니다. 다시 시도해 주세요.'
   }
 }
 
@@ -4526,12 +4859,17 @@ async function refreshTripRoomAfterDateSync(reloadTripDetail = false) {
 }
 /* ── Detailbar ── */
 const isDetailbarOpen = ref(false)
+const detailFolded = ref(false)
+const detailRestore = ref<HTMLButtonElement>()
+const detailCollapse = ref<HTMLButtonElement>()
 let routeUtilityCollapsedBeforeDetail: boolean | null = null
 
 function openDetailbar() {
-  if (!isDetailbarOpen.value) {
+  if (!isDetailbarOpen.value && !detailFolded.value) {
     routeUtilityCollapsedBeforeDetail = isRouteUtilityCollapsed.value
   }
+  isRouteUtilityCollapsed.value = routeUtilityCollapsedBeforeDetail ?? false
+  detailFolded.value = false
   isDetailbarOpen.value = true
   if (isRouteOverlayLayout.value) isLeftSidebarOpen.value = false
 }
@@ -4821,6 +5159,7 @@ async function selectDiscoveredPlace(place: Place, recommendation?: PlaceRecomme
 }
 
 function closeDetailbar() {
+  detailFolded.value = false
   isDetailbarOpen.value = false
   selectedPlace.value = null
   selectedRecommendationMapPlace.value = null
@@ -4986,9 +5325,50 @@ function hasPlaceReference(place: any): place is {
   return place?.provider === 'KTO' && typeof place.externalPlaceId === 'string' && place.externalPlaceId.length > 0
 }
 
-/* ── Toast component ── */
-function setDetailbarMainImg(src: string) {
-  detailbarMainImg.value = src
+const detailScroll = ref<HTMLElement>()
+const unavailablePhotos = ref<string[]>([])
+const detailPhotos = computed(() => {
+  const place = selectedPlace.value
+  if (!place) return []
+  return [...new Set([place.image, ...place.photos])].filter(url => url && !unavailablePhotos.value.includes(url))
+})
+const detailPhotoIndex = computed(() => Math.max(0, detailPhotos.value.indexOf(detailbarMainImg.value)))
+const detailPhoto = computed(() => detailPhotos.value[detailPhotoIndex.value])
+function stepDetailPhoto(direction: number) {
+  const photos = detailPhotos.value
+  if (photos.length) detailbarMainImg.value = photos[(detailPhotoIndex.value + direction + photos.length) % photos.length]!
+}
+function skipBrokenPhoto(event: Event) {
+  const src = (event.target as HTMLImageElement).getAttribute('src')
+  if (src) unavailablePhotos.value.push(src)
+}
+watch(selectedPlace, () => {
+  unavailablePhotos.value = []
+  descriptionExpanded.value = false
+  if (detailScroll.value) detailScroll.value.scrollTop = 0
+})
+const detailFacts = computed(() => {
+  const place = selectedPlace.value
+  const info = place?.accessibility
+  return [
+    { icon: 'schedule', label: '이용 시간', value: info?.openingHours },
+    { icon: 'event_busy', label: '쉬는 날', value: info?.closedDays },
+    { icon: 'local_parking', label: '주차', value: info?.parkingType && info.parkingType !== 'UNKNOWN' ? parkingTypeLabel(info.parkingType) : '' },
+    { icon: 'call', label: '전화번호', value: place?.contact },
+  ].filter(item => item.value?.trim() && item.value.trim() !== '-')
+})
+const detailFacilities = computed(() => accessibilityItems.map(item => ({
+  ...item, ...accessibilityState(selectedPlace.value?.accessibility, item.flag),
+})).filter(item => item.className !== 'unknown'))
+async function copyDetailAddress() {
+  const address = selectedPlace.value?.location
+  if (!address) return
+  try {
+    await navigator.clipboard.writeText(address)
+    showToast('주소를 복사했어요.', 'success')
+  } catch {
+    showToast('주소를 복사하지 못했어요. 주소를 직접 선택해 주세요.', 'error')
+  }
 }
 
 function avatarStackZIndex(index: unknown) {
@@ -5012,7 +5392,7 @@ function textAvatarStyle(index: unknown) {
     <section class="section full-screen route-page-section">
       <div :class="['map-shell', `route-layout--${routeLayoutMode}`, {
         'has-detailbar-open': isDetailbarOpen,
-        'is-route-utility-collapsed': isRouteUtilityCollapsed,
+        'is-route-utility-collapsed': isRouteUtilityCollapsed && !isDetailbarOpen,
         'is-sidebar-open': isLeftSidebarOpen,
         'is-sidebar-hidden': !isLeftSidebarOpen,
       }]">
@@ -5062,16 +5442,36 @@ function textAvatarStyle(index: unknown) {
               <span class="material-symbols-rounded" aria-hidden="true">help</span>
             </button>
             <MapTasteControl ref="tasteControl" :trip-id="tripId" :bbox="placeDiscoveryBbox" :user-id="currentUserId" @places="tastePlaces = $event" @select="selectTastePlace" />
+            <div ref="nearbyMenu" class="nearby-menu" @keydown.esc.stop="closeNearbyList" @focusout="!nearbyMenu?.contains($event.relatedTarget as Node | null) && closeNearbyList()">
             <button
               type="button"
               :class="['nearby-toggle', { active: nearbyOn }]"
               :aria-pressed="nearbyOn"
-              :disabled="itinerary.mutating.value"
-              @click="nearbyOn = !nearbyOn"
+              :disabled="panelBusy"
+              @click="closeNearbyList(); nearbyOn = !nearbyOn"
             >
               <span class="material-symbols-rounded" aria-hidden="true">travel_explore</span>
               주변 여행지
             </button>
+            <button class="nearby-list-toggle" aria-label="주변 여행지 목록" :aria-expanded="nearbyListOpen" aria-controls="nearby-results" type="button" @click="toggleNearbyList">
+              <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
+            </button>
+            <section v-if="nearbyListOpen" id="nearby-results" class="nearby-results" aria-label="주변 여행지 목록">
+              <h3>주변 여행지 <small>{{ routeNearbyPlaces.length }}곳</small></h3>
+              <p>{{ visibleMapRoutes.length ? '여행 경로 근처에서 찾았어요.' : '현재 지도에서 찾은 장소예요.' }}</p>
+              <p v-if="routeNearbyLoading" role="status">주변 여행지를 찾고 있어요.</p>
+              <p v-else-if="!routeNearbyPlaces.length">{{ routeNearbyError || '지도를 옮겨 다른 지역을 살펴보세요.' }}</p>
+              <button v-for="place in routeNearbyPlaces" :key="place.provider + place.externalPlaceId" type="button"
+                @mouseenter="previewDiscoveredPlace(place)" @mouseleave="previewDiscoveredPlace(null)"
+                @focus="previewDiscoveredPlace(place)" @blur="previewDiscoveredPlace(null)"
+                @click="closeNearbyList(); selectNearbyMapPlace(place.provider, place.externalPlaceId)">
+                <img v-if="placeGallery(place)[0]" :src="placeGallery(place)[0]" alt="" loading="lazy" />
+                <span v-else class="material-symbols-rounded">landscape</span>
+                <span><b>{{ place.placeName }}</b><small>{{ place.address }}</small></span>
+                <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
+              </button>
+            </section>
+            </div>
             <div v-if="showVoteAction" class="trip-vote-control">
               <button
                 type="button"
@@ -5092,9 +5492,9 @@ function textAvatarStyle(index: unknown) {
               </button>
               <div v-if="mapThemeOpen" id="map-theme-options" class="map-theme-popover">
                 <fieldset>
-                  <legend>테마</legend>
+                  <legend>지도 테마</legend>
                   <label v-for="theme in MAP_THEMES" :key="theme.value" :class="{ selected: mapTheme === theme.value }" @pointerdown.prevent @click.prevent="selectMapTheme(theme.value)">
-                    <span class="map-theme-swatch" :style="{ background: theme.color }" aria-hidden="true"></span>
+                    <span class="map-theme-swatch" :data-theme="theme.value" :style="{ background: theme.color }" aria-hidden="true"></span>
                     <span>{{ theme.label }}</span>
                     <input type="radio" name="map-theme" :value="theme.value" :checked="mapTheme === theme.value" @change="selectMapTheme(theme.value)" />
                   </label>
@@ -5104,7 +5504,7 @@ function textAvatarStyle(index: unknown) {
             <TripSettingsButton label="관리" variant="chip" @click="() => openTripManagement()" />
             </div>
           </div>
-          <a v-if="!isLeftSidebarOpen" href="/my-trips" class="route-back-link" aria-label="내 여행으로 돌아가기" @click.prevent="router.push('/my-trips')"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>내 여행</a>
+          <a v-if="!isLeftSidebarOpen" href="/my-trips" class="route-back-link trip-sidebar-back" aria-label="내 여행으로 돌아가기" @click.prevent="router.push('/my-trips')"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>내 여행</a>
           <!-- ═══ SIDEBAR ═══ -->
           <aside id="route-itinerary-sidebar" data-tour-section="itinerary" :class="['sidebar', { 'is-hidden': !isLeftSidebarOpen }]" aria-label="여행 일정">
             <span class="sidebar-sheet-handle" aria-hidden="true"></span>
@@ -5119,8 +5519,8 @@ function textAvatarStyle(index: unknown) {
             >
               <span class="material-symbols-rounded" aria-hidden="true">chevron_left</span>
             </button>
-            <div class="sidebar-content">
-              <div class="trip-sidebar-summary">
+            <div class="sidebar-content" :class="{ 'showing-search': isSearchPanelOpen }">
+              <div class="trip-sidebar-summary" :inert="isSearchPanelOpen">
                 <a v-show="!isSearchPanelOpen" href="/my-trips" class="trip-sidebar-back" @click.prevent="router.push('/my-trips')"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>내 여행</a>
                 <h1 data-no-translate class="trip-sidebar-title" :title="trip.title">{{ trip.title }}</h1>
                 <div class="trip-sidebar-meta">
@@ -5135,7 +5535,7 @@ function textAvatarStyle(index: unknown) {
                 </div>
               </div>
               <!-- Day tabs -->
-              <div class="day-tabs-container" :class="{ compact: dayPlans.length <= 4 }">
+              <div class="day-tabs-container" :inert="isSearchPanelOpen" :class="{ compact: dayPlans.length <= 4 }">
                 <button class="day-scroll-btn prev" type="button" aria-label="이전 일차" @click="scrollDayTabs('prev')">
                   <span class="material-symbols-rounded">chevron_left</span>
                 </button>
@@ -5173,7 +5573,7 @@ function textAvatarStyle(index: unknown) {
 
 
               <!-- Itinerary -->
-              <div class="itinerary" data-sidebar-itinerary ref="itineraryRef">
+              <div class="itinerary" :inert="isSearchPanelOpen" data-sidebar-itinerary ref="itineraryRef">
                 <LoadingState v-if="itinerary.loading.value" />
                 <ErrorState
                   v-else-if="itineraryLoadError"
@@ -5302,35 +5702,46 @@ function textAvatarStyle(index: unknown) {
                 </div>
 
                 <Transition name="custom-form-slide">
-                  <div class="custom-schedule-form" id="custom-schedule-form" v-if="showCustomForm">
-                    <div class="custom-form-field">
-                      <label class="form-label">
-                        <span class="form-label-text">일정명</span>
-                        <input class="field" type="text" id="inline-custom-title" placeholder="예: 점심 식사, 자유 시간" v-model="customTitle">
-                      </label>
+                  <form v-if="showCustomForm" class="custom-schedule-form" id="custom-schedule-form"
+                    aria-labelledby="custom-heading" @submit.prevent="submitCustomSchedule" @keydown.esc.stop="collapseCustomSchedule">
+                    <div class="custom-heading">
+                      <span class="material-symbols-rounded" aria-hidden="true">edit_note</span>
+                      <strong id="custom-heading">커스텀 일정 추가</strong>
+                      <button type="button" aria-label="커스텀 일정 입력 닫기" @click="collapseCustomSchedule">
+                        <span class="material-symbols-rounded" aria-hidden="true">close</span>
+                      </button>
                     </div>
-                    <div class="custom-form-field">
-                      <label class="form-label">
-                        <span class="form-label-text">방문 일차</span>
-                        <select class="field" id="inline-custom-day" v-model="customDay">
-                          <option v-for="day in dayPlans" :key="day.id" :value="day.day">{{ dayPlanLabel(day) }}</option>
-                        </select>
-                      </label>
+                    <label for="inline-custom-title">일정명</label>
+                    <input ref="customInput" id="inline-custom-title" v-model="customTitle" type="text"
+                      autocomplete="off" placeholder="일정 이름을 입력하세요" :disabled="itinerary.mutating.value">
+                    <div class="custom-presets" role="group" aria-label="일정명 빠른 입력">
+                      <button v-for="name in ['점심 식사', '자유 시간', '이동', '체크인']" :key="name"
+                        type="button" :aria-pressed="customTitle === name" :disabled="itinerary.mutating.value"
+                        @click="customTitle = name; customInput?.focus()">{{ name }}</button>
                     </div>
-                    <button type="button" class="btn primary" id="inline-custom-submit" style="width:100%;margin-top:12px;" :disabled="itinerary.mutating.value || !customTitle.trim()" @click="submitCustomSchedule">
-                      <span class="material-symbols-rounded" style="font-size:18px;">add_circle</span>
-                      일정 추가하기
+                    <label for="inline-custom-day">방문 일차</label>
+                    <div class="custom-day">
+                      <span class="material-symbols-rounded" aria-hidden="true">calendar_today</span>
+                      <select id="inline-custom-day" v-model="customDay" :disabled="itinerary.mutating.value">
+                        <option v-for="day in dayPlans" :key="day.id" :value="day.day">{{ dayPlanLabel(day) }}</option>
+                      </select>
+                      <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
+                    </div>
+                    <p v-if="customError" role="alert">{{ customError }}</p>
+                    <button type="submit" id="inline-custom-submit" :disabled="itinerary.mutating.value || !customTitle.trim() || !dayPlans.length">
+                      {{ itinerary.mutating.value ? '추가 중…' : '일정 추가하기' }}
                     </button>
-                  </div>
+                  </form>
                 </Transition>
 
-                <button v-if="!isSearchPanelOpen" class="add-stop-dashed" type="button" :disabled="dayPlans.length === 0 || itinerary.mutating.value" @click="openSearchPanel">
+                <button v-if="!isSearchPanelOpen" class="add-stop-dashed" type="button" :disabled="dayPlans.length === 0 || panelBusy" @click="openSearchPanel">
                   <span class="material-symbols-rounded" aria-hidden="true">add</span>
                   <span>일정 추가</span>
                 </button>
-                <button v-else :class="['add-stop-dashed', 'search-panel-custom-trigger', { 'is-close': showCustomForm }]" :aria-expanded="showCustomForm" type="button" @click="showCustomForm = !showCustomForm">
+                <button v-else v-show="!showCustomForm" ref="customTrigger" class="add-stop-dashed search-panel-custom-trigger"
+                  aria-controls="custom-schedule-form" :aria-expanded="showCustomForm" type="button" @click="openCustomScheduleForm">
                   <span class="material-symbols-rounded" aria-hidden="true">edit_note</span>
-                  <span>{{ showCustomForm ? '커스텀 일정 입력 닫기' : '커스텀 일정 추가' }}</span>
+                  <span>커스텀 일정 추가</span>
                 </button>
                 <div class="add-stop-popover" id="add-stop-popover">
                   <button class="popover-item" type="button" @click="openSearchPanel">
@@ -5373,7 +5784,7 @@ function textAvatarStyle(index: unknown) {
           </aside>
 
           <button
-            v-if="isRouteOverlayLayout && (isLeftSidebarOpen || !isRouteUtilityCollapsed)"
+            v-if="isRouteOverlayLayout && (isLeftSidebarOpen || !isRouteUtilityCollapsed || isDetailbarOpen)"
             class="route-panel-backdrop"
             type="button"
             aria-label="열린 패널 닫기"
@@ -5395,13 +5806,14 @@ function textAvatarStyle(index: unknown) {
 				<span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
 			</button>
 			<button
-				v-if="isRouteUtilityCollapsed"
-				class="route-utility-restore"
+				v-if="isRouteUtilityCollapsed && !isDetailbarOpen"
+                ref="detailRestore"
+                class="route-utility-restore"
 				type="button"
-				aria-label="우측 패널 열기"
-				aria-controls="route-utility-sidebar"
+				:aria-label="detailFolded ? '관광지 상세 다시 열기' : '우측 패널 열기'"
+                :aria-controls="detailFolded ? 'route-place-detail' : 'route-utility-sidebar'"
 				aria-expanded="false"
-				title="우측 패널 열기"
+				:title="detailFolded ? '관광지 상세 다시 열기' : '우측 패널 열기'"
 				@click="toggleRouteUtilityCollapsed"
 			>
 				<span class="material-symbols-rounded" aria-hidden="true">chevron_left</span>
@@ -5410,7 +5822,7 @@ function textAvatarStyle(index: unknown) {
 				ref="itineraryMapRef"
 				:stops="mapStops"
                 :hovered-stop-id="hoveredStopId"
-                :panel-offset="isRouteOverlayLayout ? 0 : ((isLeftSidebarOpen ? 360 : 0) - (isRouteUtilityCollapsed ? 0 : 380)) / 2"
+                :panel-offset="isRouteOverlayLayout ? 0 : ((isLeftSidebarOpen ? 360 : 0) - (isRouteUtilityCollapsed && !isDetailbarOpen ? 0 : 380)) / 2"
 				:routes="visibleMapRoutes"
 				:route-display="routeState"
               :card-display="cardState"
@@ -5432,6 +5844,7 @@ function textAvatarStyle(index: unknown) {
               :selected-map-object-id="selectedMapObjectId"
               :deleting-map-object="itinerary.mutating.value || deletingMapObject"
               @map-object-delete="deleteSelectedMapObject"
+              @read-note="readMapNote"
               :map-object-placement="mapObjectPlacement"
               :map-object-epoch="mapObjectEpoch"
               :drawings-visible="drawingOn"
@@ -5484,10 +5897,12 @@ function textAvatarStyle(index: unknown) {
                 @click="selectedStickerCode = sticker.code"
               >
                 <img :src="stickerHref(sticker.code) ?? undefined" alt="" aria-hidden="true">
+                {{ sticker.label }}
               </button>
               <span class="map-sticker-help">지도에서 놓을 위치를 선택하세요</span>
             </div>
 
+            <div v-if="placingStickyId" class="sticky-prompt" role="status">지도를 눌러 메모를 붙이세요 <button @click="placingStickyId = null">취소</button></div>
             <div v-if="mapViewport.loading.value" class="map-viewport-status" role="status">
               지도 범위를 동기화하는 중
             </div>
@@ -5674,52 +6089,38 @@ function textAvatarStyle(index: unknown) {
           </div>
 
           <!-- detailbar -->
-          <aside :class="['detailbar', { 'is-hidden': !isDetailbarOpen }]" ref="detailbarRef">
-            <button class="icon-btn detailbar-close" type="button" aria-label="관광지 상세 닫기" @click="closeDetailbar">
-              <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
-              <span class="detailbar-close-label">뒤로가기</span>
+          <aside id="route-place-detail" :class="['detailbar', { 'is-hidden': !isDetailbarOpen }]" aria-label="관광지 상세" :inert="!isDetailbarOpen" @keydown.esc.stop="closeDetailbar">
+            <button v-if="isDetailbarOpen" ref="detailCollapse" type="button" class="route-utility-toggle detail-collapse"
+              aria-label="우측 패널 접기" aria-controls="route-place-detail" aria-expanded="true" title="우측 패널 접기"
+              @click="toggleRouteUtilityCollapsed">
+              <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
             </button>
-            <div class="detailbar-scroll" v-if="selectedPlace">
-              <!-- Header -->
-              <div class="detailbar-header-info" style="padding-bottom: 0px; padding-top: 0px;">
+            <div class="place-toolbar">
+              <button class="detailbar-close" type="button" aria-label="관광지 상세 닫기" @click="closeDetailbar">
+                <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>뒤로가기
+              </button>
+              <span v-if="selectedPlace?.category" class="detailbar-category-pill">{{ selectedPlace.category }}</span>
+            </div>
+            <div class="detailbar-scroll" v-if="selectedPlace" ref="detailScroll">
+              <div v-if="detailPhoto" class="detailbar-gallery" role="group" aria-label="장소 사진"
+                @keydown.left.prevent="stepDetailPhoto(-1)" @keydown.right.prevent="stepDetailPhoto(1)">
+                <img class="detailbar-hero" :key="detailPhoto" :alt="selectedPlace.title" :src="detailPhoto" @error="skipBrokenPhoto">
+                <template v-if="detailPhotos.length > 1">
+                  <button v-for="dir in [-1, 1]" :key="dir" type="button" class="photo-step"
+                    :aria-label="dir < 0 ? '이전 사진' : '다음 사진'" @click="stepDetailPhoto(dir)">
+                    <span class="material-symbols-rounded" aria-hidden="true">{{ dir < 0 ? 'chevron_left' : 'chevron_right' }}</span>
+                  </button>
+                  <span class="photo-counter" aria-live="polite">{{ detailPhotoIndex + 1 }} / {{ detailPhotos.length }}</span>
+                </template>
+              </div>
+              <div class="detailbar-header-info">
                 <h2 data-no-translate class="detailbar-main-title">{{ selectedPlace.title }}</h2>
                 <div v-if="selectedPlace.location" class="detailbar-address-row">
-                  <span class="material-symbols-rounded">location_on</span>
+                  <span class="material-symbols-rounded" aria-hidden="true">location_on</span>
                   <span data-no-translate>{{ selectedPlace.location }}</span>
-                </div>
-              </div>
-
-              <!-- Description -->
-              <div class="detailbar-desc-section">
-                <h3 class="detailbar-section-title">장소 소개</h3>
-                <p class="detailbar-desc-text" :class="{ 'is-expanded': descriptionExpanded }">
-                  <template v-if="selectedPlace.description">{{ displayedDescription }}{{ canExpandDescription && !descriptionExpanded ? '…' : '' }}</template>
-                  <template v-else>상세 설명이 제공되지 않았습니다.</template>
-                </p>
-                <button
-                  v-if="canExpandDescription"
-                  type="button"
-                  class="detailbar-desc-toggle"
-                  :aria-expanded="descriptionExpanded"
-                  @click="descriptionExpanded = !descriptionExpanded"
-                >
-                  {{ descriptionExpanded ? '접기' : '더보기' }}
-                  <span class="material-symbols-rounded">{{ descriptionExpanded ? 'expand_less' : 'expand_more' }}</span>
-                </button>
-              </div>
-
-              <!-- Gallery -->
-              <div class="detailbar-gallery" v-if="selectedPlace.image" style="margin-bottom: 0px;">
-                <h3 class="detailbar-section-title">사진</h3>
-                <div class="detailbar-hero-wrapper">
-                  <img class="detailbar-hero" :alt="selectedPlace.title" :src="detailbarMainImg || selectedPlace.image">
-                </div>
-                <div class="detailbar-thumbs" v-if="selectedPlace.photos?.length">
-                  <div v-for="(t, idx) in selectedPlace.photos" :key="idx"
-                    :class="['detailbar-thumb-item', { active: detailbarMainImg === t }]"
-                    @click="setDetailbarMainImg(t)">
-                    <img :src="t" :alt="selectedPlace.title">
-                  </div>
+                  <button type="button" aria-label="주소 복사" @click="copyDetailAddress">
+                    <span class="material-symbols-rounded" aria-hidden="true">content_copy</span>복사
+                  </button>
                 </div>
               </div>
 
@@ -5738,54 +6139,30 @@ function textAvatarStyle(index: unknown) {
                 </span>
               </div>
 
-              <!-- Quick Info -->
-              <div class="detailbar-info-card">
-                <h4 class="section-title">이용 안내</h4>
-                <div class="detailbar-info-grid">
-                  <div class="info-item">
-                    <span class="icon-wrap"><span class="material-symbols-rounded">schedule</span></span>
-                    <div class="info-content">
-                      <span class="label">이용시간</span>
-                      <strong class="value">{{ selectedPlace.accessibility?.openingHours || '-' }}</strong>
-                    </div>
+              <section v-if="detailFacts.length || detailFacilities.length" class="detailbar-info-card">
+                <h3 class="detailbar-section-title">이용 안내</h3>
+                <dl v-if="detailFacts.length" class="place-facts">
+                  <div v-for="fact in detailFacts" :key="fact.icon">
+                    <dt><span class="material-symbols-rounded" aria-hidden="true">{{ fact.icon }}</span>{{ fact.label }}</dt>
+                    <dd>{{ fact.value }}</dd>
                   </div>
-                  <div class="info-item">
-                    <span class="icon-wrap"><span class="material-symbols-rounded">event_busy</span></span>
-                    <div class="info-content">
-                      <span class="label">쉬는날</span>
-                      <strong class="value">{{ selectedPlace.accessibility?.closedDays || '-' }}</strong>
-                    </div>
-                  </div>
-                  <div class="info-item">
-                    <span class="icon-wrap"><span class="material-symbols-rounded">local_parking</span></span>
-                    <div class="info-content">
-                      <span class="label">주차시설</span>
-                      <strong class="value">{{ selectedPlace.accessibility ? parkingTypeLabel(selectedPlace.accessibility.parkingType) : '-' }}</strong>
-                    </div>
-                  </div>
-                </div>
-                <div class="detailbar-acc-row">
-                  <div
-                    v-for="item in accessibilityItems"
-                    :key="item.flag"
-                    :class="['acc-pill', accessibilityState(selectedPlace.accessibility, item.flag).className]"
-                  >
-                    <span class="material-symbols-rounded">{{ item.icon }}</span>
-                    <span>{{ item.label }} {{ accessibilityState(selectedPlace.accessibility, item.flag).suffix }}</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Secondary Info -->
-              <div class="detailbar-sec-info" v-if="selectedPlace.contact">
-                <div class="detailbar-sec-row" v-if="selectedPlace.contact">
-                  <span class="label">
-                    <span class="material-symbols-rounded" style="font-size: 16px; margin-right: 4px; vertical-align: middle;">phone</span>
-                    전화번호
+                </dl>
+                <div v-if="detailFacilities.length" class="detailbar-acc-row">
+                  <span v-for="item in detailFacilities" :key="item.flag" :class="['acc-pill', item.className]">
+                    <span class="material-symbols-rounded" aria-hidden="true">{{ item.icon }}</span>
+                    {{ item.label }} {{ item.suffix }}
                   </span>
-                  <span class="value">{{ selectedPlace.contact }}</span>
                 </div>
-              </div>
+              </section>
+              <section v-if="selectedPlace.description" class="detailbar-desc-section">
+                <h3 class="detailbar-section-title">장소 소개</h3>
+                <p id="place-description" class="detailbar-desc-text">{{ displayedDescription }}{{ canExpandDescription && !descriptionExpanded ? '…' : '' }}</p>
+                <button v-if="canExpandDescription" type="button" class="detailbar-desc-toggle"
+                  :aria-expanded="descriptionExpanded" aria-controls="place-description" @click="descriptionExpanded = !descriptionExpanded">
+                  {{ descriptionExpanded ? '접기' : '더보기' }}
+                  <span class="material-symbols-rounded" aria-hidden="true">{{ descriptionExpanded ? 'expand_less' : 'expand_more' }}</span>
+                </button>
+              </section>
             </div>
             <div v-if="selectedPlace?.place" class="detailbar-action-row">
               <div class="detailbar-reaction-row" :class="{ 'has-active-reaction': selectedPlaceReaction }">
@@ -5847,7 +6224,7 @@ function textAvatarStyle(index: unknown) {
                   @click="reactToSelectedPlace('NOPE')"
                 >
                   <span class="detailbar-reaction-label detailbar-reaction-label--default">
-                    <span class="material-symbols-rounded">{{ selectedPlaceReaction === 'NOPE' ? 'thumb_down' : 'thumb_down_off_alt' }}</span>
+                    <span class="material-symbols-rounded" aria-hidden="true">thumb_down</span>
                     싫어요
                   </span>
                   <span v-if="selectedPlaceReaction === 'NOPE'" class="detailbar-reaction-label detailbar-reaction-label--remove">
@@ -5885,6 +6262,7 @@ function textAvatarStyle(index: unknown) {
           <!-- ═══ ROUTE UTILITY SIDEBAR ═══ -->
           <aside id="route-utility-sidebar" data-tour-section="collaboration" :class="['route-utility-sidebar', `route-utility-sidebar--${activeRoutePanel}`, { 'is-collapsed': isRouteUtilityCollapsed }]" aria-label="여행 협업 도구" :aria-hidden="isRouteUtilityCollapsed || isDetailbarOpen" :inert="isRouteUtilityCollapsed || isDetailbarOpen">
             <button
+              v-show="!isDetailbarOpen"
               class="route-utility-toggle"
               type="button"
               aria-controls="route-utility-sidebar"
@@ -5898,8 +6276,9 @@ function textAvatarStyle(index: unknown) {
             <div class="route-utility-content">
             <div class="workspace-heading">
               <img v-if="activeRoutePanel === 'ai'" :src="aiProfileImage" alt="" />
-              <span v-else class="material-symbols-rounded" aria-hidden="true">{{ activeRoutePanel === 'chat' ? 'forum' : activeRoutePanel === 'memo' ? 'edit_note' : 'checklist' }}</span>
+              <WorkspaceIcon v-else :name="activeRoutePanel" />
               <h2>{{ workspaceTitles[activeRoutePanel] }}</h2>
+              <span v-if="activeRoutePanel === 'memo'" class="workspace-count">{{ filteredNotes.length }}개</span>
               <span v-if="activeRoutePanel === 'chat'" class="workspace-count">{{ mapPresenceMembers.filter(m => m.online).length }}명 접속 중</span>
               <span v-if="activeRoutePanel === 'todo'" class="workspace-count">{{ completedTodoCount }} / {{ currentTodos.length }} 완료</span>
             </div>
@@ -5913,7 +6292,7 @@ function textAvatarStyle(index: unknown) {
                 aria-controls="ai-chat-panel"
                 @click="togglePanel('ai')"
               >
-                <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
+                <WorkspaceIcon name="ai" />
                 <span>AI</span>
               </button>
               <button
@@ -5925,7 +6304,7 @@ function textAvatarStyle(index: unknown) {
                 aria-controls="trip-chat-panel"
                 @click="togglePanel('chat')"
               >
-                <span class="material-symbols-rounded" aria-hidden="true">forum</span>
+                <WorkspaceIcon name="chat" />
                 <span>채팅</span>
               </button>
               <button
@@ -5938,7 +6317,7 @@ function textAvatarStyle(index: unknown) {
                 aria-controls="memo-panel"
                 @click="togglePanel('memo')"
               >
-                <span class="material-symbols-rounded" aria-hidden="true">sticky_note_2</span>
+                <WorkspaceIcon name="memo" />
                 <span>메모</span>
               </button>
               <button
@@ -5951,7 +6330,7 @@ function textAvatarStyle(index: unknown) {
                 aria-controls="todo-panel"
                 @click="togglePanel('todo')"
               >
-                <span class="material-symbols-rounded" aria-hidden="true">playlist_add_check</span>
+                <WorkspaceIcon name="todo" />
                 <span>할 일</span>
               </button>
             </div>
@@ -5972,16 +6351,17 @@ function textAvatarStyle(index: unknown) {
                 <div v-if="msg.role === 'ASSISTANT' || msg.role === 'TOOL'" class="ai-message-avatar ai-assistant-avatar">
                   <img :src="aiProfileImage" alt="" />
                 </div>
-                <div class="ai-message-bubble" style="white-space:pre-wrap">{{ msg.content }}</div>
+                <div class="ai-message-bubble" :class="{ 'thinking': msg.pendingForMessageId }" style="white-space:pre-wrap">{{ msg.content }}</div>
               </div>
               <section v-if="!conversationLoading && aiMessages.length === 0" class="ai-welcome" aria-labelledby="ai-welcome-title">
-                <div class="ai-welcome-icon" aria-hidden="true"><span class="material-symbols-rounded">auto_awesome</span></div>
+                <div class="ai-welcome-icon" aria-hidden="true"><img :src="aiProfileImage" alt=""></div>
                 <h3 id="ai-welcome-title">여행 계획, 무엇부터 도와드릴까요?</h3>
                 <p>일정을 살펴보고 장소를 찾거나, 준비물과 이동 동선까지 함께 계획할 수 있어요.</p>
                 <div class="ai-welcome-actions" aria-label="AI 주요 기능">
-                  <button v-for="category in aiGuideCategories.slice(0, 4)" :key="category.id" type="button" @click="openAiGuide(category.id)">
-                    <span class="material-symbols-rounded" aria-hidden="true">{{ category.icon }}</span>
-                    <span>{{ category.label }}</span>
+                  <button v-for="category in aiGuideCategories.slice(0, 2)" :key="category.id" type="button" @click="selectAiPrompt(category.examples[category.id === 'places' ? 1 : 0])">
+                    <WorkspaceIcon :name="category.id" />
+                    <span>{{ category.id === 'places' ? '지도 주변 취향 맞춤 추천' : '우리 일정 한눈에 보기' }}</span>
+                    <WorkspaceIcon name="insert" />
                   </button>
                 </div>
                 <button class="ai-welcome-more" type="button" @click="openAiGuide()">
@@ -5991,23 +6371,20 @@ function textAvatarStyle(index: unknown) {
               </section>
             </div>
 
-            <section v-if="aiGuideOpen" id="ai-feature-guide" class="ai-feature-guide" aria-label="AI 기능 안내">
+            <button v-if="!aiChatPinnedToBottom" class="jump-latest" @click="jumpToLatest('ai')">최근 답변 ↓</button>
+            <section v-if="aiGuideOpen" :key="activeAiGuide.id" id="ai-feature-guide" @keydown.esc.stop="aiGuideOpen = false" class="ai-feature-guide" aria-label="AI 기능 안내">
               <div class="ai-feature-guide-header">
-                <strong>AI로 이런 일을 할 수 있어요</strong>
+                <strong><WorkspaceIcon :name="activeAiGuide.id" /> {{ activeAiGuide.label }} 예시</strong>
                 <button type="button" aria-label="기능 안내 닫기" @click="aiGuideOpen = false">
                   <span class="material-symbols-rounded" aria-hidden="true">close</span>
                 </button>
               </div>
               <div class="ai-feature-guide-content">
-                <p>{{ activeAiGuide.description }}</p>
-                <p v-if="activeAiGuide.note" class="ai-feature-guide-note">
-                  <span class="material-symbols-rounded" aria-hidden="true">info</span>
-                  {{ activeAiGuide.note }}
-                </p>
+                <p>예시를 선택한 뒤 내용을 수정하고 보내세요.</p>
                 <div class="ai-feature-guide-examples">
                   <button v-for="example in activeAiGuide.examples" :key="example" type="button" @click="selectAiPrompt(example)">
                     <span>{{ example }}</span>
-                    <span class="material-symbols-rounded" aria-hidden="true">north_west</span>
+                    <WorkspaceIcon name="insert" />
                   </button>
                 </div>
               </div>
@@ -6030,13 +6407,19 @@ function textAvatarStyle(index: unknown) {
                 aria-controls="ai-feature-guide"
                 :aria-expanded="aiGuideOpen && activeAiGuideCategory === category.id"
                 :class="{ active: aiGuideOpen && activeAiGuideCategory === category.id }"
+                :title="category.description"
                 @click="toggleAiGuideCategory(category.id)"
+                @keydown.esc.stop="aiGuideOpen = false"
               >
-                <span class="material-symbols-rounded" aria-hidden="true">{{ category.icon }}</span>
+                <WorkspaceIcon :name="category.id" />
                 {{ category.label }}
               </button>
             </div>
 
+            <div v-if="previousAiDraft !== null" class="prompt-preview">
+              <span>예시를 입력했어요</span>
+              <button type="button" @click="undoAiExample">되돌리기</button>
+            </div>
             <div class="ai-chat-input-row">
               <!-- Voice wave container (hidden by default) -->
               <div class="voice-wave-container" id="ai-chat-voice-wave" style="display:none;">
@@ -6048,9 +6431,9 @@ function textAvatarStyle(index: unknown) {
                 <span class="voice-wave-text">듣고 있습니다...</span>
               </div>
               <div class="route-send-box">
-                <input ref="aiChatInputRef" type="text" id="ai-chat-input" aria-label="AI 가이드에게 질문하기" placeholder="AI에게 일정에 관해 물어보세요." v-model="aiMessage" @keydown.enter="sendAiMessage" @keydown.esc="aiGuideOpen = false" />
-                <button id="ai-chat-send-btn" aria-label="AI에게 보내기" class="btn primary compact-send-btn" type="button" @click="sendAiMessage">
-                  <span class="material-symbols-rounded">send</span>
+                <textarea ref="aiChatInputRef" rows="1" id="ai-chat-input" aria-label="AI 가이드에게 질문하기" placeholder="AI에게 일정에 관해 물어보세요." v-model="aiMessage" @input="previousAiDraft = null" @keydown.enter="handleAiEnter" @keydown.esc="aiGuideOpen = false" />
+                <button id="ai-chat-send-btn" :disabled="!aiMessage.trim() || conversationLoading || aiSending" aria-label="AI에게 보내기" class="btn primary compact-send-btn" type="button" @click="sendAiMessage">
+                  <WorkspaceIcon name="send" />
                 </button>
               </div>
             </div>
@@ -6068,25 +6451,27 @@ function textAvatarStyle(index: unknown) {
                 <span>{{ conversationError }}</span>
                 <button type="button" class="btn ghost" style="font-size:11px;padding:4px 8px;min-height:0;height:auto" @click="loadConversations">다시 시도</button>
               </div>
-              <p v-if="!conversationLoading && !conversationError && !chatMessages.length" class="workspace-empty">첫 메시지로 여행 이야기를 시작해 보세요.</p>
+              <p v-if="!conversationLoading && !conversationError && !chatMessages.length" class="workspace-empty"><WorkspaceIcon name="chat" /><strong>여행 멤버와 이야기해 보세요</strong>만날 시간이나 가고 싶은 곳을 공유해 보세요.</p>
               <div v-for="msg in chatMessages" :key="msg.id" :class="['ai-message', msg.sender.id === currentUserId ? 'user' : 'assistant']">
-                <div class="ai-message-avatar trip-chat-avatar">
+                <div v-if="msg.sender.id !== currentUserId" class="ai-message-avatar trip-chat-avatar">
                   <img v-if="msg.sender.profileImageUrl" :src="msg.sender.profileImageUrl" :alt="msg.sender.displayName" />
                   <template v-else>{{ msg.sender.displayName.charAt(0) }}</template>
                 </div>
-                <div class="ai-message-bubble">
+                <div class="chat-entry">
                   <strong v-if="msg.sender.id !== currentUserId" style="display:block;font-size:11px;margin-bottom:3px">{{ msg.sender.displayName }}</strong>
-                  <span style="white-space:pre-wrap">{{ msg.deletedAt ? '삭제된 메시지입니다.' : msg.content }}</span>
+                  <div class="ai-message-bubble" style="white-space:pre-wrap">{{ msg.deletedAt ? '삭제된 메시지입니다.' : msg.content }}</div>
+                  <time :datetime="msg.createdAt">{{ messageTime(msg.createdAt) }}</time>
                 </div>
               </div>
-              <p v-if="!conversationLoading && chatMessages.length === 0" class="text-sm text-muted">여행 멤버에게 첫 메시지를 보내보세요.</p>
+
             </div>
 
+            <button v-if="!tripChatPinnedToBottom" class="jump-latest" @click="jumpToLatest('chat')">최근 메시지 ↓</button>
             <div class="ai-chat-input-row">
               <div class="route-send-box">
-                <input type="text" id="trip-chat-input" aria-label="여행방 메시지 입력" placeholder="여행 멤버에게 메시지를 보내세요." v-model="aiMessage" @keydown.enter="sendAiMessage" />
-                <button id="trip-chat-send-btn" aria-label="메시지 보내기" class="btn primary compact-send-btn" type="button" @click="sendAiMessage">
-                  <span class="material-symbols-rounded">send</span>
+                <input type="text" id="trip-chat-input" aria-label="여행방 메시지 입력" placeholder="여행 멤버에게 메시지를 보내세요." v-model="chatDraft" @keydown.enter="!$event.isComposing && sendAiMessage" />
+                <button id="trip-chat-send-btn" :disabled="!chatDraft.trim() || conversationLoading || chatSending" aria-label="메시지 보내기" class="btn primary compact-send-btn" type="button" @click="sendAiMessage">
+                  <WorkspaceIcon name="send" />
                 </button>
               </div>
             </div>
@@ -6094,45 +6479,94 @@ function textAvatarStyle(index: unknown) {
 
           <!-- ═══ MEMO PANEL ═══ -->
           <div id="memo-panel" :class="['floating-panel', 'memo-panel', { show: isMemoOpen }]">
-            <!-- 일차별 태그(탭) 필터 -->
-            <div class="panel-tabs" id="memo-day-tags">
+            <div class="panel-tabs" id="memo-day-tags" aria-label="메모 일차 필터">
               <button v-for="tag in dayTagLabels" :key="tag" type="button"
                 :class="['panel-tab-tag', { 'active-memo': activeMemoDay === tag }]"
-                :disabled="memoLoading"
+                :disabled="memoLoading || stickyBusy" :aria-pressed="activeMemoDay === tag"
                 @click="switchMemoDay(tag)">{{ tag }}</button>
             </div>
-            <!-- 미니 포맷 툴바 -->
-            <div class="memo-toolbar">
-              <button type="button" class="toolbar-btn" title="굵게" aria-label="굵게" :disabled="memoLoading" @click="formatMemo('bold')"><span class="material-symbols-rounded">format_bold</span></button>
-              <button type="button" class="toolbar-btn" title="기울임" aria-label="기울임" :disabled="memoLoading" @click="formatMemo('italic')"><span class="material-symbols-rounded">format_italic</span></button>
-              <button type="button" class="toolbar-btn" title="밑줄" aria-label="밑줄" :disabled="memoLoading" @click="formatMemo('underline')"><span class="material-symbols-rounded">format_underlined</span></button>
-              <button type="button" class="toolbar-btn" title="취소선" aria-label="취소선" :disabled="memoLoading" @click="formatMemo('strike')"><span class="material-symbols-rounded">format_strikethrough</span></button>
-              <div class="toolbar-divider"></div>
-              <button type="button" class="toolbar-btn" title="글머리 기호" aria-label="글머리 기호" :disabled="memoLoading" @click="formatMemo('bullet')"><span class="material-symbols-rounded">format_list_bulleted</span></button>
-              <button type="button" class="toolbar-btn" title="번호 매기기" aria-label="번호 매기기" :disabled="memoLoading" @click="formatMemo('number')"><span class="material-symbols-rounded">format_list_numbered</span></button>
-            </div>
-            <div class="panel-body memo-body">
-              <textarea id="memo-textarea" ref="memoTextarea" placeholder="여행 계획, 팁, 예약 정보 등을 자유롭게 메모해보세요." v-model="memoTextDisplay" :disabled="memoLoading" @input="markMemoDirty"></textarea>
-            </div>
-            <div class="panel-footer memo-footer">
-              <div class="memo-footer-left">
-                <span class="memo-char-count" id="memo-char-count">{{ formatUiText("{0}자", "{0} characters", [memoTextDisplay.length]) }}</span>
-                <span v-if="memoStatus" class="memo-status" role="status">{{ memoStatus }}</span>
-                <button v-if="memoConflict" type="button" class="memo-reload-btn" @click="reloadLatestMemo">
-                  최신 메모 불러오기
-                </button>
-              </div>
-              <div class="memo-footer-actions">
-                <button id="memo-clear-btn" class="btn text-danger-btn memo-action-btn" type="button" :disabled="memoLoading" @click="clearNote">
-                  <span class="material-symbols-rounded">delete</span>
-                  초기화
-                </button>
-                <button id="memo-copy-btn" class="btn primary small memo-action-btn" type="button" :disabled="memoLoading || !memoTextDisplay.trim()" @click="saveNote">
-                  <span class="material-symbols-rounded">save</span>
-                  저장하기
-                </button>
-              </div>
-            </div>
+            <section class="sticky-board" aria-label="여행방 공유 메모">
+              <button v-if="!addingNote" type="button" class="add-note" :disabled="stickyBusy || memoLoading" @click="editSticky(null, true)">
+                <WorkspaceIcon name="add" />노트 추가
+              </button>
+              <span v-if="memoStatus && !memoConflict" class="memo-status" role="status">{{ memoStatus }}</span>
+              <p v-if="!boardCards.length && !memoLoading">노트를 추가한 뒤 지도에서 위치를 골라 붙여 보세요.</p>
+              <article v-for="note in boardCards" :key="note?.id ?? 'draft'" :id="'board-' + (note?.id ?? 'draft')"
+                :style="{backgroundColor: paperColor(!note || editingSticky?.id === note.id ? stickyPaper : note.style?.paper)}">
+                <form v-if="!note || editingSticky?.id === note.id" class="note-composer"
+                  @submit.prevent="writeSticky(editingSticky, 'save')" @keydown.esc.stop="closeNoteTools"
+                  @focusout="!($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node | null) && (noteToolsOpen = false)">
+                  <div class="note-editing">
+                    {{ note ? stickyTag(note) : activeMemoDay }} · {{ note ? '수정 중' : '새 노트' }}
+                    <button type="button" :disabled="stickyBusy || memoLoading" @click="editSticky(null)">취소</button>
+                  </div>
+                  <button :ref="el => noteToolButton = el as HTMLButtonElement" class="note-tools-trigger" type="button" aria-label="메모 꾸미기"
+                    aria-controls="note-tools" :aria-expanded="noteToolsOpen" :disabled="stickyBusy || memoLoading"
+                    title="색상과 서식" @click="noteToolsOpen = !noteToolsOpen">
+                    <span class="material-symbols-rounded" aria-hidden="true">palette</span>
+                  </button>
+                  <textarea id="memo-textarea" :ref="el => memoTextarea = el as HTMLTextAreaElement | null" rows="3" v-model="memoTextDisplay" aria-label="스티키 메모 내용"
+                    :disabled="stickyBusy || memoLoading" @input="markMemoDirty" @focus="noteToolsOpen = false"
+                    placeholder="멤버와 공유할 메모" @keydown.ctrl.enter.prevent="writeSticky(editingSticky, 'save')" />
+                  <button id="memo-copy-btn" type="submit" class="note-save" :aria-label="editingSticky ? '메모 저장' : '메모 추가'"
+                    :disabled="stickyBusy || memoLoading || !memoTextDisplay.trim()">
+                    <span class="material-symbols-rounded" aria-hidden="true">check</span>
+                  </button>
+                  <div v-if="noteToolsOpen" id="note-tools" role="group" aria-label="색상과 서식" class="note-format">
+                    <div v-if="!editingSourceTag" class="paper-options">
+                      <button v-for="(paper, index) in papers" :key="paper.name" type="button" class="paper-color"
+                        :style="{backgroundColor: paper.color}" :aria-label="paper.name" :aria-pressed="stickyPaper === index"
+                        @click="stickyPaper = index; markMemoDirty(); noteToolsOpen = false; memoTextarea?.focus()"></button>
+                    </div>
+                    <div class="memo-toolbar">
+                      <button type="button" class="toolbar-btn" title="굵게" aria-label="굵게" :disabled="memoLoading" @click="formatMemo('bold')"><span class="material-symbols-rounded">format_bold</span></button>
+                      <button type="button" class="toolbar-btn" title="기울임" aria-label="기울임" :disabled="memoLoading" @click="formatMemo('italic')"><span class="material-symbols-rounded">format_italic</span></button>
+                      <button type="button" class="toolbar-btn" title="밑줄" aria-label="밑줄" :disabled="memoLoading" @click="formatMemo('underline')"><span class="material-symbols-rounded">format_underlined</span></button>
+                      <button type="button" class="toolbar-btn" title="취소선" aria-label="취소선" :disabled="memoLoading" @click="formatMemo('strike')"><span class="material-symbols-rounded">format_strikethrough</span></button>
+                      <div class="toolbar-divider"></div>
+                      <button type="button" class="toolbar-btn" title="글머리 기호" aria-label="글머리 기호" :disabled="memoLoading" @click="formatMemo('bullet')"><span class="material-symbols-rounded">format_list_bulleted</span></button>
+                      <button type="button" class="toolbar-btn" title="번호 매기기" aria-label="번호 매기기" :disabled="memoLoading" @click="formatMemo('number')"><span class="material-symbols-rounded">format_list_numbered</span></button>
+                    </div>
+                  </div>
+                  <span v-if="memoConflict" class="memo-status" role="status">{{ memoStatus }}</span>
+                  <button v-if="memoConflict" type="button" class="memo-reload-btn" @click="reloadLatestMemo">최신 메모 불러오기</button>
+                </form>
+                <template v-else>
+                  <div class="note-heading">
+                    <strong>{{ stickyTag(note) === '전체' ? '여행 공통' : stickyTag(note) }}</strong>
+                    <button type="button" class="note-pin" :disabled="stickyBusy || memoLoading"
+                      :aria-label="note.style?.pinned ? '지도에서 떼기' : '지도에 붙이기'"
+                      :title="note.style?.pinned ? '지도에서 떼기' : '지도에 붙이기'"
+                      :class="{ pinned: note.style?.pinned }"
+                      @click="note.style?.pinned ? writeSticky(note, 'unpin') : placeSticky(note)">
+                      <WorkspaceIcon name="pin" />
+                    </button>
+                    <div class="note-options"
+                      @focusout="!($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node | null) && (noteMenuId = null)"
+                      @keydown.esc.stop="noteMenuId = null; ($event.currentTarget as HTMLElement).querySelector('button')?.focus()">
+                      <button type="button" class="note-more" aria-label="메모 더보기" title="메모 더보기"
+                        :aria-expanded="noteMenuId === note.id" @click="toggleNoteMenu(note.id, $event)">
+                        <span class="material-symbols-rounded" aria-hidden="true">more_horiz</span>
+                      </button>
+                      <div v-if="noteMenuId === note.id" class="note-menu" role="group" aria-label="메모 관리">
+                        <button type="button" aria-label="메모 수정" :disabled="stickyBusy || memoLoading" @click="noteMenuId = null; editSticky(note)">
+                          <WorkspaceIcon name="editing" />수정
+                        </button>
+                        <button v-if="!note.style?.sourceNoteId || !note.style.pinned" type="button" aria-label="메모 삭제"
+                          :disabled="stickyBusy || memoLoading" @click="noteMenuId = null; writeSticky(note, 'delete')">
+                          <WorkspaceIcon name="delete" />삭제
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <p :class="{ 'short-note': expandedSticky !== note.id && needsNotePreview(note) }">{{ stickyText(note) }}</p>
+                  <button v-if="needsNotePreview(note)" class="note-expand"
+                    :aria-expanded="expandedSticky === note.id" @click="expandedSticky = expandedSticky === note.id ? '' : note.id">
+                    {{ expandedSticky === note.id ? '접기' : '전문 보기' }}
+                  </button>
+                </template>
+              </article>
+            </section>
           </div>
 
           <!-- ═══ TODO PANEL ═══ -->
@@ -6144,14 +6578,27 @@ function textAvatarStyle(index: unknown) {
                 @click="activeTodoDay = tag">{{ tag }}</button>
             </div>
             <div class="panel-body todo-body">
-              <p v-if="todoError" class="text-sm" style="color:var(--rose)">{{ todoError }}</p>
+              <p v-if="todoError" role="alert" class="text-sm" style="color:var(--rose)">{{ todoError }}</p>
               <p v-else-if="todoLoading && currentTodos.length === 0" class="text-sm text-muted">불러오는 중…</p>
-              <progress v-if="currentTodos.length" class="todo-completion" aria-label="나의 할 일 진행률" :max="currentTodos.length" :value="completedTodoCount" />
-              <p v-else-if="!todoLoading" class="workspace-empty">준비물이나 예약할 일을 아래에 적어 보세요.</p>
+              <section v-if="currentTodos.length" class="todo-summary">
+                <div><strong><span class="todo-percent" aria-live="polite">{{ todoPercent }}%</span>{{ completedTodoCount === currentTodos.length ? '모두 준비했어요!' : '남은 할 일 ' + (currentTodos.length - completedTodoCount) + '개' }}</strong>
+                  <button type="button" :aria-pressed="hideCompleted" @click="hideCompleted = !hideCompleted">{{ hideCompleted ? '완료 포함' : '완료 숨기기' }}</button>
+                </div>
+                <progress class="todo-completion" aria-label="나의 할 일 진행률" :max="currentTodos.length" :value="completedTodoCount" />
+              </section>
+              <div v-else-if="!todoLoading && !todoError" class="workspace-empty">
+                <WorkspaceIcon name="todo" /><strong>여행 준비를 시작해 볼까요?</strong>
+                <p>항목을 골라 내용을 수정하고 추가하세요.</p>
+                <button v-for="task in ['숙소 예약 확인', '교통편 예매', '보조 배터리 챙기기']" :key="task" @click="newTodo = task; todoInput?.focus()">+ {{ task }}</button>
+              </div>
               <ul class="todo-list" id="todo-list-items">
-                <li v-for="todo in currentTodos" :key="todo.id" class="todo-item">
+                <li v-for="todo in visibleTodos" :key="todo.id" class="todo-item">
                   <label style="display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;">
-                    <input type="checkbox" :checked="todo.done" :disabled="todoLoading" @change="toggleTodo(todo.id)" style="width:18px;height:18px;accent-color:var(--violet);" />
+                    <input type="checkbox" :checked="todo.done"
+                      :aria-disabled="todoLoading || pendingTodos.has(todo.id)"
+                      :aria-busy="pendingTodos.has(todo.id)"
+                      @click="(todoLoading || pendingTodos.has(todo.id)) && $event.preventDefault()"
+                      @change="toggleTodo(todo.id)" />
 					<span :style="{ textDecoration: todo.done ? 'line-through' : 'none', color: todo.done ? 'var(--muted)' : 'var(--ink)', fontSize: '14px' }">{{ todo.text }}</span>
 				</label>
 				<div v-if="todo.completedMembers.length" class="todo-completed-members" :aria-label="`${todo.completedMembers.map(member => member.displayName).join(', ')} 완료`">
@@ -6161,15 +6608,15 @@ function textAvatarStyle(index: unknown) {
 					</span>
 					<span v-if="todo.completedMembers.length > 5" class="todo-member-more">+{{ todo.completedMembers.length - 5 }}</span>
 				</div>
-				<button type="button" aria-label="할 일 삭제" class="icon-btn" :disabled="todoLoading" @click="deleteTodo(todo.id)"><span class="material-symbols-rounded">delete</span></button>
+				<button type="button" aria-label="할 일 삭제" class="icon-btn" :disabled="todoLoading || pendingTodos.has(todo.id)" @click="deleteTodo(todo.id)"><WorkspaceIcon name="delete" /></button>
                 </li>
               </ul>
             </div>
             <div class="panel-footer todo-footer">
               <div class="todo-input-row route-send-box">
-                <input type="text" id="todo-input" aria-label="할 일 추가" placeholder="할 일을 입력하세요." v-model="newTodo" @keydown.enter="addTodo" />
-                <button id="todo-add-btn" aria-label="할 일 추가" class="btn primary compact-send-btn" type="button" @click="addTodo">
-                  <span class="material-symbols-rounded">add</span>
+                <input type="text" id="todo-input" ref="todoInput" :disabled="todoLoading" aria-label="할 일 추가" placeholder="할 일을 입력하세요." v-model="newTodo" @keydown.enter="!$event.isComposing && addTodo" />
+                <button id="todo-add-btn" :disabled="todoLoading || !newTodo.trim()" aria-label="할 일 추가" class="btn primary compact-send-btn" type="button" @click="addTodo">
+                  <WorkspaceIcon name="add" />
                 </button>
               </div>
             </div>
@@ -6257,18 +6704,39 @@ function textAvatarStyle(index: unknown) {
 }
 
 /* 안내·대기 상태는 콘텐츠 높이에 맞춰 불필요한 빈 공간을 남기지 않는다. */
-.vote-modal-card:has([data-testid="vote-observer"]),
-.vote-modal-card:has([data-testid="vote-waiting"]) {
+.vote-modal-card:has([data-testid="vote-observer"]) {
   height: auto;
   max-height: min(88vh, 760px);
   max-width: 760px;
 }
 
-.vote-modal-card:has([data-testid="vote-setup"]) {
+.vote-modal-overlay .vote-modal-card:has(.vote-setup, .vote-result, .vote-deck, .trip-vote__waiting-card) {
+  box-sizing: border-box;
   height: auto;
-  max-height: min(88vh, 720px);
-  max-width: 820px;
-  padding: 14px 28px 28px;
+  max-height: min(90dvh, 820px);
+  max-width: 680px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: white;
+  box-shadow: 0 24px 80px #102f5433;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.vote-modal-card:has(.vote-setup, .vote-result, .vote-deck, .trip-vote__waiting-card) .vote-modal-close {
+  width: 34px;
+  height: 34px;
+  background: #ffffffed;
+  border: 1px solid #d5e5f5;
+  color: #355579;
+  border-radius: 50%;
+}
+
+.vote-modal-overlay .vote-modal-card:has(.vote-setup) { max-width: 560px; }
+.vote-modal-overlay .vote-modal-card:has(.trip-vote__waiting-card) { max-width: 460px; }
+.vote-modal-overlay .vote-modal-card:has(.vote-deck) {
+  max-width: 940px;
+  max-height: min(94dvh, 840px);
 }
 
 .vote-modal-card::-webkit-scrollbar {
@@ -6540,79 +7008,6 @@ function textAvatarStyle(index: unknown) {
 .route-page-section .detailbar.is-hidden {
   transform: translateX(calc(100% + 36px));
 }
-.route-page-section .detailbar-scroll {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  padding: 64px 16px 20px;
-  background: #fff;
-  border-radius: 0;
-}
-.route-page-section .detailbar-close {
-  top: 14px;
-  right: auto;
-  left: 16px;
-  z-index: 5;
-  display: inline-flex !important;
-  width: auto !important;
-  min-width: 104px;
-  max-width: none !important;
-  height: auto !important;
-  min-height: 40px;
-  flex-shrink: 0;
-  flex-direction: row !important;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border: 1px solid #dfeaf5;
-  border-radius: 999px;
-  background: #fff;
-  color: #396a9e;
-  box-shadow: none;
-  white-space: nowrap !important;
-}
-.route-page-section .detailbar-close > .material-symbols-rounded { flex: 0 0 auto; }
-.route-page-section .detailbar-close:hover {
-  border-color: #b7cde2;
-  background: #f1f6fb;
-  color: #285d91;
-  box-shadow: none;
-  transform: none;
-}
-.detailbar-close-label {
-  display: inline-block;
-  flex: 0 0 auto;
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1;
-  white-space: nowrap;
-}
-.route-page-section .detailbar-header-info { order: 1; padding: 0 0 12px; }
-.route-page-section .detailbar-gallery { order: 2; margin: 0 0 14px !important; }
-.route-page-section .detailbar-desc-section { order: 3; margin: 0 0 14px; padding: 14px; border: 1px solid #dfeaf5; border-radius: 14px; background: #f8fbfd; }
-.route-page-section .detailbar-social-likes { order: 4; margin-bottom: 14px; }
-.route-page-section .detailbar-info-card { order: 5; margin-bottom: 14px; padding: 14px; border: 1px solid #dfeaf5; border-radius: 14px; background: #f8fbfd; }
-.route-page-section .detailbar-sec-info { order: 6; margin-bottom: 0; padding: 13px 14px; border-color: #dfeaf5; border-radius: 14px; }
-.route-page-section .detailbar-main-title { margin-bottom: 6px; font-size: 20px; }
-.route-page-section .detailbar-category-pill { background: #eaf4ff; color: #3579b0; }
-.route-page-section .detailbar-hero-wrapper { margin-bottom: 8px; border-radius: 12px; box-shadow: none; }
-.route-page-section .detailbar-hero { height: 136px !important; }
-.route-page-section .detailbar-thumbs { margin: 6px 0 0; gap: 6px; }
-.route-page-section .detailbar-thumb-item { width: 52px; height: 40px; margin: 0; border-radius: 7px; }
-.route-page-section .detailbar-thumb-item.active { margin: 0; transform: none; }
-.route-page-section .detailbar-section-title {
-  margin: 0 0 10px;
-  color: #38566f;
-  font-size: 12px;
-  font-weight: 850;
-  letter-spacing: -.01em;
-}
-.route-page-section .detailbar-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-.route-page-section .detailbar-info-grid .info-item { min-width: 0; padding: 9px; border: 1px solid #e2ebf3; border-radius: 10px; background: #fff; }
-.route-page-section .detailbar-acc-row { flex-wrap: wrap; gap: 6px; padding-top: 10px; }
 .route-page-section .detailbar-action-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -7967,13 +8362,16 @@ function textAvatarStyle(index: unknown) {
   position:absolute;top:0;left:0;right:0;bottom:0;
   background:rgba(250,251,255,.98);
   z-index:150;
-  transform:translateX(-100%);
-  transition:transform .3s cubic-bezier(.4,0,.2,1);
+  transform:none;
+  transition:none;
+  visibility:hidden;
+  box-sizing:border-box;
+  border-right:0;
   display:flex;flex-direction:column;
   pointer-events:none;
   overflow:visible;
 }
-.sidebar-search-panel.show { transform:translateX(0);pointer-events:auto; }
+.sidebar-search-panel.show { transform:none; visibility:visible; pointer-events:auto; }
 
 .search-panel-header {
   padding:16px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);
@@ -8013,35 +8411,16 @@ function textAvatarStyle(index: unknown) {
 .search-results-list { list-style:none;padding:0;margin:0; }
 
 /* Custom schedule form */
-.custom-schedule-form {
-  position:relative;
-  overflow:hidden;
-  padding:18px 16px 16px;
-  background:linear-gradient(180deg, #f8fbff 0%, #fff 100%);
-  border:1px solid #a9c9e3;
-  border-radius:16px;
-  margin-bottom:12px;
-  box-shadow:0 12px 30px rgba(48, 108, 158, 0.18);
-}
-.custom-schedule-form::before {
-  content:"";
-  position:absolute;
-  inset:0 0 auto;
-  height:4px;
-  background:linear-gradient(90deg, #4286bd, #70b5e8);
-}
-.custom-form-field { margin-bottom:12px; }
-.custom-form-row { display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px; }
 .custom-form-slide-enter-active,
 .custom-form-slide-leave-active {
-  transition:opacity .24s ease, transform .28s cubic-bezier(.2,.8,.2,1);
+  transition:opacity .16s ease, transform .18s ease;
   transform-origin:bottom center;
   will-change:opacity,transform;
 }
 .custom-form-slide-enter-from,
 .custom-form-slide-leave-to {
   opacity:0;
-  transform:translateY(18px) scale(.98);
+  transform:translateY(6px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -8525,7 +8904,7 @@ function textAvatarStyle(index: unknown) {
   bottom: 82px;
   z-index: 35;
   display: grid;
-  grid-template-columns: repeat(4, 42px);
+  grid-template-columns: repeat(4, min(17vw, 62px));
   gap: 7px;
   padding: 10px;
   border: 1px solid rgba(15, 23, 42, .1);
@@ -8552,9 +8931,11 @@ function textAvatarStyle(index: unknown) {
 .map-sticker-option {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
-  padding: 5px;
+  width: 100%;
+  height: 70px;
+  font-weight: 700;
+  font-size: 11px; color:#355577;
+  padding: 4px;
   border: 1px solid transparent;
   border-radius: 11px;
   background: #fff;
@@ -8569,8 +8950,8 @@ function textAvatarStyle(index: unknown) {
 }
 
 .map-sticker-option img {
-  width: 31px;
-  height: 31px;
+  width: 46px;
+  height: 46px;
   object-fit: contain;
 }
 
@@ -8785,7 +9166,7 @@ function textAvatarStyle(index: unknown) {
     right: 0;
     bottom: 0;
     width: 100%;
-    height: min(76dvh, calc(100% - 12px));
+    height: min(72dvh, calc(100% - 12px));
     border-bottom: 0;
     border-radius: 24px 24px 0 0;
     box-shadow: 0 -18px 52px rgba(15, 23, 42, 0.22);
@@ -8796,9 +9177,7 @@ function textAvatarStyle(index: unknown) {
     transform: translateY(calc(100% + 24px));
   }
 
-  .route-page-section .detailbar-scroll {
-    padding: 64px 18px 20px;
-  }
+
 
   .route-page-section .map-tools-viewport {
     bottom: max(12px, env(safe-area-inset-bottom));
@@ -8884,8 +9263,8 @@ function textAvatarStyle(index: unknown) {
 /* 지도는 공통 헤더 없이 전체 화면을 사용하는 편집 작업공간이다. */
 .route-page-section { top: 0 !important; }
 :global(body:has(.route-page-section)) { padding-top: 0; overflow: hidden; }
-.route-back-link { position: absolute; top: 12px; left: 18px; z-index: 160; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #fff); color: var(--ink); font-size: 12px; text-decoration: none; box-shadow: 0 3px 12px rgb(35 53 75 / 6%); }
-.route-back-link .material-symbols-rounded { font-size: 18px; }
+.route-back-link { position:absolute; top:12px; left:18px; z-index:160; }
+
 .route-page-section .sidebar-content { padding-top: 68px; }
 @media(max-width:767px) { .route-page-section .sidebar-content { padding-top: 40px; } .route-back-link { left: 12px; top: 10px; } }
 

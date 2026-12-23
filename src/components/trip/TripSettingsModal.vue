@@ -2,7 +2,7 @@
 import { formatUiText } from '@/i18n/ui-localizer'
 import { onMounted, onUnmounted, ref, watch, computed } from 'vue'
 import LegalRegionCombobox from '@/components/trip/LegalRegionCombobox.vue'
-import TripDateRangeDialog from './TripDateRangeDialog.vue'
+import TripPeriodPicker from './TripPeriodPicker.vue'
 import { useTripStore } from '@/stores/trip.store'
 import { tripApi } from '@/api/trip.api'
 import type { LegalRegion } from '@/types/geo'
@@ -33,8 +33,12 @@ const status = ref<Exclude<TripStatus, 'DELETED'>>('ACTIVE')
 const editStartDate = ref('')
 const editEndDate = ref('')
 const dateDialogOpen = ref(false)
-watch(activeTab, () => { dateDialogOpen.value = false })
-function applyDateRange(start:string,end:string) { editStartDate.value=start;editEndDate.value=end;dateDialogOpen.value=false }
+const settingsBody = ref<HTMLElement>()
+watch(activeTab, () => {
+  dateDialogOpen.value = false
+  if (settingsBody.value) settingsBody.value.scrollTop = 0
+})
+function applyDateRange(start:string,end:string) { editStartDate.value=start;editEndDate.value=end }
 const error = ref('')
 const confirmingDelete = ref(false)
 
@@ -346,6 +350,7 @@ onUnmounted(() => {
       <div class="modal-header">
         <div>
           <h3 id="trip-settings-title"><span class="material-symbols-rounded" aria-hidden="true">luggage</span>여행 관리</h3>
+          <p v-if="trip?.title" class="managed-trip">{{ trip.title }}</p>
         </div>
         <button class="icon-btn" type="button" aria-label="닫기" :disabled="tripStore.mutating" @click="close">
           <span class="material-symbols-rounded" aria-hidden="true">close</span>
@@ -361,7 +366,7 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <div class="modal-body">
+      <div class="modal-body" ref="settingsBody">
         <!-- Settings Tab -->
         <div v-show="activeTab === 'tab-settings'" class="trip-settings-tab-content">
           <form id="trip-settings-form" class="trip-create-form" @submit.prevent="save">
@@ -381,12 +386,9 @@ onUnmounted(() => {
 
             <div class="form-label">
               <span class="form-label-text">여행 기간 설정</span>
-              <button type="button" class="trip-period-card" data-testid="trip-period-card" :aria-expanded="dateDialogOpen" @click="dateDialogOpen = !dateDialogOpen">
-                <span class="material-symbols-rounded" aria-hidden="true">calendar_month</span>
-                <span class="period-card-copy"><strong>{{ editStartDate ? `${editStartDate} → ${editEndDate || editStartDate}` : '여행 날짜를 선택해 주세요.' }}</strong><small>{{ editStartDate ? formatUiText('총 {0}일 여행', '{0}-day trip', [editDayCount]) : '날짜 미정' }}</small></span>
-                <span class="material-symbols-rounded" aria-hidden="true">{{ dateDialogOpen ? 'expand_less' : 'expand_more' }}</span>
-              </button>
-              <TripDateRangeDialog v-if="dateDialogOpen" inline :start="editStartDate" :end="editEndDate" @apply="applyDateRange" @close="dateDialogOpen = false" />
+              <TripPeriodPicker v-model:expanded="dateDialogOpen" :start="editStartDate" :end="editEndDate"
+                :days="editDayCount" test-id="trip-period-card" calendar-id="settings-period-calendar"
+                @apply="applyDateRange" />
             </div>
 
 
@@ -476,8 +478,8 @@ onUnmounted(() => {
                   <span v-else class="material-symbols-rounded" aria-hidden="true">person</span>
                 </div>
                 <div class="member-info">
-                  <span data-no-translate class="member-name">{{ member.displayName }}</span>
-                  <span class="member-role">{{ member.role === 'OWNER' ? '방장' : '멤버' }}</span>
+                  <span data-no-translate class="member-name" :title="member.displayName">{{ member.displayName }}</span>
+                  <span class="member-role" :class="{ owner: member.role === 'OWNER' }">{{ member.role === 'OWNER' ? '방장' : '멤버' }}</span>
                 </div>
               </li>
             </ul>
@@ -1004,7 +1006,7 @@ onUnmounted(() => {
   background:white; border:1px solid #d7e2ee; border-radius:13px; min-height:46px;
   padding:10px 14px; color:var(--ink); min-width:0; width:100%; font-size:15px;
 }
-.trip-settings-card :deep(.field:focus),.trip-period-card[aria-expanded=true] {
+.trip-settings-card :deep(.field:focus) {
   border-color:#75aff1; outline:3px solid #ecf5ff;
 }
 .trip-settings-card .management-section { border-color:var(--line); box-shadow:none; padding:15px; border-radius:16px }
@@ -1030,12 +1032,38 @@ onUnmounted(() => {
   .trip-settings-card .modal-body { padding-inline:16px }
   .trip-settings-card .modal-tab-btn { font-size:13px }
 }
-.trip-period-card { display:flex; align-items:center; gap:12px; width:100%; border:1px solid #dce9f3; border-radius:18px; background:#f8fbff; color:#304b63; padding:16px; text-align:left; cursor:pointer; font:inherit; }
-.trip-period-card:hover { border-color:#86b9df; background:#f0f7ff; }
-.period-card-copy { flex:1; min-width:0; }.period-card-copy strong,.period-card-copy small { display:block; }.period-card-copy strong { font-size:14px; }.period-card-copy small { font-size:12px; color:#728ca1; margin-top:5px; }
-.trip-settings-card .member-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; max-height:280px; overflow:auto; padding:2px; }
-.trip-settings-card .member-item { flex-direction:column; gap:6px; padding:12px 6px; text-align:center; min-width:0; }
-.trip-settings-card .member-info { width:100%; }.trip-settings-card .member-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
 .member-invite-note { font-size:13px; color:#71889d; padding:12px; background:#f2f8fd; border-radius:14px; }
-@media(max-width:480px){.trip-settings-card .member-list { grid-template-columns:repeat(3,minmax(0,1fr)); }.period-card-copy strong { font-size:12px; }.trip-period-card { padding:12px; gap:8px; }}
+.trip-settings-card .modal-header{background:linear-gradient(115deg,#e4f4ff,#f7fbff);align-items:center}
+.trip-settings-card .modal-header>div{min-width:0}
+.managed-trip{margin:5px 0 0;color:#476583;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.trip-settings-card .modal-tabs .modal-tab-btn.active{background:#186dcc;color:white;box-shadow:0 3px 9px #1367bb25}
+.trip-settings-card .modal-tab-btn.active .material-symbols-rounded{color:inherit}
+
+.trip-settings-card { --violet:#186dcc; --ink:#163653; --muted:#546e85; --line:#dfeaf4 }
+.trip-settings-card .modal-header { padding-block:20px; background:linear-gradient(130deg,#e2f3ff,#f5faff) }
+.trip-settings-card .modal-header .icon-btn { flex:none; display:grid; place-items:center }
+.trip-settings-card .modal-tabs { margin-top:16px; margin-bottom:8px }
+.trip-settings-card .modal-tab-btn { display:flex; align-items:center; min-height:42px; white-space:normal; word-break:keep-all }
+.trip-settings-card .modal-tab-btn span { font-size:19px }
+.trip-settings-card .modal-tab-btn:not(.active):hover { background:#e6eff9; color:#175da6 }
+.trip-settings-card .modal-body { scrollbar-gutter:stable; scrollbar-width:thin; scrollbar-color:#cadced transparent }
+.trip-settings-card .form-label { gap:8px }
+.trip-settings-card .trip-create-form { gap:18px }
+.trip-settings-card .trip-create-actions { display:grid; grid-template-columns:1fr 2fr }
+.trip-settings-card .btn.ghost { background:#eff5fb; color:#385675; border:0 }
+.trip-settings-card .btn.primary:hover { background:#115cb3 }
+.trip-settings-card .member-list { display:grid; grid-template-columns:minmax(0,1fr); gap:0; padding:0; max-height:none; overflow:visible }
+.trip-settings-card .member-item { display:flex; align-items:center; flex-direction:row; gap:12px; padding:12px 2px; min-width:0; border:0; border-radius:0; box-shadow:none }
+.trip-settings-card .member-item + .member-item { border-top:1px solid #eaf1f8 }
+.trip-settings-card .member-avatar { flex:none; width:40px; height:40px; margin:0; border-radius:50%; overflow:hidden }
+.trip-settings-card .member-info { flex:1; display:flex; align-items:center; flex-direction:row; justify-content:space-between; min-width:0; gap:10px }
+.trip-settings-card .member-name { font-size:14px; font-weight:700; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.trip-settings-card .member-role { flex:none; padding:4px 9px; border-radius:20px; background:#eff4f9; color:#53677c; font-size:12px }
+.trip-settings-card .member-role.owner { background:#e0f0ff; color:#1263ba }
+@media(max-width:480px) {
+  .trip-settings-card .modal-tab-btn { font-size:13px }
+  .trip-settings-card .trip-create-actions { padding:12px 16px }
+}
+
+
 </style>

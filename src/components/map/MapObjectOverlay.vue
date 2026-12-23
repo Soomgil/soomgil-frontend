@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { defaultMapObjectTransform, projectMapObject, type ScreenPoint } from './mapObjectGeometry'
+import { isSticky, paperColor } from './stickyNotes'
 import { stickerHref } from './mapStickerCatalog'
 import type { LngLat } from '@/types/geo'
 import type { MapDrawing, MapObjectTransform } from '@/types/itinerary'
@@ -40,6 +41,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  readNote: [id: string]
   select: [drawingId: string | null]
   remove: []
   place: [transform: MapObjectTransform]
@@ -83,6 +85,7 @@ const projectedObjects = computed(() => {
   })
 })
 
+const selectedSticky = computed(() => props.objects.some(item => item.id === props.selectedId && isSticky(item)))
 const deletePosition = computed(() => {
   void props.projectionRevision
   if (!props.canDelete || !props.selectedId || isLockedByOther(props.selectedId)) return null
@@ -234,15 +237,22 @@ function cancelEdit(event: PointerEvent) {
     >
       <g :transform="matrix(item.projected.matrix)" @pointerdown="startEdit($event, item.drawing.id, 'drag')">
         <rect class="map-object-hitbox" x="-.5" y="-.5" width="1" height="1" rx=".08" />
+        <g v-if="isSticky(item.drawing)" pointer-events="none" transform="scale(.005)">
+          <rect x="-100" y="-100" width="200" height="200" rx="10" :fill="paperColor(item.drawing.style?.paper)" />
+          <rect x="-34" y="-107" width="68" height="19" rx="2" fill="#fff" opacity=".75" />
+          <foreignObject x="-86" y="-77" width="172" height="165">
+            <div class="pin-note-text" :class="{ dense: (item.drawing.label?.length ?? 0) > 60 }">{{ item.drawing.label }}</div>
+          </foreignObject>
+        </g>
         <image
-          v-if="item.drawing.drawingType === 'STICKER' && item.drawing.stickerCode"
+          v-else-if="item.drawing.drawingType === 'STICKER' && item.drawing.stickerCode"
           class="map-object-sticker"
           x="-.5"
           y="-.5"
           width="1"
           height="1"
           preserveAspectRatio="xMidYMid meet"
-          :href="stickerHref(item.drawing.stickerCode) ?? undefined"
+          :href="stickerHref(item.drawing.stickerCode, item.drawing.style?.travelStickerVersion !== 2) ?? undefined"
         />
         <image
           v-else-if="item.drawing.drawingType === 'IMAGE' && item.drawing.mediaFileId && imageUrls[item.drawing.mediaFileId]"
@@ -291,18 +301,22 @@ function cancelEdit(event: PointerEvent) {
       <text :x="12" :y="-6" :fill="cursor.color">{{ cursor.displayName }}</text>
     </g>
   </svg>
+  <button v-if="selectedSticky && selectedId && deletePosition" class="map-selection-delete read-note"
+    type="button" :style="deletePosition" aria-label="메모 전문 보기" @pointerdown.stop @click.stop="emit('readNote', selectedId)">
+    <span class="material-symbols-rounded" aria-hidden="true">menu_book</span>
+  </button>
   <button
     v-if="deletePosition"
     class="map-selection-delete"
     :style="deletePosition"
     type="button"
-    aria-label="선택한 지도 그림 삭제"
-    title="삭제"
+    :aria-label="selectedSticky ? '지도에서 메모 떼기' : '선택한 지도 그림 삭제'"
+    :title="selectedSticky ? '지도에서 떼기' : '삭제'"
     :disabled="deleting"
     @pointerdown.stop
     @click.stop="emit('remove')"
   >
-    <span class="material-symbols-rounded" aria-hidden="true">delete</span>
+    <span class="material-symbols-rounded" aria-hidden="true">{{ selectedSticky ? 'location_off' : 'delete' }}</span>
   </button>
 </template>
 
@@ -417,4 +431,10 @@ function cancelEdit(event: PointerEvent) {
   stroke: #fff;
   stroke-width: 4px;
 }
+
+.pin-note-text{font:700 18px/1.3 system-ui;color:#263747;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
+.pin-note-text.dense{font-size:14px;-webkit-line-clamp:9}
+
+.map-selection-delete.read-note { margin-left:-46px; color:#1668bd; border-color:#d8ebfe }
+.map-selection-delete.read-note:hover { background:#e6f4ff }
 </style>

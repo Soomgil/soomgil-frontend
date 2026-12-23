@@ -41,6 +41,16 @@ async function dispatchPointer(element: Element, type: string, options: MouseEve
 }
 
 describe('MapObjectOverlay', () => {
+  it('renders travel stickers and shared notes using separate content', () => {
+    const wrapper = mount(MapObjectOverlay, { props: { ...baseProps, objects: [
+      { ...object, style: { travelStickerVersion: 2 } },
+      { ...object, id: 'sticky', label: '역 앞에서 만나요', style: { kind: 'sticky-note', paper: 2, pinned: true } },
+    ] } })
+    expect(wrapper.get('image').attributes('href')).toContain('/stickers/travel/heart')
+    expect(wrapper.findAll('image')).toHaveLength(1)
+    expect(wrapper.get('.pin-note-text').text()).toBe('역 앞에서 만나요')
+  })
+
   it('renders sticker with a world-coordinate projection matrix', () => {
     const wrapper = mount(MapObjectOverlay, { props: baseProps })
 

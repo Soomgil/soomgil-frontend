@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { formatUiText } from '@/i18n/ui-localizer'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import LegalRegionCombobox from '@/components/trip/LegalRegionCombobox.vue'
-import TripDateRangeDialog from '@/components/trip/TripDateRangeDialog.vue'
+import TripPeriodPicker from '@/components/trip/TripPeriodPicker.vue'
 import TripSettingsModal from '@/components/trip/TripSettingsModal.vue'
 import { useModal } from '@/composables/useModal'
 import { useTripStore } from '@/stores/trip.store'
@@ -32,22 +31,6 @@ const selectedRegion = ref<LegalRegion | null>(null)
 const newStartDate = ref('')
 const newEndDate = ref('')
 const periodExpanded = ref(false)
-const periodButton = ref<HTMLButtonElement>()
-
-function foldPeriod() {
-  periodExpanded.value = false
-  periodButton.value?.focus({ preventScroll: true })
-}
-
-function revealCalendar(el: Element) {
-  const fields = el.closest('.trip-fields')
-  const button = periodButton.value
-  if (!fields || !button || !periodExpanded.value) return
-  const bounds = fields.getBoundingClientRect()
-  const offset = Math.min(button.getBoundingClientRect().top - bounds.top - 8,
-    el.getBoundingClientRect().bottom - bounds.bottom + 12)
-  if (offset > 0) fields.scrollTop += offset
-}
 const createError = ref('')
 const activeSettingsTrip = ref<TripSummary | null>(null)
 const defaultSettingsTab = ref<'tab-settings' | 'tab-members'>('tab-settings')
@@ -92,7 +75,6 @@ function applyCreateDateRange(start: string, end: string) {
   newStartDate.value = start
   newEndDate.value = end
   createError.value = ''
-  foldPeriod()
 }
 
 async function openCreateModalFromRoute() {
@@ -533,22 +515,9 @@ watch(activeFilter, loadTrips)
 
             <div class="form-label">
               <span class="form-label-text">여행 기간</span>
-              <button ref="periodButton" type="button" class="trip-period-card" data-testid="trip-create-period-card"
-                :aria-expanded="periodExpanded" aria-controls="trip-period-calendar"
-                @click="periodExpanded = !periodExpanded" @keydown.esc.stop="foldPeriod">
-                <span class="material-symbols-rounded" aria-hidden="true">calendar_month</span>
-                <span class="period-card-copy">
-                  <strong>{{ newStartDate ? `${newStartDate} → ${newEndDate || newStartDate}` : '출발일과 도착일을 선택하세요' }}</strong>
-                  <small v-if="createDayCount">{{ formatUiText('총 {0}일 여행', '{0}-day trip', [createDayCount]) }}</small>
-                </span>
-                <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
-              </button>
-              <Transition name="calendar-fold" @after-enter="revealCalendar">
-                <div v-if="periodExpanded" id="trip-period-calendar" class="period-calendar">
-                  <TripDateRangeDialog inline :start="newStartDate" :end="newEndDate"
-                    @apply="applyCreateDateRange" @close="foldPeriod" />
-                </div>
-              </Transition>
+              <TripPeriodPicker v-model:expanded="periodExpanded" :start="newStartDate" :end="newEndDate"
+                :days="createDayCount" test-id="trip-create-period-card" calendar-id="trip-period-calendar"
+                @apply="applyCreateDateRange" />
             </div>
             <p v-if="createError" class="trip-create-error" aria-live="polite">{{ createError }}</p>
           </div>

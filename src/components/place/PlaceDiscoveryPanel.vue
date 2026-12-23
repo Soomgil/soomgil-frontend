@@ -151,7 +151,6 @@ async function submitSearch() {
   try {
     const response = await placeApi.search({
       q: submittedQuery.value,
-      bbox: props.bbox.trim() || undefined,
       page: 0,
       size: 20,
     })
@@ -230,7 +229,7 @@ onUnmounted(() => {
 <template>
   <section class="discovery-panel" aria-label="장소 검색 및 추천">
     <form class="planner-place-search" role="search" @submit.prevent="submitSearch">
-      <input v-model="query" type="search" placeholder="장소명 또는 지역 검색" aria-label="장소 검색어" />
+      <input v-model="query" type="search" placeholder="전국 장소명 또는 지역 검색" aria-label="장소 검색어" />
       <button type="submit" aria-label="검색" :disabled="!query.trim()">
         <span class="material-symbols-rounded" aria-hidden="true">search</span>
       </button>
@@ -244,7 +243,7 @@ onUnmounted(() => {
       </button>
     </div>
     <div v-if="mode === 'search'" class="search-summary">
-      <span>{{ submittedQuery }} 검색 결과</span>
+      <span>{{ submittedQuery }} 전국 검색 결과</span>
       <button type="button" @click="changeMode(previousTab)">목록으로 돌아가기</button>
     </div>
 

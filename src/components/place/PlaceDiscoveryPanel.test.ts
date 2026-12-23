@@ -72,10 +72,15 @@ describe('PlaceDiscoveryPanel', () => {
     expect(wrapper.emitted('select')?.[0]?.[0]).toEqual(expect.objectContaining({ description: '부산을 대표하는 해변입니다.' }))
     expect(wrapper.emitted('select')?.[0]?.[1]).toEqual(expect.objectContaining({ recommendationReason: '그룹 취향과 잘 맞아요' }))
 
+    await wrapper.setProps({ bbox: '126,37,127,38' })
     await wrapper.get('input[type="search"]').setValue('해운대')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(search).toHaveBeenCalledWith({ q: '해운대', bbox: '129,35,130,36', page: 0, size: 20 })
+    expect(search).toHaveBeenCalledWith({ q: '해운대', page: 0, size: 20 })
+    expect(wrapper.get('.search-summary').text()).toContain('전국 검색 결과')
+    await wrapper.setProps({ bbox: '126,33,127,34' })
+    expect(search).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('.discovery-reload').exists()).toBe(false)
 
     expect(wrapper.find('button[aria-label="해운대해수욕장 일정에 추가"]').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="해운대해수욕장 저장"]').exists()).toBe(false)

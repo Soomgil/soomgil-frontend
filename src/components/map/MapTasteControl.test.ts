@@ -16,6 +16,8 @@ it('starts enabled, filters actual reactions and keeps markers after closing', a
   expect(swipeApi.getTripPreferencePlaces).toHaveBeenCalledWith('trip', '126,33,127,34')
   expect(w.get('[data-testid="taste-toggle"]').classes()).toContain('active')
   await w.get('[data-testid="taste-toggle"]').trigger('click')
+  expect(w.findAll('.taste-common [role="switch"]')).toHaveLength(2)
+  expect(w.get('.taste-common').element.compareDocumentPosition(w.get('.taste-tabs').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(w.find('[data-testid="taste-place"]').exists()).toBe(false)
   expect(w.emitted('places')?.at(-1)?.[0]).toHaveLength(2)
   expect(w.emitted('places')?.at(-1)?.[0]).toEqual(expect.arrayContaining([
