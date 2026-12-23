@@ -44,7 +44,8 @@ http.interceptors.request.use((config) => {
     // refresh token은 유지해 보호 API의 401 응답에서 정상 갱신하도록 한다.
     localStorage.removeItem('accessToken')
     localStorage.removeItem('tokenExpiresAt')
-    clearCollaborationSessionIds()
+    // A JWT refresh does not close the active STOMP connection. Its transport
+    // unregisters the session on disconnect; logout also clears it.
   }
   return config
 })
