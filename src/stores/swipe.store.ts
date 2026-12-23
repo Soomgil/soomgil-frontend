@@ -29,6 +29,7 @@ export function createSwipeFeedQueue(gateway: SwipeFeedGateway) {
   const warming = ref(false)
   const initialized = ref(false)
   const prefetching = ref(false)
+  const refreshing = ref(false)
   const submitting = ref(false)
   const error = ref<string | null>(null)
   const lastParams = ref<SwipeFeedParams>({ limit: QUEUE_CAPACITY, excludeRecent: true })
@@ -128,6 +129,45 @@ export function createSwipeFeedQueue(gateway: SwipeFeedGateway) {
         loading.value = false
         warming.value = false
       }
+    }
+  }
+
+  async function nextBatch() {
+    if (refreshing.value || prefetching.value || loading.value || warming.value || submitting.value) return 0
+    const version = sessionVersion
+    const known = new Set([...items.value, ...choices.value.map(entry => entry.item)].map(keyOf))
+    const batch: SwipeFeedItem[] = []
+    let seed = nextSeed.value ?? undefined
+    refreshing.value = true
+    error.value = null
+    try {
+      for (let attempt = 0; attempt < 3 && batch.length < QUEUE_CAPACITY; attempt++) {
+        const response = await gateway.getFeed({ ...lastParams.value, limit: QUEUE_CAPACITY, seed })
+        if (version !== sessionVersion) return 0
+        for (const item of response.items) {
+          const key = keyOf(item)
+          if (known.has(key)) continue
+          known.add(key)
+          batch.push(item)
+          if (batch.length === QUEUE_CAPACITY) break
+        }
+        if (!response.nextSeed || response.nextSeed === seed) {
+          seed = undefined
+          break
+        }
+        seed = response.nextSeed
+      }
+      if (!batch.length) return 0
+      selectedKey.value = ''
+      items.value = batch.sort((a,b) => tagPriority(a) - tagPriority(b))
+      nextSeed.value = seed ?? null
+      scheduleTagRefresh()
+      return batch.length
+    } catch {
+      if (version === sessionVersion) error.value = '새 여행지를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
+      return 0
+    } finally {
+      if (version === sessionVersion) refreshing.value = false
     }
   }
 
@@ -277,6 +317,7 @@ export function createSwipeFeedQueue(gateway: SwipeFeedGateway) {
     warming.value = false
     initialized.value = false
     prefetching.value = false
+    refreshing.value = false
     submitting.value = false
     error.value = null
     lastParams.value = { limit: QUEUE_CAPACITY, excludeRecent: true }
@@ -306,6 +347,8 @@ export function createSwipeFeedQueue(gateway: SwipeFeedGateway) {
     warming,
     initialized,
     prefetching,
+    refreshing,
+    nextBatch,
     submitting,
     error,
     lastParams,

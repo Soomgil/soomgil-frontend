@@ -634,7 +634,7 @@ watch(
                 <button type="button" :disabled="sending" @click="replyTarget = null">취소</button>
               </div>
               <div class="note-field">
-                <textarea ref="composer" v-model="overlayComment" rows="2" :readonly="sending" :aria-label="replyTarget ? '답글 작성' : '댓글 작성'" :placeholder="replyTarget ? '답글을 남겨보세요' : '댓글을 남겨보세요'" @keydown.ctrl.enter.prevent="submitComment" @keydown.meta.enter.prevent="submitComment"></textarea>
+                <textarea ref="composer" v-model="overlayComment" rows="1" :readonly="sending" :aria-label="replyTarget ? '답글 작성' : '댓글 작성'" :placeholder="replyTarget ? '답글을 남겨보세요' : '댓글을 남겨보세요'" @keydown.ctrl.enter.prevent="submitComment" @keydown.meta.enter.prevent="submitComment"></textarea>
                 <button type="submit" :disabled="!overlayComment.trim() || sending || loadingStory" :aria-label="replyTarget ? '답글 등록' : '댓글 등록'">
                   <span class="material-symbols-rounded" aria-hidden="true">send</span>{{ sending ? '등록 중' : '등록' }}
                 </button>

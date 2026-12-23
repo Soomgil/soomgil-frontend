@@ -104,10 +104,15 @@ function toggle(index: number) {
             <span>추천 여행 키워드 <strong>#{{ result.search }}</strong></span>
             <span class="barcode" aria-hidden="true"></span>
           </div>
-          <slot v-if="preview" name="result" :result="result" :saved="code === result.code" :save="saveResult" :pending="pending" />
-          <button v-else type="button" class="primary" @click="dialog?.close(); emit('search',result.search)">#{{ result.search }} 여행지 둘러보기 →</button>
+          <div class="ticket-actions" :class="{ 'is-preview': preview }">
+            <button type="button" :disabled="pending" class="travel-reset" @click="done=false; selected=[]; resumed=-1; failed=false"><span class="material-symbols-rounded" aria-hidden="true">refresh</span>다시 검사하기</button>
+            <slot v-if="preview" name="result" :result="result" :saved="code === result.code" :save="saveResult" :pending="pending" />
+            <button v-else type="button" class="ticket-explore" @click="dialog?.close(); emit('search',result.search)">
+              여행지 둘러보기
+              <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
+            </button>
+          </div>
           <p v-if="failed" role="alert">결과를 저장하지 못했어요. <button type="button" @click="saveResult">다시 저장</button></p>
-          <button type="button" :disabled="pending" class="travel-reset" @click="done=false; selected=[]; resumed=-1; failed=false">다시 검사하기</button>
         </div>
       </div>
     </dialog>
@@ -160,21 +165,52 @@ dialog.issued { width:min(92vw,404px); padding:0; background:transparent; overfl
 .ticket-type { display:flex; align-items:center; justify-content:center; gap:9px; padding:22px 0 9px }
 .ticket-type strong { background:var(--tint); color:var(--accent); font-size:13px; letter-spacing:.09em; padding:3px 11px; border-radius:12px }
 .flight-line { flex:1; gap:7px; color:var(--accent) }
-.flight-line span { transform:rotate(90deg); font-size:19px }
+.flight-line span { transform:rotate(90deg); font-size:22px; color:#2375d5; font-variation-settings:"FILL" 1 }
 .flight-line:before,.flight-line:after { content:""; flex:1; border-top:1px dashed #b5cce1 }
 .ticket-scene { aspect-ratio:3/2; background:url('@/assets/backgrounds/ticket-scenes.webp') no-repeat 0 0 / 200% 200% }
 .ticket h2 { font-size:25px; margin:0; letter-spacing:-.04em }
 .ticket p { margin:0; padding:0 7% 24px; color:#405770; font-size:14px }
 .stub { text-align:left; padding:18px 0; font-size:12px; color:#455975 }
-.pass-stub .primary,.pass-stub :slotted(.pill) {
+.pass-stub :slotted(.pill) {
   width:100%; margin:0; padding:13px 10px; border-radius:14px; font-size:15px; font-weight:750;
   background:#1269da; color:white; box-shadow:none;
 }
-.pass-stub .primary:hover { background:#0c56b6 }
+
 .stub strong { display:block; color:var(--accent); font-size:16px }
-.ticket .travel-reset { color:#566c83; font-size:14px; margin-top:10px }
+.ticket-actions {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  border-top:1px solid #1637561a; padding-top:13px;
+}
+.ticket-actions.is-preview { flex-direction:column-reverse }
+.ticket-actions button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  min-height:42px; margin:0; border:0; font:inherit; font-weight:700;
+  letter-spacing:-.025em; white-space:nowrap; cursor:pointer;
+}
+.ticket-actions .travel-reset {
+  background:transparent; color:#40566b; font-size:13px; padding:0 9px; border-radius:10px;
+  text-decoration:none;
+}
+@media (hover:hover) {
+  .ticket-actions .travel-reset:hover:enabled { background:#ffffffb3; color:#163959; text-decoration:none }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .travel-reset { transition:background-color .16s ease,color .16s ease }
+  .travel-reset span { transition:transform .24s ease-out }
+  .travel-reset:hover:enabled span { transform:rotate(45deg) }
+}
+.ticket-actions .ticket-explore {
+  color:white; background:#163959; padding:0 16px; border-radius:11px; font-size:14px; gap:9px;
+}
+.ticket-explore:hover { background:#0c2a45 }
+.ticket-actions .material-symbols-rounded { font-size:17px }
+.ticket-actions button:focus-visible { outline:3px solid #539bee; outline-offset:2px }
+@media(max-width:360px) {
+  .ticket-actions .ticket-explore { padding:0 10px; gap:4px; font-size:13px }
+  .ticket-actions .travel-reset { font-size:12px; gap:3px }
+}
 .barcode { width:34%; height:32px; background:repeating-linear-gradient(90deg,#294464 0 2px,transparent 2px 4px,#294464 4px 5px,transparent 5px 8px,#294464 8px 12px,transparent 12px 14px) }
-.travel-reset { margin-top:12px; padding:6px }
+
 @media(max-width:720px) {
   .invite { flex-direction:column-reverse; text-align:center; padding:0; font-size:12px; background:linear-gradient(#fff5e8,#f8eafe 36%,#dfbee7 74%) }
   .invite>span { padding:16px 5px 4px }
@@ -191,8 +227,8 @@ dialog.issued { width:min(92vw,404px); padding:0; background:transparent; overfl
   .ticket p { padding:0 18px 17px; line-height:1.5 }
   .pass-stub { padding:0 18px 9px }
   .stub { padding:12px 0 }
-  .pass-stub .primary,.pass-stub :slotted(.pill) { padding:10px; line-height:1.5 }
-  .ticket .travel-reset { margin-top:6px }
+  .pass-stub :slotted(.pill) { padding:10px; line-height:1.5 }
+  .ticket-actions { padding-top:8px }
 }
 @media(max-height:600px) {
   .ticket-type { padding-top:11px }

@@ -145,6 +145,9 @@ const onboardingGateway: SwipeFeedGateway = {
 const {
   currentItem,
   activeQueue,
+  nextBatch,
+  refreshing,
+  prefetching,
   choices,
   selectItem,
   undoLast,
@@ -266,8 +269,19 @@ function imageFailed(event: Event) {
 }
 const answeredCount = computed(() => Object.keys(onboardingAnswers.value).length)
 const requiredPlaceCount = computed(() => onboarding.survey?.requiredPlaceCount ?? 10)
-const interactionDisabled = computed(() => submitting.value || onboardingSubmitting.value || loading.value)
+const interactionDisabled = computed(() => refreshing.value || submitting.value || onboardingSubmitting.value || loading.value)
 const displayError = computed(() => onboardingSubmitError.value ?? error.value)
+
+const batchMessage = ref('')
+async function refreshBoard() {
+  batchMessage.value = ''
+  const count = await nextBatch()
+  if (error.value) return
+  if (count) expanded.value = true
+  if (!count) batchMessage.value = '지금은 새로 보여드릴 여행지가 없어요.'
+  else if (count < 10) batchMessage.value = `새로운 여행지 ${count}곳을 불러왔어요.`
+}
+watch(choices, () => { batchMessage.value = '' })
 
 async function retry() {
   if (onboardingSubmitError.value) await completeOnboarding()
@@ -558,6 +572,11 @@ onMounted(async () => {
           <button v-if="board && choices.length" type="button" class="undo-pick" :disabled="interactionDisabled || isSettling || isDragging" @click="notice = ''; undoLast()">
             <span class="material-symbols-rounded" aria-hidden="true">undo</span>되돌리기
           </button>
+          <button v-if="board && currentPlace" type="button" class="next-batch"
+            :disabled="interactionDisabled || prefetching || isSettling || isDragging"
+            :aria-busy="refreshing" @click="refreshBoard">
+            <span class="material-symbols-rounded" aria-hidden="true">refresh</span>{{ refreshing ? '불러오는 중' : '다음 10장' }}
+          </button>
           <button v-if="currentPlace" type="button" class="swipe-help-btn" data-testid="swipe-help" @click="openTutorial">
             <span class="material-symbols-rounded" aria-hidden="true">help</span>사용법 보기
           </button>
@@ -568,6 +587,7 @@ onMounted(async () => {
             <span class="material-symbols-rounded" aria-hidden="true">undo</span>되돌리기
           </button>
         </div>
+        <p v-if="batchMessage" class="batch-message" role="status">{{ batchMessage }}</p>
         <p v-if="error && currentPlace && !reviewing" role="alert" class="reaction-error">{{ error }}</p>
         <div class="swipe-workspace-card">
           <div class="swipe-layout">
@@ -1177,5 +1197,30 @@ onMounted(async () => {
   .board-photos { animation:show-controls .28s .31s both }
   .expanded-cell img[data-place-image] { animation:fade-photo .25s ease }
   @keyframes fade-photo { from { opacity:.65 } }
+}
+
+.taste-top .taste-heading { margin-right:auto }
+.taste-top .next-batch {
+  display:inline-flex; align-items:center; gap:5px; flex:none; min-height:38px; padding:0 14px;
+  border-radius:24px; border:1px solid #c6e0ff; background:#eef6ff; color:#165fbc;
+  font:inherit; font-size:13px; font-weight:750; cursor:pointer;
+}
+.next-batch span { font-size:18px }
+.next-batch:hover:enabled { background:#deedff }
+.next-batch:disabled { opacity:.65; cursor:default }
+.batch-message { color:#466581; margin:0 0 12px; font-size:14px }
+@media(prefers-reduced-motion:no-preference) {
+  .next-batch[aria-busy=true] span { animation:batch-spin .85s linear infinite }
+}
+@keyframes batch-spin { to { transform:rotate(360deg) } }
+@media(max-width:620px) {
+  .taste-top:has(.next-batch) { flex-wrap:wrap; gap:6px }
+  .taste-top .next-batch { padding:0 9px; min-height:34px; font-size:12px }
+  .taste-top:has(.next-batch) .swipe-help-btn { font-size:0; gap:0 }
+}
+@media(max-width:420px) {
+  .taste-top:has(.next-batch) .taste-heading { flex-basis:100%; margin-bottom:4px }
+  .taste-top:has(.next-batch) .undo-pick { margin-left:0 }
+  .taste-top:has(.next-batch) .swipe-help-btn { margin-left:auto; font-size:12px; gap:4px }
 }
 </style>

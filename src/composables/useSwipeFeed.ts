@@ -11,6 +11,7 @@ export function useSwipeFeed(gateway?: SwipeFeedGateway) {
   return {
     ...storeToRefs(store),
     load: store.load,
+    nextBatch: store.nextBatch,
     warm: store.warm,
     ensureLoaded: store.ensureLoaded,
     persistReaction: store.persistReaction,

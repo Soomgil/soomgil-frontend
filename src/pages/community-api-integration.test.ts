@@ -45,6 +45,7 @@ const page = {
 }
 
 const stubs = {
+  teleport: true,
   AppShell: { template: '<div><slot /></div>' },
   AppHeader: true,
   StoryWriteModal: true,
@@ -122,7 +123,7 @@ describe('커뮤니티 API 화면 연동', () => {
     await flushPromises()
 
     expect(mocks.communityApi.likePost).toHaveBeenCalledWith('post-1')
-    expect(likeButton!.text()).toContain('4')
+    expect(wrapper.get('.story-action-bar [aria-label="좋아요"]').text()).toContain('4')
   })
 
   it('publicUrl이 없는 미디어도 실제 servingUrl로 목록과 상세 사진을 보여준다', async () => {
