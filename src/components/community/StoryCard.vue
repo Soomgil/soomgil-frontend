@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import type { Story } from '@/types/community'
 import { formatLikes } from '@/utils/format'
 
@@ -17,8 +18,7 @@ defineEmits<{ click: [] }>()
     <div class="p-4">
       <div class="flex items-center gap-2 mb-2">
         <div class="w-6 h-6 rounded-full bg-brand-violet flex items-center justify-center overflow-hidden text-white text-[10px] font-bold">
-          <img v-if="story.authorProfileImageUrl" :src="story.authorProfileImageUrl" :alt="`${story.author} 프로필 사진`" class="w-full h-full object-cover" />
-          <template v-else>{{ story.avatar }}</template>
+          <ProfileImage :src="story.authorProfileImageUrl" :name="story.author" />
         </div>
         <span data-no-translate class="text-xs font-semibold text-muted">{{ story.author }}</span>
         <span data-no-translate class="text-xs text-muted/60 ml-auto">{{ story.location }}</span>

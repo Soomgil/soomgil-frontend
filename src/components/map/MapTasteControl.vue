@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { swipeApi, type TripPreferencePlace } from '@/api/swipe.api'
 import type { Place, PlaceRecommendation } from '@/types/place'
@@ -119,7 +120,7 @@ defineExpose({ select, close, refresh })
       <div v-if="mode === 'colleagues'" class="taste-members">
         <button :aria-pressed="!memberId" @click="memberId = ''">전체</button>
         <button v-for="member in colleagues" :key="member.userId" :aria-label="member.displayName" :title="member.displayName" :aria-pressed="memberId === member.userId" @click="memberId = member.userId">
-          <img v-if="member.profileImageUrl" :src="member.profileImageUrl" alt="" /><span v-else data-no-translate>{{ member.displayName?.slice(0, 1) || '?' }}</span>
+          <ProfileImage :src="member.profileImageUrl" :name="member.displayName" />
         </button>
       </div>
       <div v-if="error && !loading" role="alert"><p>취향 장소를 불러오지 못했습니다.</p><button class="taste-reload" @click="load">다시 시도</button></div>

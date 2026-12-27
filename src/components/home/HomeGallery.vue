@@ -238,7 +238,7 @@ dialog::backdrop { background:#456a8959; backdrop-filter:blur(7px) }
 .actions { display:flex; flex-shrink:0; gap:8px }
 .actions button { flex:1; white-space:nowrap; justify-content:center; padding:13px 16px; border-radius:14px; font-size:14px; font-weight:700 }
 .home-explore-link { background:#ebf5ff; color:#075bbd }
-.home-plan-link { background:#0969ed; color:white }
+.home-plan-link { background:var(--action-blue); color:white }
 .actions button:hover,.frame button:hover { filter:brightness(.95) }
 .credits { border-top:1px solid #e0edf6; padding-top:14px; color:#586c81; font-size:12px }
 .credits strong { font-size:13px; color:#334d68 }

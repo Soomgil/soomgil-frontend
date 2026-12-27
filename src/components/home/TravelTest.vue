@@ -129,8 +129,8 @@ small { display:block; color:#0964cd; font-size:11px; letter-spacing:.14em; font
 .invite strong { display:block; font-size:clamp(20px,2vw,27px); font-weight:800; color:#29223f; margin:6px 0 4px; letter-spacing:-.05em }
 .friends { order:3; width:41%; height:auto; flex:none; mask-image:linear-gradient(90deg,transparent 2%,black 16%) }
 .invite-copy { padding:14px 0; flex:1; line-height:1.45 }
-.album-action { display:flex; align-items:center; gap:8px; width:fit-content; margin-top:8px; background:#0969ed; color:white; padding:8px 14px; border-radius:11px; font-weight:700 }
-.invite:hover .album-action { background:#085acf }
+.album-action { display:flex; align-items:center; gap:8px; width:fit-content; margin-top:8px; background:var(--action-blue); color:white; padding:8px 14px; border-radius:11px; font-weight:700 }
+.invite:hover .album-action { background:var(--action-blue-hover) }
 @media(prefers-reduced-motion:no-preference) {
   .album-action span { transition:transform .25s }
   .invite:hover .album-action span { transform:translateX(4px) }
@@ -142,9 +142,9 @@ h2 { font-size:clamp(17px,3vw,22px); font-weight:800; margin:12px 0 }
 .choices { display:grid; grid-template-columns:repeat(4,1fr); gap:6px }
 .travel-choice { position:relative; aspect-ratio:1; background:url('@/assets/backgrounds/travel-choices.webp') 0 0/407% 407%; border-radius:12px }
 .travel-choice[aria-pressed=true] { box-shadow:inset 0 0 0 3px #0874ff }
-b { position:absolute; top:4px; right:4px; width:22px; line-height:22px; border-radius:50%; background:#0969ed; color:white }
+b { position:absolute; top:4px; right:4px; width:22px; line-height:22px; border-radius:50%; background:var(--action-blue); color:white }
 button:disabled { opacity:.5; cursor:default }
-.primary { background:#0969ed; color:white; padding:13px; width:100%; margin-top:16px; border-radius:14px; font-weight:700 }
+.primary { background:var(--action-blue); color:white; padding:13px; width:100%; margin-top:16px; border-radius:14px; font-weight:700 }
 dialog.issued { width:min(92vw,404px); padding:0; background:transparent; overflow-y:auto; max-height:calc(100dvh - 24px) }
 .issued .close { top:11px; right:10px; color:#48617d; z-index:1; border-radius:50% }
 .issued .close:hover { background:#edf5ff }

@@ -79,7 +79,7 @@ footer{padding:0;margin-top:20px;min-height:0;background:none;border:0;}.range-c
 .range-inline .range-month { margin-bottom:2px }
 .range-inline .range-grid { grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px }
 .range-inline .range-grid button { aspect-ratio:auto; height:clamp(32px,4.4dvh,40px); padding:0; border-radius:10px }
-.range-inline .range-grid button.endpoint { background:#156ed8 }
+.range-inline .range-grid button.endpoint { background:var(--action-blue) }
 .range-inline .range-grid button:hover:not(.endpoint) { background:#eaf4ff }
 .range-inline .range-weekday { color:#61768d }
 </style>

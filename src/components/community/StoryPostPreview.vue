@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { useAuthStore } from '@/stores/auth.store'
 
 const auth = useAuthStore()
@@ -24,8 +25,7 @@ defineEmits<{
       <div class="story-post-head-row">
         <div class="story-author">
           <div class="fc-avatar">
-            <img v-if="auth.user?.profileImageUrl" :src="auth.user.profileImageUrl" alt="내 프로필 사진" />
-            <span v-else>{{ auth.user?.displayName?.charAt(0) || '나' }}</span>
+            <ProfileImage :src="auth.user?.profileImageUrl" :name="auth.user?.displayName || '나'" />
           </div>
           <div>
             <strong>{{ auth.user?.displayName || '나' }}</strong>

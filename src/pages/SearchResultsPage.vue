@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { formatUiText } from '@/i18n/ui-localizer'
 import { useLocale } from '@/i18n'
 const { tr } = useLocale()
@@ -584,8 +585,7 @@ watch([queryFromUrl, () => route.query.tab], ([q, tab]) => {
                   @click="gotoUser(user)"
                 >
                   <div class="search-card-thumb search-card-thumb--avatar">
-                    <img v-if="user.profileImageUrl && !brokenImages.has(user.profileImageUrl)" @error="markBroken(user.profileImageUrl)" :src="user.profileImageUrl" :alt="user.displayName" />
-                    <span v-else class="search-card-avatar-fallback">{{ user.displayName.charAt(0) }}</span>
+                    <ProfileImage :src="user.profileImageUrl" :name="user.displayName" />
                   </div>
                   <div class="search-card-body">
                     <h3 data-no-translate class="search-card-title">{{ user.displayName }}</h3>

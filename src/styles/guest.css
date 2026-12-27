@@ -27,8 +27,8 @@
 .guest-form .auth-feedback-slot{height:auto;min-height:0}
 .guest-form .auth-feedback-slot:empty{display:none}
 .guest-form .auth-submit-error{height:auto}
-.guest-submit{width:100%;display:flex;align-items:center;gap:8px;justify-content:center;color:white;background:#176cea;border-radius:14px;min-height:48px;font-weight:800;transition:background .2s}
-.guest-submit:hover{background:#105bcd}
+.guest-submit{width:100%;display:flex;align-items:center;gap:8px;justify-content:center;color:white;background:var(--action-blue);border-radius:14px;min-height:48px;font-weight:800;transition:background .2s}
+.guest-submit:hover{background:var(--action-blue-hover)}
 .guest-submit:disabled{opacity:.55}
 .guest-form .auth-switch{text-align:center;margin:0}
 @media(min-width:841px){

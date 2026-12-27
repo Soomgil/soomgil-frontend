@@ -116,7 +116,7 @@ h1 { font-size: clamp(26px, 3vw, 36px); font-weight: 800; letter-spacing: -.055e
 .suggestions button:hover { text-decoration: underline; }
 .home-search .paper-search-field { border: none; padding: 5px 6px 5px 11px; box-shadow: 0 6px 24px #18496e16; }
 .home-search .paper-search-icon { display: none; }
-.home-search .paper-search-submit { background: #0969ed; padding-inline: 20px; }
+.home-search .paper-search-submit { background: var(--action-blue); padding-inline: 20px; }
 .home-search .paper-search-field:focus-within { outline: 2px solid #1565c0; }
 .home-sections { padding-top: 20px; display: grid; gap: 30px; grid-template-columns: minmax(0, 1fr); }
 .home-sections :deep(.section-heading) { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 16px; }

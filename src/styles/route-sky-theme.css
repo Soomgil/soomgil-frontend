@@ -49,8 +49,8 @@
 }
 
 :global(html:not(.dark)) .route-page-section :deep(:is(.btn.primary, .discovery-search-button, .panel-progress-bar .progress-fill)) {
-  background: #328be0;
-  border-color: #328be0;
+  background: var(--action-blue);
+  border-color: var(--action-blue);
   color: #ffffff;
 }
 

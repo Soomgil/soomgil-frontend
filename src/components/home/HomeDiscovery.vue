@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import StoryDetailOverlay from '@/components/community/StoryDetailOverlay.vue'
@@ -84,9 +85,7 @@ function hideBrokenImage(event: Event) {
         <button v-for="post in posts" :key="post.id" type="button" class="home-story-card"
           @click="selectedStoryId = post.id">
           <span class="avatar" aria-hidden="true">
-            {{ post.publishedBy?.displayName?.slice(0,1) || '숨' }}
-            <img v-if="post.publishedBy?.profileImageUrl" :src="post.publishedBy.profileImageUrl"
-              loading="lazy" alt="" @error="hideBrokenImage" />
+            <ProfileImage :src="post.publishedBy?.profileImageUrl" :name="post.publishedBy?.displayName || '숨길 여행자'" />
           </span>
           <span class="story-info">
             <strong>{{ post.title }}</strong>

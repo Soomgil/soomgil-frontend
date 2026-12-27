@@ -101,7 +101,7 @@ async function toggleResults() {
 .vote-result { display:flex; flex-direction:column; gap:16px; color:#35465a; }
 .vote-result__header { display:grid; gap:5px; padding:2px 2px 4px; }
 .vote-result__header p { margin:0; color:#5d89aa; font-size:10px; font-weight:800; line-height:1.4; letter-spacing:.14em; }
-.vote-result__header h2 { margin:0; color:#35465a; font-family:'Noto Serif KR',Batang,serif; font-size:23px; font-weight:600; line-height:1.4; letter-spacing:-.02em; }
+.vote-result__header h2 { margin:0; color:#35465a; font-family:inherit; font-size:23px; font-weight:750; line-height:1.4; letter-spacing:-.02em; }
 .vote-result__header span { color:#647c92; font-size:12px; line-height:1.65; }
 .vote-result__list { display:flex; flex-direction:column; gap:10px; list-style:none; padding:0; margin:0; }
 .vote-result__row { position:relative; display:flex; align-items:center; gap:14px; padding:12px 16px; border:1px solid #e4edf5; border-radius:14px; background:#fff; }

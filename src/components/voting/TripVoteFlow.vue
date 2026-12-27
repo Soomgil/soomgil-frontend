@@ -608,7 +608,7 @@ onUnmounted(() => {
 .trip-vote__finish:focus-visible { outline:3px solid #78b6ff; outline-offset:2px; }
 .trip-vote__state-header { display:grid; gap:5px; margin:0 0 20px; padding:2px 2px 4px; text-align:left; }
 .trip-vote__state-eyebrow { color:#5d89aa; font-family:Inter,'Pretendard Variable',Pretendard,sans-serif; font-size:10px; font-weight:800; letter-spacing:.14em; line-height:1.4; margin:0; text-transform:uppercase; }
-.trip-vote__state-header h2 { color:#35465a; font-family:'Noto Serif KR',Batang,serif; font-size:23px; font-weight:600; letter-spacing:-.02em; line-height:1.4; margin:0; }
+.trip-vote__state-header h2 { color:#35465a; font-family:inherit; font-size:23px; font-weight:750; letter-spacing:-.02em; line-height:1.4; margin:0; }
 .trip-vote__state-lead { color:#647c92; font-size:12px; line-height:1.65; margin:0; }
 
 .trip-vote__observer-card {
@@ -654,10 +654,10 @@ onUnmounted(() => {
 
 .trip-vote__cta {
   align-items: center;
-  background: linear-gradient(135deg, var(--violet), var(--blue));
+  background: var(--action-blue);
   border: none;
-  border-radius: 999px;
-  box-shadow: 0 12px 26px rgba(0, 102, 255, 0.28);
+  border-radius: 14px;
+  box-shadow: none;
   color: #fff;
   cursor: pointer;
   display: inline-flex;
@@ -678,7 +678,7 @@ onUnmounted(() => {
   align-items: center;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 14px;
   color: var(--muted);
   cursor: pointer;
   display: inline-flex;
@@ -756,12 +756,12 @@ onUnmounted(() => {
 .trip-vote--embedded { --ink:#35465a; --muted:#647c92; --surface:#fff; --surface-2:#eaf4ff; --line:#dfeaf5; --violet:#328be0; --blue:#328be0; }
 .trip-vote--embedded .trip-vote__back { align-self:flex-end; min-height:36px; padding:6px 10px; border-radius:10px; margin:0 0 8px; background:#f1f8ff; }
 .trip-vote--embedded .trip-vote__hero { padding:2px 2px 4px; margin-bottom:20px; border:0; border-radius:0; background:transparent; box-shadow:none; }
-.trip-vote--embedded :deep(.page-hero__title) { font-family:'Noto Serif KR',Batang,serif; font-size:23px; font-weight:600; letter-spacing:-.02em; line-height:1.4; }
+.trip-vote--embedded :deep(.page-hero__title) { font-family:inherit; font-size:23px; font-weight:750; letter-spacing:-.02em; line-height:1.4; }
 .trip-vote--embedded :deep(.page-hero__gradient) { background:none; -webkit-text-fill-color:#35465a; color:#35465a; }
 .trip-vote--embedded :deep(.page-hero__lead) { font-size:12px; line-height:1.65; }
 .trip-vote--embedded .trip-vote__layout { gap:20px; grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr); }
 .trip-vote--embedded .trip-vote__result-actions { position:static; padding:16px 0 0; border-top:1px solid #dfeaf5; gap:10px; }
-.trip-vote--embedded .trip-vote__cta { background:#328be0; border-radius:12px; box-shadow:none; font-size:14px; }
+.trip-vote--embedded .trip-vote__cta { background:var(--action-blue); border-radius:12px; box-shadow:none; font-size:14px; }
 .trip-vote--embedded .trip-vote__cta--ai { background:#eaf4ff; color:#287cbd; border:1px solid #c6dff4; }
 .trip-vote--embedded :deep(.vote-cart) { border-radius:16px; box-shadow:none; }
 @media(min-width:761px) {

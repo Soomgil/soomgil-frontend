@@ -75,14 +75,14 @@ describe('TripSettingsModal', () => {
 
   afterEach(() => vi.useRealTimers())
 
-  it('목록에서 연 멤버 탭은 프로필을 조회하고 실패한 사진은 아이콘으로 대체한다', async () => {
+  it('목록에서 연 멤버 탭은 프로필을 조회하고 실패한 사진은 이름 첫 글자로 대체한다', async () => {
     tripApiMock.getMembers.mockResolvedValueOnce([{ id: 'member-1', status: 'ACTIVE', role: 'OWNER', user: { id: 'user-1', displayName: '여행자', profileImageUrl: '/avatar.jpg' } }])
     const wrapper = mount(TripSettingsModal, { props: { open: true, trip, defaultTab: 'tab-members' } })
     await flushPromises()
     expect(tripApiMock.getMembers).toHaveBeenCalledWith(trip.id)
     expect(wrapper.get('.member-avatar img').attributes('src')).toBe('/avatar.jpg')
     await wrapper.get('.member-avatar img').trigger('error')
-    expect(wrapper.get('.member-avatar .material-symbols-rounded').text()).toBe('person')
+    expect(wrapper.get('.member-avatar').text()).toBe('여')
   })
 
   it('상태 선택 없이 제목을 수정하고 기존 상태를 유지한다', async () => {

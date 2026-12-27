@@ -388,6 +388,23 @@ describe('RoutePage itinerary integration', () => {
     expect(wrapper.text()).toContain('여행 계획, 무엇부터 도와드릴까요?')
   })
 
+  it('AI history를 불러오는 동안 말풍선 자리를 보여주고 끝나면 치운다', async () => {
+    let finish!: (value: unknown) => void
+    connectedApis.ai.getMessages.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const wrapper = mount(RoutePage, {
+      global: { stubs: { AppShell: { template: '<div><slot /></div>' }, LoadingState: true, ErrorState: true, EmptyState: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('.ai-history-loading').text()).toContain('이전 대화를 불러오고 있어요.')
+    expect(wrapper.find('.ai-welcome').exists()).toBe(false)
+
+    finish({ items: [], page: { offset: 0, limit: 50, nextOffset: null, hasMore: false, sort: [] } })
+    await flushPromises()
+    expect(wrapper.find('.ai-history-loading').exists()).toBe(false)
+    expect(wrapper.find('.ai-welcome').exists()).toBe(true)
+  })
+
   it('AI history 조회 실패 후 다시 시도하여 응답을 복구한다', async () => {
     connectedApis.ai.getMessages
       .mockRejectedValueOnce(new Error('offline'))
@@ -3555,6 +3572,30 @@ describe('RoutePage itinerary integration', () => {
     await wrapper.get('.route-sidebar-restore').trigger('click')
     expect(wrapper.find('.sidebar-sheet-handle').exists()).toBe(true)
     expect(wrapper.get('.sidebar-toggle').attributes('aria-label')).toBe('일정 패널 닫기')
+  })
+
+  it('모바일에서는 테마와 관리를 더보기 메뉴에 모으고, 넓힌 패널은 닫으면 기본 높이로 돌아온다', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 })
+    const wrapper = mount(RoutePage, {
+      global: { stubs: { AppShell: { template: '<div><slot /></div>' }, LoadingState: true, ErrorState: true, EmptyState: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.map-tour-help-button').exists()).toBe(false)
+    expect(wrapper.find('.trip-map-buttons .trip-settings-button').exists()).toBe(false)
+    await wrapper.get('.map-more-button').trigger('click')
+    expect(wrapper.findAll('.map-more-menu button').map(button => button.text())).toEqual([
+      expect.stringContaining('지도 테마'), expect.stringContaining('여행방 관리'), expect.stringContaining('화면 안내'),
+    ])
+    await wrapper.findAll('.map-more-menu button')[0]!.trigger('click')
+    expect(wrapper.find('.map-more-menu').exists()).toBe(false)
+    expect(wrapper.find('.map-theme-popover').exists()).toBe(true)
+
+    await wrapper.get('.route-sidebar-restore').trigger('click')
+    await wrapper.get('.sidebar .sidebar-sheet-handle').trigger('click')
+    expect(wrapper.get('.map-shell').classes()).toContain('is-sheet-expanded')
+    await wrapper.get('.route-panel-backdrop').trigger('click')
+    expect(wrapper.get('.map-shell').classes()).not.toContain('is-sheet-expanded')
   })
 
   it('그리기와 스티커 옵션 상자를 클릭한 도구 버튼 바로 위에 배치한다', async () => {

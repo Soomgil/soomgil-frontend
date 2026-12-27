@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { nextTick, ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { communityApi } from "@/api/community.api";
@@ -309,12 +310,7 @@ watch(
                     @click.stop="openUserProfile(story.authorUserId)"
                   >
                     <span class="story-tile-avatar">
-                      <img
-                        v-if="story.authorProfileImageUrl"
-                        :src="story.authorProfileImageUrl"
-                        :alt="`${story.author} 프로필 사진`"
-                      />
-                      <span v-else>{{ story.avatar }}</span>
+                      <ProfileImage :src="story.authorProfileImageUrl" :name="story.author" />
                     </span>
                     <span class="story-tile-author-name">
                       <strong data-no-translate>{{ story.author }}</strong>
@@ -1247,13 +1243,13 @@ watch(
 .community-paper .community-hero-header { margin-bottom: 44px; padding: 0; }
 .community-paper .community-hero-eyebrow { padding: 0; background: none; color: #647C92; font-size: 11px; }
 .community-paper .community-hero-eyebrow .material-symbols-rounded { display: none; }
-.community-paper .community-hero-title { font-family: 'Noto Serif KR', Batang, serif; font-size: 40px; font-weight: 500; line-height: 1.4; color: #35465A; }
+.community-paper .community-hero-title { font-family: inherit; font-size: 40px; font-weight: 750; line-height: 1.4; color: #35465A; }
 .community-paper .community-hero-lead { color: #647C92; font-size: 14px; margin-top: 12px; }
 .community-paper .community-content-container { background: transparent; box-shadow: none; border: 0; padding: 0; border-radius: 0; }
 .community-paper .today-pick-section { background: transparent; border: 0; padding: 0 0 44px; margin: 0 0 36px; box-shadow: none; border-bottom: 1px solid #EAF4FF; border-radius: 0; }
 .popular-heading { margin-bottom: 24px; }
 .popular-heading .eyebrow { color: #647C92; font-size: 10px; letter-spacing: .12em; }
-.popular-heading h2, .community-paper .latest-stories-title h2 { font-family: 'Noto Serif KR', Batang, serif; color: #427EAD; font-size: 26px; font-weight: 500; margin: 6px 0; }
+.popular-heading h2, .community-paper .latest-stories-title h2 { font-family: inherit; color: #427EAD; font-size: 26px; font-weight: 750; margin: 6px 0; }
 .popular-heading > p:last-child { color: #647C92; font-size: 12px; margin: 8px 0; }
 .popular-gallery { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 28px; padding: 12px 8px 20px; }
 .community-paper .polaroid-card { width: 100%; min-width: 0; padding: 12px 12px 18px; background: #FFFFFF; border: 1px solid #EAF4FF; border-radius: 2px; box-shadow: 0 8px 20px rgb(51 89 125 / 8%); transform: rotate(var(--tilt)); text-align: left; transition: transform .2s, box-shadow .2s; }
@@ -1262,7 +1258,7 @@ watch(
 .popular-no-photo { font-size: 40px; color: #647C92; }
 .community-paper .polaroid-image img { width: 100%; height: 100%; object-fit: cover; }
 .community-paper .polaroid-caption { padding: 16px 6px 0; }
-.community-paper .polaroid-title { font-family: 'Noto Serif KR', Batang, serif; color: #35465A; font-size: 21px; font-weight: 500; line-height: 1.5; }
+.community-paper .polaroid-title { font-family: inherit; color: #35465A; font-size: 21px; font-weight: 750; line-height: 1.5; }
 .community-paper .polaroid-author { color: #647C92; font-size: 12px; gap: 8px; }
 .community-paper .polaroid-stats { justify-content: flex-end; gap: 14px; margin-top: 12px; }
 .community-paper .polaroid-stat, .community-paper .polaroid-stat .material-symbols-rounded { color: #647C92; font-size: 12px; }
@@ -1310,7 +1306,7 @@ watch(
 .story-photo-placeholder { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; height:100%; min-height:100%; color:#8ea7ba; font-size:11px; background:linear-gradient(135deg,#f0f6fb,#fafcfe); }
 .story-photo-placeholder .material-symbols-rounded { font-size:32px; color:#a3bdd1; }
 .community-paper .story-tile-body { padding:20px 10px 18px; gap:12px; min-width:0; }
-.community-paper .story-tile-title { order:0; margin:0; font-family:'Noto Serif KR',Batang,serif; font-size:19px; font-weight:600; line-height:1.55; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.community-paper .story-tile-title { order:0; margin:0; font-family:inherit; font-size:19px; font-weight:750; line-height:1.55; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .community-paper .story-tile-summary { order:1; margin:0; font-size:12px; }
 .community-paper .story-tile-tags { order:2; }
 .community-paper .story-tile-author { order:3; margin-top:auto; padding-top:6px; }

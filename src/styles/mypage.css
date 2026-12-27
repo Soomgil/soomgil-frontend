@@ -929,9 +929,9 @@
   margin: 0;
   overflow: hidden;
   color: var(--ink);
-  font-family: 'Noto Serif KR', Batang, serif;
+  font-family: inherit;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 750;
   line-height: 1.45;
   letter-spacing: -0.02em;
   -webkit-box-orient: vertical;

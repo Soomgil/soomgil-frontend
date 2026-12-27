@@ -3,16 +3,16 @@ import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue'
 import korea from '@svg-maps/south-korea'
 import http from '@/api/http'
 
-const regions:Record<string,[string,string,string]> = {
-  seoul:['서울','남산서울타워','#8050ba'], busan:['부산','광안대교와 해변열차','#2374c4'],
-  daegu:['대구','팔공산 케이블카','#cf641f'], incheon:['인천','인천국제공항','#3868b9'],
-  gwangju:['광주','무등산 주상절리와 예술의 거리','#a84d80'], daejeon:['대전','엑스포 한빛탑','#b47b13'],
-  ulsan:['울산','장생포 고래','#258799'], sejong:['세종','세종호수공원 수상무대','#a05290'],
-  gyeonggi:['경기','수원 화성','#7460c3'], gangwon:['강원','설악산 설경','#228067'],
-  'north-chungcheong':['충북','단양 도담삼봉','#35828c'], 'south-chungcheong':['충남','부여 정림사지 오층석탑','#95619e'],
-  'north-jeolla':['전북','전주 한옥마을','#b0633b'], 'south-jeolla':['전남','보성 차밭','#608027'],
-  'north-gyeongsang':['경북','경주 첨성대','#ba5f4d'], 'south-gyeongsang':['경남','거제 바람의 언덕','#318190'],
-  jeju:['제주','돌하르방과 성산일출봉','#d06326'],
+const regions:Record<string,[string,string]> = {
+  seoul:['서울','남산서울타워'], busan:['부산','광안대교와 해변열차'],
+  daegu:['대구','팔공산 케이블카'], incheon:['인천','인천국제공항'],
+  gwangju:['광주','무등산 주상절리와 예술의 거리'], daejeon:['대전','엑스포 한빛탑'],
+  ulsan:['울산','장생포 고래'], sejong:['세종','세종호수공원 수상무대'],
+  gyeonggi:['경기','수원 화성'], gangwon:['강원','설악산 설경'],
+  'north-chungcheong':['충북','단양 도담삼봉'], 'south-chungcheong':['충남','부여 정림사지 오층석탑'],
+  'north-jeolla':['전북','전주 한옥마을'], 'south-jeolla':['전남','보성 차밭'],
+  'north-gyeongsang':['경북','경주 첨성대'], 'south-gyeongsang':['경남','거제 바람의 언덕'],
+  jeju:['제주','돌하르방과 성산일출봉'],
 }
 const paths: {id:string;path:string}[] = korea.locations
 const props = defineProps<{ readOnly?: boolean; footprints?: string[] }>()
@@ -105,10 +105,11 @@ async function save() {
     <div class="book">
       <figure>
         <svg :viewBox="korea.viewBox" aria-label="시도별 방문 지도">
-          <path v-for="p in paths" :key="p.id" :d="p.path" :style="{fill:saved.includes(p.id)?regions[p.id]?.[2]:undefined}" @click="open(p.id)">
-            <title>{{ regions[p.id]?.[0] }}</title>
+          <path v-for="p in paths" :key="p.id" :d="p.path" :class="{ visited: saved.includes(p.id) }" @click="open(p.id)">
+            <title>{{ regions[p.id]?.[0] }}{{ saved.includes(p.id) ? ' · 다녀온 곳' : '' }}</title>
           </path>
         </svg>
+        <div class="map-legend" aria-hidden="true"><span class="visited">다녀온 곳</span><span>안 간 곳</span></div>
         <figcaption>지도 색상 변경 · <a href="https://mapsvg.com/maps/south-korea">MapSVG</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></figcaption>
       </figure>
       <div class="collection">
@@ -152,16 +153,22 @@ async function save() {
 header,.book,.stamps{display:flex;align-items:center}
 header{justify-content:space-between;margin-bottom:16px}
 h2,h3{font-weight:850;font-size:clamp(20px,2vw,26px);letter-spacing:-.04em;margin:0}
-.primary{background:#2369ef;color:white;font-weight:750;padding:11px 19px;border-radius:14px;font-size:14px}
+.primary{background:var(--action-blue);color:white;font-weight:750;padding:11px 19px;border-radius:14px;font-size:14px}
 button:disabled{opacity:.5}
-.book{border:1px solid #e3e7f3;border-radius:26px;padding:24px;background:linear-gradient(110deg,#f8f8ff,white 54%);box-shadow:0 6px 24px #28366d08}
+.book{border:1px solid #e3e7f3;border-radius:26px;padding:24px;background:linear-gradient(110deg,#f3f9ff,white 54%);box-shadow:0 6px 24px #28366d08}
 figure{width:42%;margin:0;text-align:center}
-svg{height:290px;max-width:100%;margin:auto;display:block}
-path{cursor:pointer;fill:#d8d7f8;stroke:white;stroke-width:2}
-path:hover{fill:#9584ed;opacity:.77}
+svg{height:460px;max-width:100%;margin:auto;display:block}
+path{cursor:pointer;fill:#dbe5ef;stroke:white;stroke-width:2;transition:fill .16s}
+path:hover{fill:#c3d3e3}
+path.visited{fill:var(--action-blue)}
+path.visited:hover{fill:var(--action-blue-hover)}
+.map-legend{display:flex;justify-content:center;gap:18px;margin:12px 0 8px;font-size:13px;font-weight:700;color:#4d6078}
+.map-legend span{display:flex;align-items:center;gap:6px}
+.map-legend span::before{content:'';width:12px;height:12px;border-radius:4px;background:#dbe5ef}
+.map-legend .visited::before{background:var(--action-blue)}
 figcaption{font-size:10px;color:#65728b}
 .collection{width:58%;padding:12px 4%;border-left:1px dashed #d8dbea}
-small{color:#7156b6;font-weight:800}
+small{color:var(--action-blue);font-weight:800}
 h3{margin-top:10px}
 p{font-size:14px;color:#61718a;margin:8px 0 20px;word-break:keep-all}
 .stamps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 12px;place-items:start center;max-height:calc(2 * min(128px, (100cqw - 36px) / 3) + 140px);overflow:auto;scrollbar-width:none;padding:6px;scroll-snap-type:y proximity;scroll-padding:18px 6px 58px}
@@ -183,9 +190,9 @@ dialog{width:min(440px,92vw);max-height:92dvh;overflow:auto;border:0;border-radi
 dialog::backdrop{background:#13224150;backdrop-filter:blur(4px)}
 .choices{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:20px}
 .choices button{padding:10px 0;border-radius:12px;background:#f3f6fc;font-weight:700;font-size:14px}
-.choices [aria-pressed=true]{background:#e7e3ff;color:#553ab1;box-shadow:inset 0 0 0 2px #8065d9}
+.choices [aria-pressed=true]{background:#e6f1ff;color:var(--action-blue-hover);box-shadow:inset 0 0 0 2px var(--action-blue)}
 dialog .primary{width:100%}
-@media(max-width:740px){.book{display:block;padding:18px}figure,.collection{width:100%;border:0;padding:0}svg{height:220px}.collection{margin-top:16px}.stamps{gap:12px 8px;max-height:calc(2 * min(128px, (100cqw - 28px) / 3) + 128px)}.stamps button{font-size:14px}}
+@media(max-width:740px){.book{display:block;padding:18px}figure,.collection{width:100%;border:0;padding:0}svg{height:340px}.collection{margin-top:16px}.stamps{gap:12px 8px;max-height:calc(2 * min(128px, (100cqw - 28px) / 3) + 128px)}.stamps button{font-size:14px}}
 @media(prefers-reduced-motion:no-preference){
   .imprint{position:relative;isolation:isolate}
   .imprint img{animation:press-stamp .68s .12s both}

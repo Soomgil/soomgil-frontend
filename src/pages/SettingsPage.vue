@@ -307,7 +307,7 @@ async function saveSettings() {
 
 <style scoped>
 .settings-page {
-  --blue:#156bd8; --line:#e1eaf3; --muted:#60748c;
+  --blue:var(--action-blue); --line:#e1eaf3; --muted:#60748c;
   width:min(800px,92%); margin:0 auto; padding:28px 0 64px;
   color:#162c4a; letter-spacing:-.025em; word-break:keep-all; overflow-wrap:anywhere;
 }
@@ -366,7 +366,7 @@ async function saveSettings() {
 .settings-section--actions,.settings-danger-row { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:18px }
 .settings-page .btn { padding:0 20px; min-height:44px; font-size:14px; font-weight:700; border-radius:13px; white-space:nowrap; box-shadow:none }
 .settings-save-btn { background:var(--blue); color:white }
-.settings-save-btn:hover { background:#105bc0 }
+.settings-save-btn:hover { background:var(--action-blue-hover) }
 .pref-panel--danger .pref-head-icon { color:#7589a2 }
 .danger-bullet-item { gap:8px; margin:3px 0 }
 .bullet-icon,.error-status { color:#c5495b }

@@ -607,8 +607,8 @@ const companionName = computed(() => travelCode.value
 
           <!-- 저장 버튼 -->
           <div :style="{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: profileError ? '0' : '16px' }">
-            <button type="button" style="padding: 12px 24px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--ink); transition: all 0.2s;" @click="closeProfileEdit">취소</button>
-            <button type="button" :disabled="profileSaving || photoPreparing" style="padding: 12px 28px; border-radius: 999px; border: none; background: linear-gradient(135deg, var(--violet), var(--blue)); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; transition: all 0.2s; box-shadow: 0 6px 18px rgba(0, 102, 255, 0.25); opacity: 1;" @click="saveProfile">
+            <button type="button" style="padding: 12px 24px; border-radius: 14px; border: 1px solid var(--line); background: #fff; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--ink); transition: all 0.2s;" @click="closeProfileEdit">취소</button>
+            <button type="button" :disabled="profileSaving || photoPreparing" style="padding: 12px 28px; border-radius: 14px; border: none; background: var(--action-blue); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; transition: all 0.2s; opacity: 1;" @click="saveProfile">
               <span class="material-symbols-rounded" style="font-size: 16px; vertical-align: middle; margin-right: 4px;">save</span>{{ photoPreparing ? '이미지 준비 중...' : profileSaving ? '저장 중...' : '저장' }}
             </button>
           </div>

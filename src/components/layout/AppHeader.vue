@@ -840,9 +840,9 @@ async function handleLogout() {
 @media(max-width:480px) {
   .paper-header .inbox-trigger,.paper-header .header-profile-trigger { width:38px; height:38px }
 }
-.paper-header .header-actions > .btn { border-radius:999px; box-shadow:none; }
-.paper-header .header-actions > .btn.primary { background:#487db5; color:white; }
-.paper-header .header-actions > .btn.primary:hover { background:#396a9e; }
+.paper-header .header-actions > .btn { border-radius:14px; box-shadow:none; }
+.paper-header .header-actions > .btn.primary { background:var(--action-blue); color:white; }
+.paper-header .header-actions > .btn.primary:hover { background:var(--action-blue-hover); }
 .paper-header .header-actions > .btn.ghost { background:transparent; color:#428cb9; }
 @media(max-width:480px) { .paper-header .nav { justify-content:space-between; gap:2px; } .paper-header .nav a { text-align:center; flex:1; padding-inline:8px; } }
 @media(prefers-reduced-motion:reduce) { .paper-header .nav .nav-indicator.is-ready,.paper-header .nav a { transition:none; } }

@@ -16,8 +16,8 @@
   line-height: 1.65;
 }
 .mypage-shell .page-hero__title, .settings-page .page-hero__title {
-  font-family: 'Noto Serif KR', Batang, serif;
-  font-size: 40px; font-weight: 500; line-height: 1.4; letter-spacing: -.025em;
+  font-family: inherit;
+  font-size: 40px; font-weight: 750; line-height: 1.4; letter-spacing: -.025em;
   color: #35465a; margin-bottom: 14px;
 }
 .mypage-shell .page-hero__lead, .settings-page .page-hero__lead { font-size: 15px; line-height: 1.8; }
@@ -57,11 +57,11 @@
 .profile-stat-value { color: #427da9; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .profile-actions-row { flex-wrap: wrap; }
 .profile-pill-btn.primary, .mypage-empty-cta, .settings-save-btn {
-  background: #487db5; color: white; border: 1px solid #487db5;
+  background: var(--action-blue); color: white; border: 1px solid var(--action-blue);
   border-radius: 999px; min-height: 44px; box-shadow: none;
 }
 .profile-pill-btn.primary:hover, .mypage-empty-cta:hover, .settings-save-btn:hover:not(:disabled) {
-  background: #396b9c; box-shadow: none;
+  background: var(--action-blue-hover); box-shadow: none;
 }
 .profile-pill-btn.secondary, .mypage-more-link { color: #427da9; border-color: #d1e3ef; }
 .mypage-body-container { display: grid; gap: 28px; }
@@ -70,8 +70,8 @@
   border-radius: 24px; box-shadow: none; min-width: 0;
 }
 .mypage-section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
-.mypage-section-title { display: flex; align-items: center; gap: 8px; font-family: 'Noto Serif KR', Batang, serif; font-size: 22px; font-weight: 500; line-height: 1.5; margin: 0; color: #354e65; }
-.mypage-shell .place-title-h3, .mypage-shell .story-magazine-title { font-family: 'Noto Serif KR', Batang, serif; font-size: 19px; font-weight: 500; line-height: 1.55; }
+.mypage-section-title { display: flex; align-items: center; gap: 8px; font-family: inherit; font-size: 22px; font-weight: 750; line-height: 1.5; margin: 0; color: #354e65; }
+.mypage-shell .place-title-h3, .mypage-shell .story-magazine-title { font-family: inherit; font-size: 19px; font-weight: 750; line-height: 1.55; }
 .mypage-empty-title, .pref-empty-title { font-weight: 600; line-height: 1.6; }
 .mypage-empty-desc, .pref-empty-desc { font-size: 13px; line-height: 1.8; }
 .profile-pill-btn, .mypage-empty-cta, .settings-save-btn, .danger-action-btn { font-size: 14px; font-weight: 700; letter-spacing: 0; }
@@ -184,7 +184,7 @@
   -webkit-backdrop-filter: none; box-shadow: 0 6px 24px rgb(70 120 158 / 4%);
 }
 .settings-summary { position: sticky !important; top: 96px !important; }
-.settings-panel .panel-head-title-group h2 { font-family: 'Noto Serif KR', Batang, serif; font-size: 22px; font-weight: 500; line-height: 1.5; }
+.settings-panel .panel-head-title-group h2 { font-family: inherit; font-size: 22px; font-weight: 750; line-height: 1.5; }
 .settings-summary__cover { height: 88px; background: #e9f5fd; }
 .summary-cover-art { background: linear-gradient(130deg, #eaf7ff, #cde7f7 65%, #edf8ff); }
 .settings-summary__avatar { background: #75a6cc; box-shadow: none; }

@@ -13,7 +13,7 @@
 .finder-input{flex:1;min-width:0;outline:0;border:0;background:none;color:#162f4d;font-size:16px;padding:0}
 .finder-input::-webkit-search-cancel-button{display:none}
 .finder-clear{justify-content:center;width:30px;height:36px}
-.finder-submit{border-radius:30px;justify-content:center;background:#126ee9;color:white;padding:0 22px;height:46px;font-weight:750;font-size:16px}
+.finder-submit{border-radius:30px;justify-content:center;background:var(--action-blue);color:white;padding:0 22px;height:46px;font-weight:750;font-size:16px}
 .finder-submit span{display:none}
 .keywords{flex-wrap:wrap}
 .keywords button,.search-recent-list li{background:#ffffffa6;border-radius:24px;font-weight:650;font-size:14px;color:#285370;padding:7px 13px}

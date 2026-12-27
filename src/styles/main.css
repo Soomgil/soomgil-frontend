@@ -6,7 +6,13 @@
 @import "./original.css";
 @import "./editorial-banner.css";
 
+/*
+ * 버튼 기준: 주요 버튼은 --action-blue 바탕에 모서리 14px(작은 버튼 12px).
+ * 알약형(999px)은 검색창 안의 버튼, 필터 칩, 탭에만 쓴다.
+ */
 :root {
+  --action-blue: #156ed8;
+  --action-blue-hover: #105ab1;
   --page-hero-top-space: 56px;
   --page-hero-bottom-space: 48px;
 }
@@ -124,9 +130,9 @@
 .page-hero.primary-page-hero .page-hero__title {
   margin: 0 0 12px;
   color: #35465a;
-  font-family: 'Noto Serif KR', Batang, serif;
+  font-family: inherit;
   font-size: 40px !important;
-  font-weight: 500;
+  font-weight: 750;
   line-height: 1.35;
   letter-spacing: -.02em;
   word-break: keep-all;

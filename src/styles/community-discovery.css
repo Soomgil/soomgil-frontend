@@ -1,6 +1,4 @@
 .community-paper {
-  --action-blue:#156ed8;
-  --action-blue-hover:#105ab1;
   background:#fff;
   color:#122f50;
 }
@@ -21,8 +19,8 @@
 .community-paper .story-tile-title { font-family:inherit; color:#153653; font-weight:750 }
 .community-paper .story-tile-summary { color:#51687f; font-size:13px }
 @media(max-width:720px) {
-  .story-intro { min-height:224px }
-  .story-copy { width:45%; padding:22px 0 12px }
+  .story-intro { min-height:132px }
+  .story-copy { width:47%; padding:12px 0 }
   .story-copy h1 { font-size:clamp(24px,6.4vw,32px) }
   .story-copy p { font-size:14px; margin:8px 0 0 }
   .community-paper .community-page { padding-top:22px }

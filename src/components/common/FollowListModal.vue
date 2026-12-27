@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { formatUiText } from '@/i18n/ui-localizer'
 import { ref, computed } from 'vue'
 import type { UserSummary } from '@/types/auth'
@@ -74,8 +75,7 @@ function toggleFollow(userId: string) {
             style="display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,0.88); transition: border-color 0.2s; cursor: pointer;"
             @click="$emit('user-click', user.id)">
             <span style="width: 44px; height: 44px; min-width: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--violet); color: #fff; font-size: 16px; font-weight: 800; overflow: hidden;">
-              <img v-if="user.profileImageUrl" :src="user.profileImageUrl" alt="프로필 이미지" style="width: 100%; height: 100%; object-fit: cover;">
-              <span v-else>{{ user.displayName.charAt(0) }}</span>
+              <ProfileImage :src="user.profileImageUrl" :name="user.displayName" />
             </span>
             <div style="flex: 1; min-width: 0;">
               <strong data-no-translate style="font-size: 14px; color: var(--ink); display: block;">{{ user.displayName }}</strong>

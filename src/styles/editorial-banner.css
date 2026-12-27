@@ -35,3 +35,15 @@
     mask-image: linear-gradient(90deg, transparent 32%, black 45% 95%, transparent);
   }
 }
+
+/* 모바일 폭에서는 그림이 띠 높이를 꽉 채우게 해 위아래 빈 공간을 없앤다. */
+@media (max-width: 720px) {
+  .editorial-banner:is(.journey-cover, .story-hero) > img {
+    inset: 0 0 0 auto;
+    width: 57%;
+    max-height: none;
+    margin: 0;
+    object-fit: cover;
+    mask-image: linear-gradient(90deg, transparent, black 38%);
+  }
+}

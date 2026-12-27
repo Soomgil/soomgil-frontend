@@ -206,7 +206,7 @@
 }
 #route-itinerary-sidebar .add-stop-dashed:not(.search-panel-custom-trigger) {
   border: 0;
-  background: #2269dc;
+  background: var(--action-blue);
   font-weight: 750;
   gap: 6px;
   box-shadow: 0 4px 10px #155abc24;
@@ -215,7 +215,7 @@
   min-height: 48px;
   font-size: 15px;
 }
-#route-itinerary-sidebar .add-stop-dashed:not(.search-panel-custom-trigger):hover { background: #165bc6; }
+#route-itinerary-sidebar .add-stop-dashed:not(.search-panel-custom-trigger):hover { background: var(--action-blue-hover); }
 #route-itinerary-sidebar .add-stop-dashed:not(.search-panel-custom-trigger):active { background: #174da1; }
 #route-itinerary-sidebar .add-stop-dashed:not(.search-panel-custom-trigger) .material-symbols-rounded {
   color: inherit;
@@ -396,7 +396,7 @@
 }
 .trip-map-actions .avatar:not(.is-online) .avatar-img { filter: grayscale(1); opacity: .78; }
 .trip-map-actions .avatars .avatar.is-online {
-  background: #2269dc;
+  background: var(--action-blue);
   color: white;
   border: 3px solid #12ae71;
   box-shadow: 0 0 0 2px #ddf8eb;
@@ -466,11 +466,11 @@
 }
 .map-tools-viewport .map-tools .tool-btn:hover:not(:disabled) { background: #d9ecff; color: #125abd; }
 .map-tools-viewport .map-tools .tool-btn[data-tool].active:not(:disabled) {
-  background: #2269dc;
+  background: var(--action-blue);
   color: white;
   box-shadow: 0 3px 7px #2069d938;
 }
-.map-tools-viewport .map-tools .tool-btn:focus-visible { outline: 2px solid #2269dc; outline-offset: 1px; }
+.map-tools-viewport .map-tools .tool-btn:focus-visible { outline: 2px solid var(--action-blue); outline-offset: 1px; }
 .map-tools-viewport .tool-btn .tool-tip { background: #193655; border-radius: 9px; font-size: 12px; }
 .map-tools-viewport .tool-btn .tool-tip::after { border-top-color: #193655; }
 .map-tools-viewport .tool-btn:focus-visible .tool-tip { opacity: 1; transform: translateX(-50%); }
@@ -494,9 +494,9 @@
 
 /* Collaboration panel */
 #route-utility-sidebar {
-  --route-accent: #2269dc;
-  --route-accent-rgb: 34,105,220;
-  --violet: #2269dc;
+  --route-accent: var(--action-blue);
+  --route-accent-rgb: 21,110,216;
+  --violet: var(--action-blue);
   border-color: #dae7f5;
   box-shadow: -6px 0 22px #21497810;
 }
@@ -515,7 +515,7 @@
   border-radius: 13px;
   display: grid;
   place-items: center;
-  color: #2269dc;
+  color: var(--action-blue);
   background: white;
   box-shadow: 0 3px 8px #185ba512;
 }
@@ -548,10 +548,10 @@
 }
 #route-utility-sidebar .route-utility-tab .material-symbols-rounded { font-size: 19px; color: inherit; }
 #route-utility-sidebar .route-utility-tab:focus-visible { outline: 2px solid #82b8f8; outline-offset: -3px; border-radius: 10px; }
-#route-utility-sidebar .route-utility-tab:hover { color: #2269dc; }
+#route-utility-sidebar .route-utility-tab:hover { color: var(--action-blue); }
 #route-utility-sidebar .route-utility-tab.active {
   color: #1564cc;
-  box-shadow: inset 0 -3px #2269dc;
+  box-shadow: inset 0 -3px var(--action-blue);
 }
 #route-utility-sidebar .route-utility-tab.active .material-symbols-rounded { font-variation-settings: 'FILL' 1; }
 #route-utility-sidebar .ai-chat-messages-container,
@@ -573,8 +573,8 @@
   overflow-wrap: anywhere;
 }
 #route-utility-sidebar .ai-message.user .ai-message-bubble {
-  background: #2269dc;
-  border-color: #2269dc;
+  background: var(--action-blue);
+  border-color: var(--action-blue);
   color: white;
   border-radius: 17px 5px 17px 17px;
 }
@@ -619,12 +619,12 @@
 #route-utility-sidebar .route-send-box:focus-within { background: white; border-color: #408be4; box-shadow: 0 0 0 3px #2075e514; }
 #route-utility-sidebar .route-send-box .compact-send-btn,
 #route-utility-sidebar #memo-copy-btn {
-  background: #2269dc;
+  background: var(--action-blue);
   border-radius: 12px;
   color: white;
   box-shadow: none;
 }
-#route-utility-sidebar .route-send-box .compact-send-btn:hover:not(:disabled) { background: #185abb; }
+#route-utility-sidebar .route-send-box .compact-send-btn:hover:not(:disabled) { background: var(--action-blue-hover); }
 #route-utility-sidebar .panel-tabs { padding: 12px 14px; gap: 6px; background: #fff; }
 #route-utility-sidebar .panel-tab-tag { flex: 0 0 auto; min-height: 34px; padding-inline: 12px; }
 #route-utility-sidebar .memo-toolbar { background: #fff; padding: 4px 12px 10px; justify-content: space-evenly; }
@@ -901,8 +901,8 @@
 .detailbar .detailbar-desc-toggle { display:flex; margin:10px auto 0; padding:7px 14px; background:#edf6ff; color:#1964ad; border-radius:12px }
 .detailbar button:focus-visible { outline:3px solid #509af4; outline-offset:1px }
 .route-page-section .detailbar .detailbar-action-row { gap:10px; padding:12px 16px calc(14px + env(safe-area-inset-bottom)); box-shadow:0 -6px 18px #2045630a }
-.detailbar .detailbar-action-row .detailbar-add-plan-btn:not(.is-scheduled) { background:#196ed6; font-size:15px; min-height:48px; border-radius:14px }
-.detailbar .detailbar-action-row .detailbar-add-plan-btn:not(.is-scheduled):hover { background:#115fbd }
+.detailbar .detailbar-action-row .detailbar-add-plan-btn:not(.is-scheduled) { background:var(--action-blue); font-size:15px; min-height:48px; border-radius:14px }
+.detailbar .detailbar-action-row .detailbar-add-plan-btn:not(.is-scheduled):hover { background:var(--action-blue-hover) }
 .detailbar .detailbar-reaction-row .detailbar-save-place-btn:is(button,:hover,:disabled) { background:#fff8e7; color:#925b00; border:1px solid #f7dfaa; box-shadow:none }
 .detailbar .detailbar-save-place-btn .material-symbols-rounded { color:#eda800; font-variation-settings:'FILL' 1 }
 .detailbar .detailbar-like-place-btn .material-symbols-rounded,
@@ -1143,4 +1143,52 @@
 }
 @media (prefers-reduced-motion:reduce) {
   #route-place-detail,#route-utility-sidebar { animation:none; transition:none }
+}
+/* 대화를 불러오는 동안 말풍선 자리를 먼저 보여 준다. */
+.ai-history-loading { display:grid; gap:16px }
+#route-utility-sidebar .ai-history-loading .ai-message-bubble { display:grid; gap:9px; width:min(230px,70%); padding:15px 14px; background:#edf3fa; border-color:transparent; box-shadow:none }
+.ai-history-loading .ai-message { width:100%; max-width:100% }
+#route-utility-sidebar .ai-history-loading .ai-message.user .ai-message-bubble { width:min(170px,55%); margin-left:auto; background:#dcebfd; border-color:transparent }
+.ai-history-loading i { display:block; height:10px; border-radius:6px; background:#cfddeb }
+.ai-history-loading .user i { background:#bcd8f8 }
+.ai-history-loading i:nth-child(2) { width:88% }
+.ai-history-loading i:nth-child(3) { width:56% }
+@media(prefers-reduced-motion:no-preference) {
+  .ai-history-loading i { animation:thinking-pulse .9s ease-in-out infinite alternate }
+}
+
+/* 모바일: 패널은 지도가 보이는 높이로 열고, 지도 위 도구는 한 줄로 둔다. */
+.map-more-menu { position:absolute; z-index:5; top:calc(100% + 12px); right:0; display:grid; width:168px; padding:6px; border:1px solid #dbe8f5; border-radius:16px; background:#fff; box-shadow:0 12px 32px #20344f26 }
+.map-more-menu button { display:flex; align-items:center; gap:10px; min-height:44px; padding:0 12px; border:0; border-radius:11px; background:transparent; color:#344f6b; font:inherit; font-size:14px; font-weight:700; cursor:pointer }
+.map-more-menu button:is(:hover,:focus-visible) { background:#e8f3ff; color:#175cc0 }
+.map-more-menu .material-symbols-rounded { font-size:20px }
+@media(max-width:767px) {
+  .route-page-section .map-shell { --sheet-height:min(54dvh, calc(100% - 44px)) }
+  .route-page-section .map-shell.is-sheet-expanded { --sheet-height:min(88dvh, calc(100% - 44px)) }
+  .route-panel-backdrop { background:rgb(15 23 42 / 8%); backdrop-filter:none }
+  .is-sheet-expanded .route-panel-backdrop { background:rgb(15 23 42 / 28%) }
+
+  .map-shell .trip-map-actions,
+  .map-shell.is-route-utility-collapsed .trip-map-actions { top:10px; right:12px; max-width:calc(100% - 24px); flex-flow:column; align-items:flex-end; gap:8px; pointer-events:none }
+  .map-shell .trip-map-actions > * { pointer-events:auto }
+  .trip-map-actions .trip-map-buttons { flex-wrap:nowrap }
+  .trip-map-actions .trip-map-buttons .map-more-button { width:38px; padding:0; justify-content:center }
+
+  #route-itinerary-sidebar .trip-sidebar-meta { display:flex; flex-wrap:wrap; column-gap:14px }
+  #route-itinerary-sidebar .trip-sidebar-summary::before { bottom:14px }
+  #route-utility-sidebar .workspace-heading { padding:22px 16px 4px }
+  #route-utility-sidebar .workspace-heading img { width:30px; height:30px }
+  #route-utility-sidebar .route-utility-tabs { margin-block:8px }
+  #route-utility-sidebar .ai-feature-guide-tabs { display:flex; overflow-x:auto }
+  #route-utility-sidebar .ai-feature-guide-tabs button { flex:none }
+}
+@media(max-width:767px) and (prefers-reduced-motion:no-preference) {
+  .route-page-section :is(.sidebar,.route-utility-sidebar,.detailbar) { transition:transform .24s ease, height .24s ease }
+}
+/* 좁은 폰에서는 글자를 남기고 아이콘을 덜어 한 줄을 지킨다. */
+@media(max-width:400px) {
+  .trip-map-actions .trip-vote-button .material-symbols-rounded { display:none }
+}
+@media(max-width:350px) {
+  .trip-map-actions .trip-map-buttons :deep(:is(.taste-toggle,.nearby-toggle) .material-symbols-rounded) { display:none }
 }

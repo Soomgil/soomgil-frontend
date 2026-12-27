@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -36,7 +37,6 @@ const activeSettingsTrip = ref<TripSummary | null>(null)
 const defaultSettingsTab = ref<'tab-settings' | 'tab-members'>('tab-settings')
 const failedCoverImages = ref<Set<string>>(new Set())
 const membersByTrip = ref<Record<string, TripDetailMember[]>>({})
-const failedMemberImages = ref(new Set<string>())
 const pendingMembers = new Set<string>()
 
 const requestedIntent = computed(() => typeof route.query.intent === 'string' ? route.query.intent : null)
@@ -445,8 +445,7 @@ watch(activeFilter, loadTrips)
                       <div class="timeline-card-actions">
                         <div class="trip-members" :aria-label="membersByTrip[trip.id] ? `동행자 ${membersByTrip[trip.id]!.length}명` : '동행자 정보를 불러오지 못했거나 불러오는 중'">
                           <span v-for="member in (membersByTrip[trip.id] || []).slice(0, 3)" :key="member.id" class="trip-member-avatar" :title="member.user.displayName">
-                            <img v-if="member.user.profileImageUrl && !failedMemberImages.has(member.id)" :src="member.user.profileImageUrl" :alt="member.user.displayName" @error="failedMemberImages.add(member.id)">
-                            <span v-else class="material-symbols-rounded" role="img" :aria-label="member.user.displayName">person</span>
+                            <ProfileImage :src="member.user.profileImageUrl" :name="member.user.displayName" :alt="member.user.displayName" />
                           </span>
                           <span v-if="(membersByTrip[trip.id]?.length || 0) > 3" class="trip-member-overflow">+{{ membersByTrip[trip.id]!.length - 3 }}</span>
                           <span v-if="!membersByTrip[trip.id]" class="material-symbols-rounded" aria-hidden="true">group</span>

@@ -1,5 +1,5 @@
 .travel-paper {
-  --ink:#192c42; --muted:#60738a; --line:#e3eaf2; --action-blue:#156ed8; --action-blue-hover:#105ab1;
+  --ink:#192c42; --muted:#60738a; --line:#e3eaf2;
   min-height:100dvh; background:white; color:var(--ink);
 }
 .travel-paper main { padding:0; background:white }
@@ -69,7 +69,7 @@
 .trip-create-modal .trip-create-card { display:flex; flex-direction:column; width:min(530px,94vw); max-width:none; max-height:94dvh; padding:0; overflow:hidden; border-radius:24px; color:var(--ink); background:white }
 .trip-create-card .modal-header { display:flex; align-items:center; justify-content:space-between; margin:0; padding:20px 24px; border-bottom:1px solid var(--line); flex:none }
 .modal-header > div { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:4px 12px }
-.trip-stamp { grid-row:1/3; background:#edf5ff; color:#156ed8; border-radius:15px; padding:12px; font-size:25px }
+.trip-stamp { grid-row:1/3; background:#edf5ff; color:var(--action-blue); border-radius:15px; padding:12px; font-size:25px }
 .trip-create-card .modal-header h3 { font:inherit; font-size:21px; font-weight:800; margin:0 }
 .trip-create-intro,.trip-create-hint { font-size:13px; color:var(--muted); margin:0; line-height:1.5; word-break:keep-all }
 .trip-create-card .icon-btn { flex:none; width:36px; height:36px; border-radius:50%; border:1px solid var(--line); background:white; color:#475569 }
@@ -95,7 +95,7 @@
   .trip-query { flex:1; width:auto; padding:0 10px }
 }
 @media(max-width:720px) {
-  .journey-intro { min-height:208px }
+  .journey-intro { min-height:132px }
   .journey-intro h1 { font-size:27px }
   .journey-intro p { width:46%; font-size:14px; margin-top:8px }
   .my-trips-dashboard { padding-top:24px }
