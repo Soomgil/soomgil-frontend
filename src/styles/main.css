@@ -4,6 +4,7 @@
 @import "tailwindcss";
 @import "mapbox-gl/dist/mapbox-gl.css";
 @import "./original.css";
+@import "./editorial-banner.css";
 
 :root {
   --page-hero-top-space: 56px;

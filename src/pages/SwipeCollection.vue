@@ -43,12 +43,12 @@ const themes = computed(() => {
 
 <template>
   <aside class="collection-hero" aria-label="나의 여행 취향 수집함">
-    <div class="cover">
-      <img class="album" src="@/assets/backgrounds/collection-scene.webp" alt="" fetchpriority="high" />
+    <div class="cover editorial-banner">
+      <img class="album" src="@/assets/backgrounds/collection-scene-journal.jpg" alt="" fetchpriority="high" />
       <div class="inner">
         <div class="copy">
-          <strong>{{ count >= goal && themes.length ? '내가 고른 여행의 공통점' : '나의 여행 취향 수집함' }}</strong>
-          <p>{{ count >= goal ? (themes.length ? '최근 담은 여행지에서 자주 고른 취향이에요.' : '여행지에 태그가 추가되면 취향이 보여요.') : '마음에 드는 여행지를 고르면 취향이 보여요.' }}</p>
+          <strong>{{ count >= goal && themes.length ? '내가 고른 여행의 공통점' : '취향 수집' }}</strong>
+          <p>{{ count >= goal ? (themes.length ? '최근 담은 여행지에서 자주 고른 취향이에요.' : '여행지에 태그가 추가되면 취향이 보여요.') : '마음에 드는 여행지를 한 장씩 모아보세요.' }}</p>
           <div v-if="count < goal && themes.length" class="tags">
             <span v-for="[tag] in themes" :key="tag">#{{ tag }}</span>
           </div>
@@ -71,14 +71,9 @@ const themes = computed(() => {
 </template>
 
 <style scoped>
-.cover { position:relative; overflow:hidden; background:#dbf2e8 }
 .inner { width:min(1160px,90%); margin:auto }
-.inner { position:relative; min-height:clamp(272px,32vw,480px); display:flex; align-items:center }
-.album { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:30% center }
-@media(min-width:1500px) {
-  .album { width:1500px; margin:auto; mask-image:linear-gradient(90deg,transparent,black 13% 93%,transparent) }
-}
-.copy { position:relative; z-index:2; width:46%; padding:32px 0 }
+.inner { position:relative; min-height:clamp(195px,18.5vw,285px); display:flex; align-items:center }
+.copy { position:relative; z-index:2; width:38%; padding:22px 0 }
 strong { font-size:clamp(24px,3.2vw,42px); letter-spacing:-.06em; line-height:1.25; font-weight:850 }
 p { font-size:clamp(14px,1.4vw,17px); margin:10px 0 0; color:#315674; word-break:keep-all }
 .tags { display:flex; gap:6px; margin-top:16px }
@@ -99,10 +94,9 @@ small { display:block }
   .inner { min-height:205px }
   .theme { grid-template-columns:1fr; gap:3px }
   .theme progress { height:5px }
-  .copy { width:45%; padding:22px 0; word-break:keep-all }
+  .copy { width:51%; padding:22px 0; word-break:keep-all }
   strong { font-size:clamp(16px,5vw,26px) }
   p { font-size:13px; margin-top:7px }
-  .album { inset:auto -6% 0 auto; width:102%; max-width:none; height:auto; mask-image:linear-gradient(transparent,black 11%),linear-gradient(90deg,transparent 7%,black 42%); mask-composite:intersect }
   .meter,.breakdown { font-size:12px; margin-top:12px }
   .tags { gap:3px; margin-top:10px; flex-wrap:wrap }
   .tags span { font-size:11px; padding:4px 6px }

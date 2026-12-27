@@ -202,8 +202,8 @@ watch(
 <template>
   <AppShell paper>
     <main class="community-paper">
-      <section class="story-hero" aria-labelledby="stories-title">
-        <img class="story-scene" src="@/assets/backgrounds/community-scene.webp" alt="" fetchpriority="high" />
+      <section class="story-hero editorial-banner" aria-labelledby="stories-title">
+        <img class="story-scene" src="@/assets/backgrounds/community-scene-journal.jpg" alt="" fetchpriority="high" />
         <div class="story-intro">
           <div class="story-copy">
             <h1 id="stories-title">{{ tr('여행 이야기', 'Travel stories') }}</h1>

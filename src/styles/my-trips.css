@@ -3,15 +3,10 @@
   min-height:100dvh; background:white; color:var(--ink);
 }
 .travel-paper main { padding:0; background:white }
-.journey-cover { position:relative; overflow:hidden; background:#ffdfc7 }
-.journey-cover img { position:absolute; inset:0; width:min(100%,1500px); margin:auto; height:100%; object-fit:cover; object-position:70% center }
 .journey-intro,.my-trips-dashboard { width:min(1160px,91%); margin:auto }
-.journey-intro { position:relative; display:flex; flex-direction:column; justify-content:center; min-height:clamp(250px,32vw,480px) }
+.journey-intro { position:relative; display:flex; flex-direction:column; justify-content:center; min-height:clamp(195px,18.5vw,285px) }
 .journey-intro h1 { margin:0; font:inherit; font-size:clamp(32px,3.4vw,46px); font-weight:820; letter-spacing:-.055em }
-.journey-intro p { width:40%; margin:12px 0 0; color:#38475b; font-size:clamp(15px,1.38vw,18px); line-height:1.6; word-break:keep-all; letter-spacing:-.035em }
-@media(min-width:1500px) {
-  .journey-cover img { mask-image:linear-gradient(90deg,transparent,black 12% 94%,transparent) }
-}
+.journey-intro p { width:37%; margin:12px 0 0; color:#38475b; font-size:clamp(15px,1.38vw,18px); line-height:1.6; word-break:keep-all; letter-spacing:-.035em }
 .my-trips-dashboard { padding:32px 0 60px }
 .trip-intent-guide { display:flex; align-items:center; gap:8px; margin:0 0 20px; padding:14px; background:#eff6ff; border-radius:14px; font-size:14px }
 .travel-paper .trip-dashboard-layout,.travel-paper .trip-dashboard-main,.travel-paper .trip-list-section,.travel-paper .trip-view-panel.active,.travel-paper .my-trips-timeline-wrapper {
@@ -100,10 +95,9 @@
   .trip-query { flex:1; width:auto; padding:0 10px }
 }
 @media(max-width:720px) {
-  .journey-cover img { inset:auto -1% 0 auto; width:104%; max-width:none; height:auto; mask-image:linear-gradient(transparent,black 12%),linear-gradient(105deg,transparent 20%,black 48%); mask-composite:intersect }
   .journey-intro { min-height:208px }
   .journey-intro h1 { font-size:27px }
-  .journey-intro p { width:39%; font-size:14px; margin-top:8px }
+  .journey-intro p { width:46%; font-size:14px; margin-top:8px }
   .my-trips-dashboard { padding-top:24px }
   .travel-paper .trip-tabs button { padding:7px 12px; font-size:13px }
   .travel-paper .trip-create-button { padding:0 11px; font-size:13px }

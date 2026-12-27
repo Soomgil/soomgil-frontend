@@ -346,8 +346,8 @@ watch(activeFilter, loadTrips)
   <div class="app-shell travel-paper">
 
     <main>
-      <section class="journey-cover" aria-labelledby="journey-title">
-        <img src="@/assets/backgrounds/trips-scene.webp" alt="" fetchpriority="high" />
+      <section class="journey-cover editorial-banner" aria-labelledby="journey-title">
+        <img src="@/assets/backgrounds/trips-scene-journal.jpg" alt="" fetchpriority="high" />
         <div class="journey-intro">
           <h1 id="journey-title">내 여행</h1>
           <p>가고 싶은 곳을 모으고, 함께 떠날 일정을 짜보세요.</p>

@@ -1,16 +1,8 @@
-.passport{background:white;color:#142747;min-height:100vh;letter-spacing:-.025em}
-.cover{background:#e7dffd;position:relative;isolation:isolate;overflow:hidden}
-.cover:before{content:'';position:absolute;width:min(100%,1060px);height:min(100%,35vw,354px);top:0;bottom:0;margin:auto;left:55%;transform:translateX(-50%);background:url('@/assets/backgrounds/passport.webp') center bottom / auto 403% no-repeat;z-index:-1;mask-image:linear-gradient(90deg,transparent 12%,black 47%,black 86%,transparent 100%),linear-gradient(transparent,black 4%,black 96%,transparent);mask-composite:intersect}
-.cover[data-type=DEFAULT]:before{background-image:url('@/assets/backgrounds/passports.webp')}
-.cover[data-type=REST]{background:#e0f0ff;--accent:#2c5c90}
-.cover[data-type=SNAP]{background:#ffebdc;--accent:#905124}
-.cover[data-type=TREK]{background:#e9f7e0;--accent:#376932}
-.cover[data-type=BITE]{background:#ffe8ea;--accent:#9e4861}
-.cover .copy :is(strong,small){color:var(--accent,#55448c)}
-.photo-button :deep(.companion){background-size:210%;background-position:2% 1%}
-.passport :deep(.companion[data-companion=SNAP]){background-position:98% 1%}
-.passport :deep(.companion[data-companion=TREK]){background-position:2% 99%}
-.passport :deep(.companion[data-companion=BITE]){background-position:98% 99%}
+.passport{--accent:var(--header-accent,#55448c);--paper:var(--header-tint,#e7dffd);background:white;color:#142747;min-height:100vh;letter-spacing:-.025em}
+.cover{background:var(--paper);position:relative;isolation:isolate;overflow:hidden}
+.cover:before{content:'';position:absolute;width:min(100%,1060px);height:min(100%,35vw,354px);top:0;bottom:0;margin:auto;left:55%;transform:translateX(-50%);background:url('@/assets/backgrounds/pass-covers.jpg') center bottom / auto 403% no-repeat;z-index:-1;mask-image:linear-gradient(90deg,transparent 12%,black 47%,black 86%,transparent 100%),linear-gradient(transparent,black 4%,black 96%,transparent);mask-composite:intersect}
+.cover[data-type=DEFAULT]:before{background:url('@/assets/backgrounds/friends-airport.jpg') center/contain no-repeat}
+.cover .copy :is(strong,small){color:var(--accent)}
 .cover[data-type=SNAP]:before{background-position:center top}
 .cover[data-type=TREK]:before{background-position:center 33.3333%}
 .cover[data-type=BITE]:before{background-position:center 66.6667%}
@@ -24,7 +16,7 @@
 .copy h1{font-size:clamp(26px,3vw,42px);font-weight:900;letter-spacing:-.05em;margin:6px 0;line-height:1.2}
 .copy strong{font-size:18px;color:#55448c}
 .copy p{margin-top:6px;line-height:1.5;max-height:4.5em;overflow:auto}
-.actions{display:grid;grid-template-columns:1fr 1fr 42px;gap:10px;color:var(--accent,#55448c)}
+.actions{display:grid;grid-template-columns:1fr 1fr 42px;gap:10px;color:var(--accent)}
 .actions>*{display:grid;place-items:center;padding:0 16px;background:white;border-radius:50px;font-size:14px;font-weight:750;min-height:40px;box-shadow:0 3px 10px #58498314;white-space:nowrap}
 .actions a{width:42px;padding:0}
 .actions span{font-size:20px}
@@ -32,33 +24,30 @@
 .profile-pass nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#ffffffce;border:1px solid #fff;border-radius:20px;box-shadow:0 5px 18px #3f39600a;padding:8px 4px}
 .profile-pass nav button{position:relative;display:grid;gap:3px;justify-items:center;padding:6px 0;font-weight:700;font-size:13px;color:#47536b;border-radius:13px}
 .profile-pass .activity-label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-.profile-pass .activity-label .material-symbols-rounded{font-size:clamp(15px,4vw,18px);color:var(--accent,#55448c);font-variation-settings:'FILL' 1}
-.profile-pass nav button:hover,.profile-pass nav button:focus-visible{background:color-mix(in srgb,var(--accent,#55448c) 14%,white);color:var(--accent,#55448c)}
-.actions>*:is(:hover,:focus-visible){background:color-mix(in srgb,var(--accent,#55448c) 12%,white)}
-.profile-pass nav button:focus-visible,.actions>*:focus-visible{outline:2px solid var(--accent,#55448c);outline-offset:-2px}
+.profile-pass .activity-label .material-symbols-rounded{font-size:clamp(15px,4vw,18px);color:var(--accent);font-variation-settings:'FILL' 1}
+.profile-pass nav button:hover,.profile-pass nav button:focus-visible{background:color-mix(in srgb,var(--accent) 14%,white);color:var(--accent)}
+.actions>*:is(:hover,:focus-visible){background:color-mix(in srgb,var(--accent) 12%,white)}
+.profile-pass nav button:focus-visible,.actions>*:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .profile-pass nav button+button:before{content:'';position:absolute;left:0;top:20%;height:60%;width:1px;background:#2439521a}
-.profile-pass nav b{font-size:22px;line-height:1.2;letter-spacing:-.03em;color:var(--accent,#55448c);font-variant-numeric:tabular-nums}
+.profile-pass nav b{font-size:22px;line-height:1.2;letter-spacing:-.03em;color:var(--accent);font-variant-numeric:tabular-nums}
 .heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
 .heading h2{font-weight:850;font-size:clamp(20px,2vw,26px);letter-spacing:-.04em;margin:0;scroll-margin-top:100px}
-.heading :is(a,button){color:#2165ca;font-weight:750;font-size:14px}
+.heading :is(a,button){color:var(--accent);font-weight:750;font-size:14px}
 .taste,.stories,.photos{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .signature,.bars,.empty{border-radius:20px;padding:26px;border:1px solid #e4eaf5}
-.signature{--paper:#e5dcff;position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:center;background:var(--paper);min-height:180px;border:none}
-.signature:before{content:'';position:absolute;inset:0 0 0 44%;background:url('@/assets/backgrounds/taste-cards.webp') right bottom/auto 404% no-repeat;mask-image:linear-gradient(90deg,transparent,black 34%);z-index:-1}
-.signature[data-type=SNAP]{--paper:#ffe7d1}
-.signature[data-type=SNAP]:before{background-position:right top}
-.signature[data-type=TREK]{--paper:#eaf5e0}
-.signature[data-type=TREK]:before{background-position:right 33.33%}
-.signature[data-type=BITE]{--paper:#ffe3ea}
-.signature[data-type=BITE]:before{background-position:right 66.66%}
-.signature[data-type=DEFAULT]:before{background-image:url('@/assets/backgrounds/passports.webp');background-size:auto 404%;background-position-x:84%}
+.signature{position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:center;background:var(--paper);min-height:180px;border:none}
+.signature:before{content:'';position:absolute;inset:0 0 0 44%;background:url('@/assets/backgrounds/face-rest.jpg') center/cover no-repeat;mask-image:linear-gradient(90deg,transparent,black 34%);z-index:-1}
+.signature[data-type=SNAP]:before{background-image:url('@/assets/backgrounds/face-snap.jpg')}
+.signature[data-type=TREK]:before{background-image:url('@/assets/backgrounds/face-trek.jpg')}
+.signature[data-type=BITE]:before{background-image:url('@/assets/backgrounds/face-bite.jpg')}
+.signature[data-type=DEFAULT]:before{background-image:url('@/assets/backgrounds/friends-album.jpg')}
 .signature>div{width:46%;min-width:0}
 .signature p{max-width:100%;word-break:keep-all}
 .taste-tags{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:7px;color:#34435c;font-size:13px;line-height:1.45;font-weight:600}
 .taste-tags span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.signature small{font-size:11px;letter-spacing:.15em;font-weight:800;color:#475478}
+.signature small{font-size:11px;letter-spacing:.15em;font-weight:800;color:var(--accent)}
 .signature .travel-test{margin-top:8px}
-.signature :deep(.quiz-link){font-size:13px;background:white;border-radius:24px;padding:9px 14px;color:#224579;box-shadow:0 4px 14px #36304612}
+.signature :deep(.quiz-link){font-size:13px;background:white;border-radius:24px;padding:9px 14px;color:var(--accent);box-shadow:0 4px 14px #36304612}
 .signature p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .passport h3{font-size:20px;font-weight:850;margin:0}
 .signature p,.bars p,.stories p{color:#34435c;font-size:14px;margin:6px 0 0;overflow-wrap:anywhere}
@@ -94,7 +83,7 @@
 .photos{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:1000px){.taste{grid-template-columns:1fr}.signature{min-height:clamp(184px,25vw,250px)}}
-@media(max-width:520px){.signature[data-type]:before{left:49%;background-position-x:94%}.signature[data-type=DEFAULT]:before{background-size:190% 404%;background-position-x:87%}
+@media(max-width:520px){.signature[data-type]:before{left:49%}
 .signature>div{width:52%}.signature :deep(.quiz-link){font-size:12px;padding:9px 8px}.bars div{gap:6px;font-size:13px}}
 @media(max-width:740px){
 .profile-pass{grid-template-columns:100%;padding:20px 0;gap:16px}
