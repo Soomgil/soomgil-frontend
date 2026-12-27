@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import StoryReactionIcon from './StoryReactionIcon.vue'
 import { useLocale } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -76,7 +77,7 @@ onBeforeUnmount(() => clearInterval(timer))
           <h3 data-no-translate>{{ story.title }}</h3>
           <p class="featured-summary" :data-no-translate="story.summary ? '' : undefined">{{ story.summary || '사진 속 여행의 순간을 만나보세요.' }}</p>
         </div>
-        <div class="featured-author" data-no-translate><span class="author-avatar"><img v-if="story.authorProfileImageUrl" :src="story.authorProfileImageUrl" alt="" /><span v-else>{{ story.avatar }}</span></span><span class="author-name">{{ story.author }}</span></div>
+        <div class="featured-author" data-no-translate><span class="author-avatar"><ProfileImage :src="story.authorProfileImageUrl" :name="story.author" /></span><span class="author-name">{{ story.author }}</span></div>
         <div class="featured-stats"><span><StoryReactionIcon kind="like" /><span class="stat-name">{{ tr('좋아요', 'Likes') }}</span>{{ story.likes }}</span><span><StoryReactionIcon kind="comment" /><span class="stat-name">{{ tr('댓글', 'Comments') }}</span>{{ story.comments }}</span></div>
         <button class="read-story" type="button" @click="emit('open', story.id)">여행기 읽기 <span aria-hidden="true">→</span></button>
       </div>

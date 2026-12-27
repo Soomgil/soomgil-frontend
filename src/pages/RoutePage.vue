@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { formatUiText } from '@/i18n/ui-localizer'
 import { translateUiText } from '@/i18n/ui-localizer'
 import WorkspaceIcon from '@/components/map/WorkspaceIcon.vue'
@@ -32,6 +33,7 @@ import { isSticky, papers, paperColor } from '@/components/map/stickyNotes'
 import type { MapCursorView, MapObjectLockView } from '@/components/map/MapObjectOverlay.vue'
 import { MAP_STICKERS, stickerHref } from '@/components/map/mapStickerCatalog'
 import PlaceDiscoveryPanel from '@/components/place/PlaceDiscoveryPanel.vue'
+import SheetHandle from '@/components/common/SheetHandle.vue'
 import MapSectionTour from '@/components/onboarding/MapSectionTour.vue'
 import { getAiRefreshTargets } from './routeBackendSync'
 import { useItinerary } from '@/composables/useItinerary'
@@ -40,6 +42,9 @@ import { placeApi } from '@/api/place.api'
 import { useDrawingPreviewChannel } from '@/realtime/drawingPreview'
 import { resolveWebSocketUrl, StompTransport } from '@/realtime/stompTransport'
 import { useTripStore } from '@/stores/trip.store'
+import { useAuthStore } from '@/stores/auth.store'
+import { useTravelType } from '@/composables/useTravelType'
+import TravelCompanion from '@/components/layout/TravelCompanion.vue'
 import { useVotingStore } from '@/stores/voting.store'
 import TripSettingsModal from '@/components/trip/TripSettingsModal.vue'
 import TripSettingsButton from '@/components/trip/TripSettingsButton.vue'
@@ -223,7 +228,15 @@ const voteTripDays = computed(() => {
   if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null
   return Math.max(1, Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1)
 })
-const mapPresenceMembers = computed(() => [...trip.value.members].sort((left, right) => {
+const auth = useAuthStore()
+const { code: myTravelCode } = useTravelType()
+const failedAvatars = ref(new Set<string>())
+const mapPresenceMembers = computed(() => trip.value.members.map(member => {
+  const self = member.userId === (auth.user?.id ?? currentUserId.value)
+  const photo = self && auth.user ? auth.user.profileImageUrl : member.profileImageUrl
+  return { ...member, self, avatarUrl: photo && !failedAvatars.value.has(photo) ? photo : null }
+}).sort((left, right) => {
+  if (left.self !== right.self) return left.self ? -1 : 1
   if (left.online === right.online) return 0
   return left.online ? -1 : 1
 }))
@@ -260,6 +273,7 @@ watch(() => route.query?.vote, value => {
 
 const mapTheme = ref<MapTheme>(readMapTheme())
 const mapThemeOpen = ref(false)
+const mapMoreOpen = ref(false)
 watch(mapThemeOpen, open => {
   if (open) void prefetchMapStyles(import.meta.env.VITE_MAPBOX_ACCESS_TOKEN ?? '')
 })
@@ -276,11 +290,20 @@ function selectMapTheme(value: MapTheme) {
   closeMapTheme()
 }
 function onMapThemeFocusOut(event: FocusEvent) {
-  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) mapThemeOpen.value = false
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+    mapThemeOpen.value = false
+    mapMoreOpen.value = false
+  }
 }
 function closeMapTheme() {
   mapThemeOpen.value = false
+  mapMoreOpen.value = false
   mapThemeButton.value?.focus()
+}
+/** 모바일 더보기 메뉴에서 고른 동작을 실행한다. 메뉴가 사라져도 초점은 더보기 버튼에 남긴다. */
+function runMapMore(action: () => void) {
+  closeMapTheme()
+  action()
 }
 const showVoteAction = computed(() => isTripOwner.value || voteSessionStatus.value !== null)
 const voteActionLabel = computed(() => {
@@ -2385,6 +2408,8 @@ const isLeftSidebarOpen = ref(initialViewportWidth >= 1024)
 
 const activeRoutePanel = ref<RouteUtilityPanel>('ai')
 const isRouteUtilityCollapsed = ref(initialViewportWidth < 1440)
+// 모바일 하단 패널은 지도가 함께 보이는 높이로 열고, 손잡이로 넓힌다.
+const isSheetExpanded = ref(false)
 const mapSectionTour = ref<InstanceType<typeof MapSectionTour> | null>(null)
 const isAiChatOpen = computed(() => activeRoutePanel.value === 'ai')
 const isTripChatOpen = computed(() => activeRoutePanel.value === 'chat')
@@ -2601,6 +2626,8 @@ if (route.query?.panel === 'ai') {
 const aiMessages = ref<RouteAiChatMessage[]>([])
 const chatMessages = ref<TripChatMessage[]>([])
 const conversationLoading = ref(false)
+const aiHistoryLoaded = ref(false)
+const aiHistoryPending = computed(() => !aiHistoryLoaded.value && !conversationError.value && aiMessages.value.length === 0)
 const aiSending = ref(false)
 const chatSending = ref(false)
 const conversationError = ref('')
@@ -2744,7 +2771,10 @@ async function loadConversations() {
       aiApi.getMessages(tripId),
       chatApi.getMessages(tripId),
     ])
-    if (aiResult.status === 'fulfilled') aiMessages.value = oldestFirst(aiResult.value.items)
+    if (aiResult.status === 'fulfilled') {
+      aiMessages.value = oldestFirst(aiResult.value.items)
+      aiHistoryLoaded.value = true
+    }
     if (chatResult.status === 'fulfilled') chatMessages.value = oldestFirst(chatResult.value.items)
     if (aiResult.status === 'rejected' || chatResult.status === 'rejected') {
       conversationError.value = '일부 대화 내역을 불러오지 못했습니다.'
@@ -4859,6 +4889,10 @@ async function refreshTripRoomAfterDateSync(reloadTripDetail = false) {
 }
 /* ── Detailbar ── */
 const isDetailbarOpen = ref(false)
+// 패널을 모두 닫으면 다음에는 다시 지도가 보이는 높이로 연다.
+watch(() => isLeftSidebarOpen.value || !isRouteUtilityCollapsed.value || isDetailbarOpen.value, (open) => {
+  if (!open) isSheetExpanded.value = false
+})
 const detailFolded = ref(false)
 const detailRestore = ref<HTMLButtonElement>()
 const detailCollapse = ref<HTMLButtonElement>()
@@ -5394,6 +5428,7 @@ function textAvatarStyle(index: unknown) {
         'has-detailbar-open': isDetailbarOpen,
         'is-route-utility-collapsed': isRouteUtilityCollapsed && !isDetailbarOpen,
         'is-sidebar-open': isLeftSidebarOpen,
+        'is-sheet-expanded': isSheetExpanded,
         'is-sidebar-hidden': !isLeftSidebarOpen,
       }]">
 
@@ -5407,7 +5442,8 @@ function textAvatarStyle(index: unknown) {
                         :aria-label="`${m.displayName || '멤버'} · ${m.online ? '접속 중' : '오프라인'}`"
                         :class="['avatar', 'avatar-with-tooltip', { 'is-online': m.online }]"
                       >
-                        <img v-if="m.profileImageUrl" :src="m.profileImageUrl" :alt="m.displayName || '멤버'" class="avatar-img" @error="($event.target as HTMLImageElement).style.display = 'none'" />
+                        <img v-if="m.avatarUrl" :key="m.avatarUrl" :src="m.avatarUrl" :alt="m.displayName || '멤버'" class="avatar-img" @error="failedAvatars.add(m.avatarUrl)" />
+                        <TravelCompanion v-else-if="m.self" class="avatar-img" :code="myTravelCode" />
                         <template v-else>{{ (m.displayName ?? '?').charAt(0) }}</template>
                         <span v-if="m.online" class="avatar-presence-badge" aria-label="접속 중"></span>
                         <div class="avatar-tooltip">
@@ -5438,7 +5474,7 @@ function textAvatarStyle(index: unknown) {
                     </span>
                   </div>
             <div class="trip-map-buttons">
-            <button class="map-tour-help-button" type="button" aria-label="지도 화면 안내 다시 보기" title="화면 안내" @click="mapSectionTour?.start()">
+            <button v-if="routeLayoutMode !== 'mobile'" class="map-tour-help-button" type="button" aria-label="지도 화면 안내 다시 보기" title="화면 안내" @click="mapSectionTour?.start()">
               <span class="material-symbols-rounded" aria-hidden="true">help</span>
             </button>
             <MapTasteControl ref="tasteControl" :trip-id="tripId" :bbox="placeDiscoveryBbox" :user-id="currentUserId" @places="tastePlaces = $event" @select="selectTastePlace" />
@@ -5487,9 +5523,17 @@ function textAvatarStyle(index: unknown) {
               </button>
             </div>
             <div class="map-theme-control" @keydown.esc.stop.prevent="closeMapTheme" @focusout="onMapThemeFocusOut">
-              <button ref="mapThemeButton" type="button" class="map-theme-button" :aria-expanded="mapThemeOpen" aria-controls="map-theme-options" @click="mapThemeOpen = !mapThemeOpen">
+              <button v-if="routeLayoutMode === 'mobile'" ref="mapThemeButton" type="button" class="map-theme-button map-more-button" aria-label="더보기" :aria-expanded="mapMoreOpen || mapThemeOpen" aria-controls="map-more-menu" @click="mapMoreOpen || mapThemeOpen ? closeMapTheme() : mapMoreOpen = true">
+                <span class="material-symbols-rounded" aria-hidden="true">more_horiz</span>
+              </button>
+              <button v-else ref="mapThemeButton" type="button" class="map-theme-button" :aria-expanded="mapThemeOpen" aria-controls="map-theme-options" @click="mapThemeOpen = !mapThemeOpen">
                 <span class="material-symbols-rounded" aria-hidden="true">palette</span><span>테마</span>
               </button>
+              <div v-if="mapMoreOpen" id="map-more-menu" class="map-more-menu">
+                <button type="button" @click="runMapMore(() => { mapThemeOpen = true })"><span class="material-symbols-rounded" aria-hidden="true">palette</span>지도 테마</button>
+                <button type="button" @click="runMapMore(() => openTripManagement())"><span class="material-symbols-rounded" aria-hidden="true">settings</span>여행방 관리</button>
+                <button type="button" @click="runMapMore(() => mapSectionTour?.start())"><span class="material-symbols-rounded" aria-hidden="true">help</span>화면 안내</button>
+              </div>
               <div v-if="mapThemeOpen" id="map-theme-options" class="map-theme-popover">
                 <fieldset>
                   <legend>지도 테마</legend>
@@ -5501,13 +5545,13 @@ function textAvatarStyle(index: unknown) {
                 </fieldset>
               </div>
             </div>
-            <TripSettingsButton label="관리" variant="chip" @click="() => openTripManagement()" />
+            <TripSettingsButton v-if="routeLayoutMode !== 'mobile'" label="관리" variant="chip" @click="() => openTripManagement()" />
             </div>
           </div>
           <a v-if="!isLeftSidebarOpen" href="/my-trips" class="route-back-link trip-sidebar-back" aria-label="내 여행으로 돌아가기" @click.prevent="router.push('/my-trips')"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>내 여행</a>
           <!-- ═══ SIDEBAR ═══ -->
           <aside id="route-itinerary-sidebar" data-tour-section="itinerary" :class="['sidebar', { 'is-hidden': !isLeftSidebarOpen }]" aria-label="여행 일정">
-            <span class="sidebar-sheet-handle" aria-hidden="true"></span>
+            <SheetHandle v-model:expanded="isSheetExpanded" label="일정 패널" @close="closeResponsivePanels" />
             <button
               class="sidebar-toggle"
               type="button"
@@ -6090,6 +6134,7 @@ function textAvatarStyle(index: unknown) {
 
           <!-- detailbar -->
           <aside id="route-place-detail" :class="['detailbar', { 'is-hidden': !isDetailbarOpen }]" aria-label="관광지 상세" :inert="!isDetailbarOpen" @keydown.esc.stop="closeDetailbar">
+            <SheetHandle v-model:expanded="isSheetExpanded" label="관광지 상세" @close="closeResponsivePanels" />
             <button v-if="isDetailbarOpen" ref="detailCollapse" type="button" class="route-utility-toggle detail-collapse"
               aria-label="우측 패널 접기" aria-controls="route-place-detail" aria-expanded="true" title="우측 패널 접기"
               @click="toggleRouteUtilityCollapsed">
@@ -6273,6 +6318,7 @@ function textAvatarStyle(index: unknown) {
             >
               <span class="material-symbols-rounded" aria-hidden="true">{{ isRouteUtilityCollapsed ? 'chevron_left' : 'chevron_right' }}</span>
             </button>
+            <SheetHandle v-model:expanded="isSheetExpanded" label="협업 패널" @close="closeResponsivePanels" />
             <div class="route-utility-content">
             <div class="workspace-heading">
               <img v-if="activeRoutePanel === 'ai'" :src="aiProfileImage" alt="" />
@@ -6353,7 +6399,15 @@ function textAvatarStyle(index: unknown) {
                 </div>
                 <div class="ai-message-bubble" :class="{ 'thinking': msg.pendingForMessageId }" style="white-space:pre-wrap">{{ msg.content }}</div>
               </div>
-              <section v-if="!conversationLoading && aiMessages.length === 0" class="ai-welcome" aria-labelledby="ai-welcome-title">
+              <div v-if="aiHistoryPending" class="ai-history-loading" role="status">
+                <span class="sr-only">이전 대화를 불러오고 있어요.</span>
+                <div class="ai-message user" aria-hidden="true"><div class="ai-message-bubble"><i></i></div></div>
+                <div class="ai-message assistant" aria-hidden="true">
+                  <div class="ai-message-avatar ai-assistant-avatar"><img :src="aiProfileImage" alt="" /></div>
+                  <div class="ai-message-bubble"><i></i><i></i><i></i></div>
+                </div>
+              </div>
+              <section v-else-if="!conversationLoading && aiMessages.length === 0" class="ai-welcome" aria-labelledby="ai-welcome-title">
                 <div class="ai-welcome-icon" aria-hidden="true"><img :src="aiProfileImage" alt=""></div>
                 <h3 id="ai-welcome-title">여행 계획, 무엇부터 도와드릴까요?</h3>
                 <p>일정을 살펴보고 장소를 찾거나, 준비물과 이동 동선까지 함께 계획할 수 있어요.</p>
@@ -6454,8 +6508,7 @@ function textAvatarStyle(index: unknown) {
               <p v-if="!conversationLoading && !conversationError && !chatMessages.length" class="workspace-empty"><WorkspaceIcon name="chat" /><strong>여행 멤버와 이야기해 보세요</strong>만날 시간이나 가고 싶은 곳을 공유해 보세요.</p>
               <div v-for="msg in chatMessages" :key="msg.id" :class="['ai-message', msg.sender.id === currentUserId ? 'user' : 'assistant']">
                 <div v-if="msg.sender.id !== currentUserId" class="ai-message-avatar trip-chat-avatar">
-                  <img v-if="msg.sender.profileImageUrl" :src="msg.sender.profileImageUrl" :alt="msg.sender.displayName" />
-                  <template v-else>{{ msg.sender.displayName.charAt(0) }}</template>
+                  <ProfileImage :src="msg.sender.profileImageUrl" :name="msg.sender.displayName" :alt="msg.sender.displayName" />
                 </div>
                 <div class="chat-entry">
                   <strong v-if="msg.sender.id !== currentUserId" style="display:block;font-size:11px;margin-bottom:3px">{{ msg.sender.displayName }}</strong>
@@ -6603,8 +6656,7 @@ function textAvatarStyle(index: unknown) {
 				</label>
 				<div v-if="todo.completedMembers.length" class="todo-completed-members" :aria-label="`${todo.completedMembers.map(member => member.displayName).join(', ')} 완료`">
 					<span v-for="member in todo.completedMembers.slice(0, 5)" :key="member.id" class="todo-member-avatar" :title="`${member.displayName} 완료`">
-						<img v-if="member.profileImageUrl" :src="member.profileImageUrl" :alt="member.displayName" />
-						<template v-else>{{ member.displayName.charAt(0) }}</template>
+						<ProfileImage :src="member.profileImageUrl" :name="member.displayName" :alt="member.displayName" />
 					</span>
 					<span v-if="todo.completedMembers.length > 5" class="todo-member-more">+{{ todo.completedMembers.length - 5 }}</span>
 				</div>
@@ -7878,9 +7930,6 @@ function textAvatarStyle(index: unknown) {
   border-right: 0;
   border-radius: 14px 0 0 14px;
 }
-.sidebar-sheet-handle {
-  display: none;
-}
 .route-panel-backdrop {
   position: absolute;
   inset: 0;
@@ -9049,7 +9098,7 @@ function textAvatarStyle(index: unknown) {
     right: 0;
     bottom: 0;
     width: 100%;
-    height: min(72dvh, calc(100% - 12px));
+    height: var(--sheet-height);
     border: 1px solid rgba(15, 23, 42, 0.10);
     border-bottom: 0;
     border-radius: 24px 24px 0 0;
@@ -9080,26 +9129,13 @@ function textAvatarStyle(index: unknown) {
     transform: rotate(-90deg);
   }
 
-  .sidebar-sheet-handle {
-    position: absolute;
-    top: 12px;
-    left: 50%;
-    z-index: 2;
-    display: block;
-    width: 44px;
-    height: 4px;
-    border-radius: 999px;
-    background: rgba(100, 116, 139, 0.34);
-    transform: translateX(-50%);
-  }
-
   .route-page-section .route-utility-sidebar:not(.is-collapsed) {
     top: auto;
     left: 0;
     right: 0;
     bottom: 0;
     width: 100%;
-    height: min(72dvh, calc(100% - 12px));
+    height: var(--sheet-height);
     border: 1px solid rgba(15, 23, 42, 0.10);
     border-bottom: 0;
     border-radius: 24px 24px 0 0;
@@ -9114,7 +9150,7 @@ function textAvatarStyle(index: unknown) {
     right: 0;
     bottom: 0;
     width: 100%;
-    height: min(72dvh, calc(100% - 12px));
+    height: var(--sheet-height);
     transform: translateY(calc(100% + 24px));
     animation: none;
   }
@@ -9166,7 +9202,7 @@ function textAvatarStyle(index: unknown) {
     right: 0;
     bottom: 0;
     width: 100%;
-    height: min(72dvh, calc(100% - 12px));
+    height: var(--sheet-height);
     border-bottom: 0;
     border-radius: 24px 24px 0 0;
     box-shadow: 0 -18px 52px rgba(15, 23, 42, 0.22);

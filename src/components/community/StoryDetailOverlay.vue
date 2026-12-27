@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { createFeedWheelGate } from "@/utils/feedWheelGate";
 import { formatUiText } from '@/i18n/ui-localizer'
 import { translateUiText } from '@/i18n/ui-localizer'
@@ -526,7 +527,7 @@ watch(
                 >
                   <div class="story-post-head">
                     <button type="button" class="reader-author" @click="openUserProfile(visibleStory.authorUserId)">
-                      <span class="note-avatar"><img v-if="visibleStory.authorProfileImageUrl" :src="visibleStory.authorProfileImageUrl" alt="" /><span v-else>{{ visibleStory.avatar }}</span></span>
+                      <span class="note-avatar"><ProfileImage :src="visibleStory.authorProfileImageUrl" :name="visibleStory.author" /></span>
                       <span data-no-translate><strong>{{ visibleStory.author }}</strong><small>{{ printDate(visibleStory.publishedAt) }} · {{ visibleStory.location }}</small></span>
                     </button>
                     <button class="report-link" type="button" aria-label="게시글 신고" title="신고" @click.stop="openReport"><span class="material-symbols-rounded">flag</span></button>
@@ -612,8 +613,7 @@ watch(
               </div>
               <article v-for="comment in comments" :key="comment.id" class="reader-note" :class="{ nested:comment.isReply }">
                 <button class="note-avatar" type="button" :aria-label="comment.name + ' 프로필 보기'" @click="openUserProfile(comment.authorUserId)">
-                  <img v-if="comment.profileImageUrl" :src="comment.profileImageUrl" alt="" />
-                  <span v-else>{{ comment.avatar }}</span>
+                  <ProfileImage :src="comment.profileImageUrl" :name="comment.name" />
                 </button>
                 <div>
                   <div class="note-by">

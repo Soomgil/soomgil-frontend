@@ -6,9 +6,10 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useSwipeStore } from '@/stores/swipe.store'
 import App from './App.vue'
 
+const route = vi.hoisted(() => ({ path: '/home', meta: {} }))
 vi.mock('vue-router', async (importOriginal) => ({
   ...await importOriginal<typeof import('vue-router')>(),
-  useRoute: () => ({ path: '/home', meta: {} }),
+  useRoute: () => route,
 }))
 
 vi.mock('@/api/swipe.api', () => ({
@@ -65,4 +66,27 @@ describe('App swipe queue bootstrap', () => {
     expect(swipe.items).toEqual([])
     expect(swipe.initialized).toBe(false)
   })
+})
+
+it('shows the farewell once after logout and dismisses it automatically', async () => {
+  vi.useFakeTimers()
+  route.path = '/'
+  const wrapper = mount(App, {
+    global: {
+      plugins: [createPinia()],
+      stubs: { AppHeader: true, RouterView: true, VoteResultMapOverlay: true },
+    },
+  })
+  try {
+    expect(wrapper.find('.guest-farewell').exists()).toBe(false)
+    wrapper.getComponent({ name: 'AppHeader' }).vm.$emit('loggedOut')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('.guest-farewell img').attributes('src')).toContain('guest-farewell')
+    await vi.advanceTimersByTimeAsync(3500)
+    expect(wrapper.find('.guest-farewell').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+    route.path = '/home'
+    vi.useRealTimers()
+  }
 })

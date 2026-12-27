@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { formatUiText } from '@/i18n/ui-localizer'
 import { onMounted, onUnmounted, ref, watch, computed } from 'vue'
 import LegalRegionCombobox from '@/components/trip/LegalRegionCombobox.vue'
@@ -294,7 +295,6 @@ function toDisplayMember(member: TripDetailMember | TripMember): DisplayMember |
 const fetchedMembers = ref<TripDetailMember[] | null>(null)
 const membersLoading = ref(false)
 const membersError = ref('')
-const failedProfileImages = ref(new Set<string>())
 let membersRequest = 0
 async function loadMembers() {
   const id = props.trip?.id
@@ -316,7 +316,6 @@ watch(() => [props.open, props.trip?.id, activeTab.value] as const, ([open, , ta
   fetchedMembers.value = null
   membersLoading.value = false
   membersError.value = ''
-  failedProfileImages.value.clear()
   if (open && tab === 'tab-members' && !(props.trip && 'members' in props.trip)) void loadMembers()
 }, { immediate: true })
 
@@ -474,8 +473,7 @@ onUnmounted(() => {
             <ul v-else class="member-list">
               <li v-for="member in membersList" :key="member.id" class="member-item">
                 <div class="member-avatar">
-                  <img v-if="member.profileImageUrl && !failedProfileImages.has(member.id)" @error="failedProfileImages.add(member.id)" :src="member.profileImageUrl" :alt="`${member.displayName} 프로필 사진`" />
-                  <span v-else class="material-symbols-rounded" aria-hidden="true">person</span>
+                  <ProfileImage :src="member.profileImageUrl" :name="member.displayName" :alt="`${member.displayName} 프로필 사진`" />
                 </div>
                 <div class="member-info">
                   <span data-no-translate class="member-name" :title="member.displayName">{{ member.displayName }}</span>
@@ -967,7 +965,7 @@ onUnmounted(() => {
 }
 
 .trip-settings-overlay {
-  --ink:#182f4b; --muted:#62758b; --line:#e1e9f2; --violet:#156ed8;
+  --ink:#182f4b; --muted:#62758b; --line:#e1e9f2; --violet:var(--action-blue);
   background:#23354b61; backdrop-filter:blur(7px); padding:16px;
 }
 .trip-settings-overlay .trip-settings-card {
@@ -1036,10 +1034,10 @@ onUnmounted(() => {
 .trip-settings-card .modal-header{background:linear-gradient(115deg,#e4f4ff,#f7fbff);align-items:center}
 .trip-settings-card .modal-header>div{min-width:0}
 .managed-trip{margin:5px 0 0;color:#476583;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
-.trip-settings-card .modal-tabs .modal-tab-btn.active{background:#186dcc;color:white;box-shadow:0 3px 9px #1367bb25}
+.trip-settings-card .modal-tabs .modal-tab-btn.active{background:var(--action-blue);color:white;box-shadow:0 3px 9px #1367bb25}
 .trip-settings-card .modal-tab-btn.active .material-symbols-rounded{color:inherit}
 
-.trip-settings-card { --violet:#186dcc; --ink:#163653; --muted:#546e85; --line:#dfeaf4 }
+.trip-settings-card { --violet:var(--action-blue); --ink:#163653; --muted:#546e85; --line:#dfeaf4 }
 .trip-settings-card .modal-header { padding-block:20px; background:linear-gradient(130deg,#e2f3ff,#f5faff) }
 .trip-settings-card .modal-header .icon-btn { flex:none; display:grid; place-items:center }
 .trip-settings-card .modal-tabs { margin-top:16px; margin-bottom:8px }
@@ -1051,7 +1049,7 @@ onUnmounted(() => {
 .trip-settings-card .trip-create-form { gap:18px }
 .trip-settings-card .trip-create-actions { display:grid; grid-template-columns:1fr 2fr }
 .trip-settings-card .btn.ghost { background:#eff5fb; color:#385675; border:0 }
-.trip-settings-card .btn.primary:hover { background:#115cb3 }
+.trip-settings-card .btn.primary:hover { background:var(--action-blue-hover) }
 .trip-settings-card .member-list { display:grid; grid-template-columns:minmax(0,1fr); gap:0; padding:0; max-height:none; overflow:visible }
 .trip-settings-card .member-item { display:flex; align-items:center; flex-direction:row; gap:12px; padding:12px 2px; min-width:0; border:0; border-radius:0; box-shadow:none }
 .trip-settings-card .member-item + .member-item { border-top:1px solid #eaf1f8 }

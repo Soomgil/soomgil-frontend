@@ -1,0 +1,49 @@
+.editorial-banner {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(var(--wash-start),var(--wash-end));
+  color: #102746;
+}
+
+.editorial-banner > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 1536px;
+  max-height: min(21.81vw, 335px);
+  margin: auto;
+  object-fit: scale-down;
+  object-position: right center;
+  mask-image: linear-gradient(90deg, transparent 32%, black 45%);
+}
+
+.editorial-banner.journey-cover { --wash-start:#fcf8f3; --wash-end:#f3e3cf }
+.editorial-banner.cover { --wash-start:#f3faf6; --wash-end:#dcebd8 }
+.editorial-banner.story-hero { --wash-start:#f4f7fc; --wash-end:#d7eafb }
+
+@media (max-width: 960px) {
+  .editorial-banner > img {
+    mask-image: linear-gradient(90deg, transparent 41%, black 52%),
+                linear-gradient(transparent, black 9% 91%, transparent);
+    mask-composite: intersect;
+  }
+}
+
+@media (min-width: 1537px) {
+  .editorial-banner > img {
+    mask-image: linear-gradient(90deg, transparent 32%, black 45% 95%, transparent);
+  }
+}
+
+/* 모바일 폭에서는 그림이 띠 높이를 꽉 채우게 해 위아래 빈 공간을 없앤다. */
+@media (max-width: 720px) {
+  .editorial-banner:is(.journey-cover, .story-hero) > img {
+    inset: 0 0 0 auto;
+    width: 57%;
+    max-height: none;
+    margin: 0;
+    object-fit: cover;
+    mask-image: linear-gradient(90deg, transparent, black 38%);
+  }
+}

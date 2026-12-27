@@ -10,7 +10,7 @@ const messages = {
   ko: {
     'nav.home': '홈', 'nav.features': '기능 살펴보기', 'nav.flow': '사용 흐름', 'nav.templates': '템플릿', 'nav.stories': '여행 이야기',
     'nav.trips': '내 여행', 'nav.preferences': '취향 수집', 'nav.community': '커뮤니티',
-    'auth.login': '로그인', 'auth.register': '회원가입', 'auth.logout': '로그아웃',
+    'auth.login': '로그인', 'auth.register': '회원가입', 'auth.logout': '로그아웃', 'auth.farewell': '다음 여행에서 또 만나요!',
     'common.loading': '불러오는 중…', 'common.save': '설정 저장', 'common.settings': '설정', 'common.myPage': '마이페이지',
     'settings.eyebrow': '환경 설정', 'settings.title': '여행 설정',
     'settings.lead': '언어와 프로필 공개 범위, 여행 초대 이메일을 관리하세요.',
@@ -46,7 +46,7 @@ const messages = {
   en: {
     'nav.home': 'Home', 'nav.features': 'Explore features', 'nav.flow': 'How it works', 'nav.templates': 'Templates', 'nav.stories': 'Travel stories',
     'nav.trips': 'My trips', 'nav.preferences': 'Preferences', 'nav.community': 'Community',
-    'auth.login': 'Log in', 'auth.register': 'Sign up', 'auth.logout': 'Log out',
+    'auth.login': 'Log in', 'auth.register': 'Sign up', 'auth.logout': 'Log out', 'auth.farewell': 'See you on your next trip!',
     'common.loading': 'Loading…', 'common.save': 'Save settings', 'common.settings': 'Settings', 'common.myPage': 'My page',
     'settings.eyebrow': 'Preferences', 'settings.title': 'Travel settings',
     'settings.lead': 'Manage language, profile visibility and trip invitation emails.',

@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import SwipeCollection from './SwipeCollection.vue'
 import SwipeActions from './SwipeActions.vue'
 import SwipeBurst from './SwipeBurst.vue'
+import SwipeIcon from './SwipeIcon.vue'
 import { placeApi } from '@/api/place.api'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -166,10 +167,10 @@ const {
 const board = !onboardingMode
 const recent = computed(() => choices.value.slice().reverse())
 const reactions = {
-  NOPE: { icon: 'close', label: '다음에' },
-  SUPER_LIKE: { icon: 'star', label: '꼭 가고 싶어요' },
-  LIKE: { icon: 'favorite', label: '좋아요' },
-}
+  NOPE: { kind: 'nope', icon: 'close', label: '다음에' },
+  SUPER_LIKE: { kind: 'superlike', icon: 'star', label: '꼭 가고 싶어요' },
+  LIKE: { kind: 'like', icon: 'favorite', label: '좋아요' },
+} as const
 const reviewDialog = ref<HTMLDialogElement>()
 const reviewing = ref<SwipeFeedItem | null>(null)
 const reviewed = computed(() => recent.value.find(entry => entry.item === reviewing.value))
@@ -384,7 +385,7 @@ async function decide(type: 'like' | 'dislike' | 'superlike') {
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   if (board) {
     pick.value = type === 'dislike' ? 'nope' : type
-    const anchor = boardGrid.value?.querySelector<HTMLElement>(`.action-row [data-swipe-tour="${pick.value}"]`)
+    const anchor = boardGrid.value?.querySelector<HTMLElement>(`.action-row [data-swipe-tour="${pick.value}"] .pick-disc`)
     if (anchor) void burst.value?.play(pick.value, anchor)
     cardTransform.value = ''
     overlayOpacity.value = 0
@@ -759,9 +760,9 @@ onMounted(async () => {
                   <p v-if="revisionError" role="alert">저장하지 못했어요. 다시 선택해 주세요.</p>
                   <p v-else>다른 반응을 누르면 바로 변경돼요.</p>
                   <div class="taste-actions">
-                    <button v-for="(reaction, action) in reactions" :key="action" type="button" :data-edit="action"
+                    <button v-for="(reaction, action) in reactions" :key="action" type="button" :data-edit="action" :data-kind="reaction.kind"
                       :aria-pressed="reviewed.action === action" :disabled="submitting || reviewed.action === action" @click="revise(action)">
-                      <span class="material-symbols-rounded" aria-hidden="true">{{ reaction.icon }}</span>{{ reaction.label }}
+                      <span class="pick-disc"><SwipeIcon :kind="reaction.kind" flat /></span><span class="action-label">{{ reaction.label }}</span>
                     </button>
                   </div>
                 </div>
@@ -957,7 +958,7 @@ onMounted(async () => {
 }
 .app-shell.swipe-discovery { color:#132e4a; letter-spacing:-.035em }
 .swipe-discovery .section { width:min(1160px,92%); padding:28px 0 50px; display:block }
-.taste-top,.taste-heading,.taste-toolbar,.undo-pick,.action-row,:deep(.taste-actions) { display:flex; align-items:center }
+.taste-top,.taste-heading,.taste-toolbar,.undo-pick,.action-row { display:flex; align-items:center }
 .taste-top,.taste-toolbar,.action-row { justify-content:space-between; gap:10px }
 .taste-heading { gap:16px }
 .friend { flex:none; width:84px; aspect-ratio:1; background:url('@/assets/backgrounds/travel-friends.webp') 0 0/206% 206%; mix-blend-mode:multiply }
@@ -980,31 +981,26 @@ onMounted(async () => {
 .photo-caption small { font:700 12px Arial; letter-spacing:2px }
 .photo-caption strong { font-size:clamp(25px,3vw,40px); margin:8px 0; font-weight:800; letter-spacing:-.05em; line-height:1.25; text-wrap:balance; overflow-wrap:anywhere }
 .photo-caption span { font-size:15px }
-.photo-caption>* { max-width:min(54%, calc(100% - 360px)) }
+.photo-caption>* { max-width:min(54%, calc(100% - 270px)) }
 .action-row { position:absolute; right:4%; bottom:clamp(24px,4vw,46px); z-index:4 }
-:deep(.taste-actions) {
-  width:clamp(344px,30vw,390px); box-sizing:border-box; display:grid; grid-template-columns:1fr 1.4fr 1fr;
-  padding:5px; background:rgba(249,252,255,.91); border:1px solid #ffffffa6; border-radius:22px;
-  backdrop-filter:blur(18px) saturate(140%); box-shadow:0 2px 8px #071d3410;
-}
+:deep(.taste-actions) { display:grid; grid-template-columns:repeat(3,80px); justify-content:center; gap:4px }
 :deep(.taste-actions button) {
-  position:relative; display:flex; justify-content:center; align-items:center; gap:7px;
-  min-width:0; height:46px; border-radius:16px; color:#193653; font-size:14px; font-weight:700;
-  letter-spacing:-.035em; white-space:nowrap;
+  display:flex; flex-direction:column; align-items:center; gap:7px; min-width:0; border-radius:16px;
+  color:white; font-size:12px; font-weight:700; line-height:1.3; letter-spacing:-.035em; white-space:nowrap;
 }
-:deep(.taste-actions button + button::before) {
-  content:''; position:absolute; width:1px; height:20px; left:0; top:50%;
-  transform:translateY(-50%); background:#30496726;
+:deep(.pick-disc) {
+  display:grid; place-items:center; flex:none; width:52px; height:52px; border-radius:50%;
+  background:white; color:#52667c; box-shadow:0 2px 8px #071d3426;
 }
-:deep(.taste-actions .material-symbols-rounded) { font-variation-settings:'FILL' 1 }
-:deep(.taste-actions .material-symbols-rounded) { font-size:21px; color:#52667c }
-:deep(.taste-actions button:nth-child(2) .material-symbols-rounded) ,[data-reaction=SUPER_LIKE] span { color:var(--pick-star); -webkit-text-stroke:1px #b87b00 }
-:deep(.taste-actions button:last-child .material-symbols-rounded) ,[data-reaction=LIKE] span { color:var(--pick-heart) }
+:deep([data-kind=superlike] .pick-disc) { background:var(--pick-star); color:#5c3b00 }
+:deep([data-kind=like] .pick-disc) { color:var(--pick-heart) }
+:deep(.taste-actions .pick-icon) { width:25px; height:25px }
+:deep(.taste-actions .action-label) { text-shadow:0 1px 4px #03193599 }
+.swipe-stage:has(.swipe-place-placeholder) :deep(.action-label) { color:#193653; text-shadow:none }
+[data-reaction=SUPER_LIKE] span { color:var(--pick-star); -webkit-text-stroke:1px #b87b00 }
+[data-reaction=LIKE] span { color:var(--pick-heart) }
 
-@media(hover:hover) {
-  :deep(.taste-actions button:hover:not(:disabled)) { background:#fff }
-}
-:deep(.taste-actions button:active:not(:disabled)) { background:#dbeeff }
+:deep(.taste-actions button:active:not(:disabled) .pick-disc) { transform:scale(.92) }
 :deep(.taste-actions button:disabled) { opacity:.65 }
 :deep(.taste-actions button:focus-visible) ,.place-tile:focus-visible { outline:3px solid #fdb732; outline-offset:2px }
 .swipe-discovery .photo-strip-section { margin:12px auto 0; max-width:760px }
@@ -1041,15 +1037,12 @@ onMounted(async () => {
   .taste-toolbar { margin:12px 0 }
   .undo-pick { font-size:12px; padding:7px 10px; gap:4px }
   .swipe-discovery .swipe-card { height:clamp(300px,53svh,520px) }
-  .photo-caption { padding:20px 18px 98px; background:linear-gradient(0deg,#051831f5,transparent 75%) }
+  .photo-caption { padding:20px 18px 106px; background:linear-gradient(0deg,#051831f5,transparent 75%) }
   .photo-caption>* { max-width:100% }
   .photo-caption strong { font-size:24px; margin:4px 0; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
   .photo-caption span { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
   .action-row { bottom:16px; left:4%; right:4% }
-  :deep(.taste-actions) { width:100%; padding:3px; border-radius:20px }
-  :deep(.taste-actions button) { flex-direction:column; gap:3px; height:54px; font-size:12px; line-height:1.25; border-radius:16px }
-  :deep(.taste-actions button + button::before) { height:26px }
-  :deep(.taste-actions .material-symbols-rounded) { font-size:22px }
+  :deep(.taste-actions) { width:100%; gap:12px }
   .board-cell.expanded-cell { grid-row:var(--small) / span 2 }
   .place-board { grid-auto-rows:clamp(142px,39vw,175px); grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
   .place-tile { padding:12px; border-radius:15px }
@@ -1059,9 +1052,11 @@ onMounted(async () => {
 
 }
 @media(prefers-reduced-motion:no-preference) {
-  :deep(.taste-actions button) { transition:background-color .18s }
-  :deep(.taste-actions .material-symbols-rounded) ,.place-tile img { transition:transform .22s }
-  :deep(.taste-actions button:hover:not(:disabled) .material-symbols-rounded) { transform:scale(1.12) }
+  :deep(.pick-disc) { transition:transform .18s }
+  .place-tile img { transition:transform .22s }
+  @media(hover:hover) {
+    :deep(.taste-actions button:hover:not(:disabled):not(:active) .pick-disc) { transform:translateY(-2px) scale(1.05) }
+  }
   .place-tile:hover img { transform:scale(1.04) }
   .friend.cheering { animation:cheer .56s ease }
   .recent-choice { animation:postcard-enter .3s ease both }
@@ -1102,8 +1097,13 @@ onMounted(async () => {
 .edit-area { background:white; position:sticky; bottom:0; padding:12px 0 18px; margin-top:14px; border-top:1px solid #e2edf8 }
 .edit-area p { font-size:13px; margin-bottom:8px }
 .edit-area [role=alert] { color:#af3553 }
-.review-dialog :deep(.taste-actions) { width:100%; background:#edf5fc; box-shadow:none }
-.review-dialog [aria-pressed=true] { background:white; box-shadow:0 2px 8px #2545691a; outline:2px solid #3989ed; opacity:1 }
+.review-dialog .taste-actions { width:100%; gap:12px }
+.review-dialog .taste-actions button { color:#405c77 }
+.review-dialog .action-label { text-shadow:none }
+.review-dialog .pick-disc { box-shadow:none }
+.review-dialog button:not([data-kind=superlike]) .pick-disc { background:#edf3f9 }
+.review-dialog .taste-actions [aria-pressed=true] { color:#165d9a; opacity:1 }
+.review-dialog [aria-pressed=true] .pick-disc { outline:2px solid #3989ed; outline-offset:3px }
 .swipe-discovery .place-detail-panel { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(345px,1fr); align-items:start; gap:26px; max-height:none; overflow:visible; text-align:left }
 .place-overview { min-width:0; padding:6px; overflow-wrap:anywhere }
 .place-detail-panel .swipe-body { position:static; max-height:none; background:none; padding:0; color:inherit; display:block; overflow:visible }
@@ -1153,25 +1153,23 @@ onMounted(async () => {
 }
 :global(body:has(.review-dialog[open])) { overflow:hidden }
 .swipe-discovery .expanded-cell .swipe-card { height:100%; aspect-ratio:auto; border-radius:inherit }
-.expanded-cell { container-type:inline-size; --action-width:clamp(300px,52%,360px); --edge:4% }
+.expanded-cell { container-type:inline-size; --action-width:248px; --edge:4% }
 .expanded-cell .photo-caption { padding:20px calc(var(--action-width) + var(--edge) + 14px) 24px var(--edge); background:linear-gradient(0deg,#031935ed,transparent 78%) }
 .expanded-cell .photo-caption>* { max-width:100% }
 .expanded-cell .photo-caption strong { font-size:clamp(20px,2vw,28px); line-height:1.2; margin:5px 0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
 .expanded-cell .photo-caption span { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .expanded-cell .action-row { inset:auto var(--edge) 24px auto; width:var(--action-width) }
-.expanded-cell :deep(.taste-actions) { width:100%; padding:4px; border-radius:19px }
-.expanded-cell :deep(.taste-actions button) { height:46px; flex-direction:row; font-size:13px; gap:4px }
-.expanded-cell :deep(.taste-actions .material-symbols-rounded) { font-size:20px }
-@container (max-width:590px) {
+.expanded-cell :deep(.taste-actions) { width:100%; gap:4px }
+@container (max-width:500px) {
   .expanded-cell .action-row { width:146px; bottom:18px }
   .expanded-cell .photo-caption { padding-right:calc(146px + var(--edge) + 10px); padding-bottom:18px }
   .expanded-cell .photo-caption small { font-size:10px; letter-spacing:1px }
   .expanded-cell .photo-caption strong { font-size:18px; white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; word-break:keep-all }
   .expanded-cell .photo-caption span { font-size:12px }
-  .expanded-cell :deep(.taste-actions) { grid-template-columns:repeat(3,1fr); padding:3px }
-  .expanded-cell :deep(.taste-actions button) { height:44px }
+  .expanded-cell :deep(.taste-actions) { grid-template-columns:repeat(3,44px); gap:7px }
+  .expanded-cell :deep(.pick-disc) { width:44px; height:44px }
   .expanded-cell :deep(.taste-actions .action-label) { display:none }
-  .expanded-cell :deep(.taste-actions .material-symbols-rounded) { font-size:23px }
+  .expanded-cell :deep(.taste-actions .pick-icon) { width:22px; height:22px }
 }
 @media(prefers-reduced-motion:no-preference) {
   .expanded-cell .action-row,.expanded-cell .photo-caption,.expanded-cell .place-tile { animation:show-controls .28s .31s both }

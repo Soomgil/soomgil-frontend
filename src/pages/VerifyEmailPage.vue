@@ -328,7 +328,7 @@ onUnmounted(() => {
 .oauth-callback-state h2 {
   margin: 0 0 10px;
   color: #35465a;
-  font-family: 'Noto Serif KR', 'Batang', serif;
+  font-family: inherit;
   font-size: 30px;
 }
 

@@ -212,7 +212,7 @@ function openCommunityStory(storyId: string) { myStoriesModal.close(); selectedS
       <span class="material-symbols-rounded" style="font-size: 40px; color: var(--violet);">progress_activity</span>
     </main>
     <div v-else-if="user" class="passport visitor">
-      <header class="cover" :data-type="travelCode || 'DEFAULT'">
+      <header data-mypage-hero class="cover" :data-type="travelCode || 'DEFAULT'">
         <div class="profile-pass">
           <div class="identity">
             <div class="photo-button">

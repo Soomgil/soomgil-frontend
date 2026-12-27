@@ -23,5 +23,5 @@ const scene = computed(()=>{
 .story-cover img{object-fit:cover;width:100%;height:100%;display:block}
 .illustrated{position:absolute;inset:0;background:url('@/assets/backgrounds/travel-seoul.webp') 76% top/max(100%,300cqh) auto no-repeat}
 .night{background-position:76% bottom}
-.album{background:url('@/assets/backgrounds/travel-album.webp') center/cover}
+.album{background:url('@/assets/backgrounds/friends-album.jpg') center/cover}
 </style>

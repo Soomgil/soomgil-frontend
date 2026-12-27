@@ -17,16 +17,12 @@ defineProps<{ code?: TravelCode; purpose?: 'calendar' | 'bell' }>()
 </template>
 
 <style scoped>
-.companion { display:grid; place-items:center; width:100%; aspect-ratio:1; background-size:200% 200%; pointer-events:none }
-.companion:not([data-companion=DEFAULT]) { background-image:url('@/assets/backgrounds/header-bell.webp') }
-.calendar:not([data-companion=DEFAULT]) { background-image:url('@/assets/backgrounds/header-calendar.webp') }
-.portrait { border-radius:50%; background-color:#e6f5ff; background-size:264%; background-position:9% 4% }
-.portrait[data-companion=SNAP] { background-position:91% 4% }
-.portrait[data-companion=TREK] { background-position:9% 85% }
-.portrait[data-companion=BITE] { background-position:91% 85% }
-[data-companion=SNAP] { background-position:100% 0 }
-[data-companion=TREK] { background-position:0 100% }
-[data-companion=BITE] { background-position:100% 100% }
+.companion { display:grid; place-items:center; width:100%; aspect-ratio:1; background:center/cover no-repeat; pointer-events:none }
+.portrait { border-radius:50%; background-color:#e6f5ff }
+[data-companion=REST] { background-image:url('@/assets/backgrounds/face-rest.jpg') }
+[data-companion=SNAP] { background-image:url('@/assets/backgrounds/face-snap.jpg') }
+[data-companion=TREK] { background-image:url('@/assets/backgrounds/face-trek.jpg') }
+[data-companion=BITE] { background-image:url('@/assets/backgrounds/face-bite.jpg') }
 svg { display:block; width:86%; height:auto; filter:drop-shadow(0 2px 2px #196fc42b) }
 @media(prefers-reduced-motion:no-preference) {
   .companion { animation:peek .42s cubic-bezier(.22,1.4,.42,1); transform-origin:bottom }

@@ -8,7 +8,7 @@
 .story-overlay .feed-layout .story-post-photo-frame { aspect-ratio:4/3; background:#f1f6fb; }
 .story-overlay .feed-layout .story-post-photo-img { object-fit:contain; }
 .story-overlay .feed-layout .story-body { padding:24px 12px 16px; flex:0 0 auto; }
-.story-overlay .feed-layout .story-body h3 { font-family:'Noto Serif KR',Batang,serif; color:#344e65; line-height:1.5; }
+.story-overlay .feed-layout .story-body h3 { font-family:inherit; color:#344e65; line-height:1.5; }
 .story-overlay .feed-layout .story-body p { line-height:1.85; overflow-wrap:anywhere; }
 .story-overlay .feed-layout .story-action-bar { flex-wrap:wrap; gap:8px; margin-top:20px; padding-top:16px; }
 .story-overlay .feed-layout .story-like-button { min-height:40px; padding:8px 12px; border:1px solid #dfe7ee; border-radius:999px; background:#fff; color:#111827; }

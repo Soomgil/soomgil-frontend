@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import http from '@/api/http'
 import { communityApi } from '@/api/community.api'
@@ -558,8 +559,7 @@ onBeforeUnmount(() => {
           <h2><span class="material-symbols-rounded" aria-hidden="true">visibility</span> 미리보기</h2>
           <article class="journal-card">
             <div class="journal-author">
-              <img v-if="auth.user?.profileImageUrl" :src="auth.user.profileImageUrl" alt="" />
-              <span v-else aria-hidden="true">{{ auth.user?.displayName?.charAt(0) || '나' }}</span>
+              <ProfileImage :src="auth.user?.profileImageUrl" :name="auth.user?.displayName || '나'" />
               <div><strong>{{ auth.user?.displayName || '나' }}</strong><small>{{ previewRegion }}</small></div>
             </div>
             <div class="journal-photo">
@@ -947,7 +947,7 @@ onBeforeUnmount(() => {
 .journal-copy .placeholder { color:#758292 }
 .journal-tags { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 }
 .journal-tags span { max-width:100%; padding:4px 9px; font-size:12px; border-radius:8px; background:#f2f5f8; color:#51657b; font-weight:650 }
-.write-publish-button:hover:enabled { background:#105ab1 }
+.write-publish-button:hover:enabled { background:var(--action-blue-hover) }
 @media(max-width:900px) {
   .story-write-panel { width:100vw; height:100dvh; max-height:100dvh; border:0; border-radius:0; grid-template-rows:auto auto minmax(0,1fr) auto }
   .writer-tabs { display:flex; padding:0 16px; border-bottom:1px solid var(--write-line) }

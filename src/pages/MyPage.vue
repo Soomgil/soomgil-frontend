@@ -33,6 +33,14 @@ const toast = useToast()
 // store.user가 있으면 우선
 const displayUser = computed(() => auth.user ?? {} as any)
 const { code: travelCode } = useTravelType()
+const failedPhotoUrl = ref<string>()
+const profilePhoto = computed(() => {
+  const url = auth.user?.profileImageUrl
+  return url && url !== failedPhotoUrl.value ? url : undefined
+})
+function handlePhotoError(event: Event) {
+  failedPhotoUrl.value = (event.currentTarget as HTMLImageElement).getAttribute('src') ?? undefined
+}
 const displayName = computed(() => displayUser.value.displayName || '사용자')
 // bio가 없으면 빈 문자열 (빈 경우 템플릿에서 v-if로 숨김)
 const displayBio = computed(() => displayUser.value.bio ?? '')
@@ -201,6 +209,11 @@ const pendingProfilePhoto = ref<File | null>(null)
 const pendingProfilePhotoUrl = ref<string | null>(null)
 const photoPreparing = ref(false)
 const useDefaultPhoto = ref(false)
+const previewPhoto = computed(() => {
+  if (useDefaultPhoto.value) return
+  const url = pendingProfilePhotoUrl.value ?? profilePhoto.value
+  return url !== failedPhotoUrl.value ? url : undefined
+})
 function chooseDefaultPhoto() {
   photoSelectionId++
   if (pendingProfilePhotoUrl.value) URL.revokeObjectURL(pendingProfilePhotoUrl.value)
@@ -420,7 +433,7 @@ const companionName = computed(() => travelCode.value
         <div class="profile-pass">
           <div class="identity">
             <button class="photo-button" aria-label="프로필 사진 수정" @click="openProfileEdit">
-              <img v-if="displayUser.profileImageUrl" :src="displayUser.profileImageUrl" alt="">
+              <img v-if="profilePhoto" :key="profilePhoto" :src="profilePhoto" alt="" @error="handlePhotoError">
               <TravelCompanion v-else :code="travelCode"/>
             </button>
             <div class="copy">
@@ -530,7 +543,7 @@ const companionName = computed(() => travelCode.value
           <!-- 아바타 변경 -->
           <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 28px;">
             <div style="width: 72px; height: 72px; border-radius: 50%; background: var(--violet); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 28px; font-weight: 800; flex-shrink: 0; overflow: hidden;">
-              <img v-if="!useDefaultPhoto && (pendingProfilePhotoUrl || displayUser.profileImageUrl)" :src="pendingProfilePhotoUrl || displayUser.profileImageUrl" alt="프로필 이미지 미리보기" style="width: 100%; height: 100%; object-fit: cover;">
+              <img v-if="previewPhoto" :key="previewPhoto" :src="previewPhoto" alt="프로필 이미지 미리보기" style="width: 100%; height: 100%; object-fit: cover;" @error="handlePhotoError">
               <TravelCompanion v-else :code="travelCode" />
             </div>
             <div>
@@ -594,8 +607,8 @@ const companionName = computed(() => travelCode.value
 
           <!-- 저장 버튼 -->
           <div :style="{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: profileError ? '0' : '16px' }">
-            <button type="button" style="padding: 12px 24px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--ink); transition: all 0.2s;" @click="closeProfileEdit">취소</button>
-            <button type="button" :disabled="profileSaving || photoPreparing" style="padding: 12px 28px; border-radius: 999px; border: none; background: linear-gradient(135deg, var(--violet), var(--blue)); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; transition: all 0.2s; box-shadow: 0 6px 18px rgba(0, 102, 255, 0.25); opacity: 1;" @click="saveProfile">
+            <button type="button" style="padding: 12px 24px; border-radius: 14px; border: 1px solid var(--line); background: #fff; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--ink); transition: all 0.2s;" @click="closeProfileEdit">취소</button>
+            <button type="button" :disabled="profileSaving || photoPreparing" style="padding: 12px 28px; border-radius: 14px; border: none; background: var(--action-blue); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; transition: all 0.2s; opacity: 1;" @click="saveProfile">
               <span class="material-symbols-rounded" style="font-size: 16px; vertical-align: middle; margin-right: 4px;">save</span>{{ photoPreparing ? '이미지 준비 중...' : profileSaving ? '저장 중...' : '저장' }}
             </button>
           </div>

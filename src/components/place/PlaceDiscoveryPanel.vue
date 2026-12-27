@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileImage from '@/components/common/ProfileImage.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { placeApi } from '@/api/place.api'
 import { swipeApi } from '@/api/swipe.api'
@@ -7,12 +8,6 @@ import type { Place, PlaceRecommendation } from '@/types/place'
 type DiscoveryMode = 'search' | 'basic' | 'saved'
 type DiscoveryItem = { place: Place; recommendation?: PlaceRecommendation }
 
-// 불러오지 못한 멤버 프로필 이미지는 사람 아이콘으로 대체한다(데모 환경에서 프로필 객체가 없을 때 깨짐 방지).
-const brokenAvatarIds = ref(new Set<string>())
-function markAvatarBroken(id: string) {
-  if (brokenAvatarIds.value.has(id)) return
-  brokenAvatarIds.value = new Set(brokenAvatarIds.value).add(id)
-}
 // 장소 썸네일도 못 불러오면 기본 아이콘으로 대체한다.
 const brokenPlaceImageKeys = ref(new Set<string>())
 function markPlaceImageBroken(key: string) {
@@ -312,8 +307,7 @@ onUnmounted(() => {
           <div v-if="item.recommendation?.matchedMembers?.length" class="discovery-match-row">
             <div class="discovery-members">
               <span v-for="member in item.recommendation.matchedMembers.slice(0, 3)" :key="member.id">
-                <img v-if="member.profileImageUrl && !brokenAvatarIds.has(member.id)" draggable="false" :src="member.profileImageUrl" alt="멤버 프로필" @error="markAvatarBroken(member.id)" />
-                <span v-else class="material-symbols-rounded" style="font-size: 16px;">person</span>
+                <ProfileImage :src="member.profileImageUrl" :name="member.displayName" :alt="member.displayName" />
               </span>
             </div>
             <p class="discovery-reason">{{ matchText(item) }}</p>
@@ -384,7 +378,7 @@ onUnmounted(() => {
 .discovery-tabs [data-mode="saved"] span { color: #eba20c; font-variation-settings: 'FILL' 1; }
 .planner-place-search:focus-within { border-color: #2580eb; box-shadow: 0 0 0 3px #2580eb14; }
 .planner-place-search input { width: 100%; color: #173450; background: transparent; font-size: 14px; }
-.planner-place-search button { display: grid; place-items: center; background: #2269dc; border-radius: 11px; width: 36px; height: 36px; padding: 0; }
+.planner-place-search button { display: grid; place-items: center; background: var(--action-blue); border-radius: 11px; width: 36px; height: 36px; padding: 0; }
 .planner-place-search button:disabled { color: #44709d; background: #eef6ff; cursor: default; }
 .discovery-result:is(:hover,:focus-visible) { border-color: #7fb6ef; background: #f8fbff; box-shadow: none; outline: none; }
 .discovery-copy > strong {

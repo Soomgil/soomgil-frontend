@@ -194,18 +194,18 @@ defineExpose({ start })
 .swipe-tour-backdrop { position:absolute; inset:0; background:rgba(14,29,43,.64); backdrop-filter:blur(1px); }
 .swipe-tour-spotlight { position:fixed; z-index:1; border:2px solid #8fcaf3; border-radius:18px; background:transparent; box-shadow:0 0 0 9999px rgba(14,29,43,.06),0 0 0 5px rgba(143,202,243,.2),0 16px 48px rgba(0,0,0,.2); pointer-events:none; transition:all .28s cubic-bezier(.2,.8,.2,1); }
 .swipe-tour-card { position:fixed; z-index:2; left:50%; bottom:28px; width:min(360px,calc(100vw - 32px)); padding:22px; border:1px solid #dbeaf5; border-radius:20px; background:#fff; color:#31465a; box-shadow:0 24px 80px rgba(7,25,40,.3); transform:translateX(-50%); outline:none; }
-.swipe-tour-topline { display:flex; align-items:center; justify-content:space-between; gap:16px; color:#328be0; font-size:11px; font-weight:850; letter-spacing:.1em; }
+.swipe-tour-topline { display:flex; align-items:center; justify-content:space-between; gap:16px; color:var(--action-blue); font-size:11px; font-weight:850; letter-spacing:.1em; }
 .swipe-tour-topline button { border:0; background:transparent; color:#8797a6; font-size:11px; font-weight:700; letter-spacing:0; cursor:pointer; }
-.swipe-tour-card h2 { margin:12px 0 7px; font-family:'Noto Serif KR',serif; font-size:22px; font-weight:650; letter-spacing:-.03em; }
+.swipe-tour-card h2 { margin:12px 0 7px; font-family:inherit; font-size:22px; font-weight:750; letter-spacing:-.03em; }
 .swipe-tour-card > p { margin:0; color:#677d91; font-size:13px; line-height:1.65; }
 .swipe-tour-footer { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:20px; }
 .swipe-tour-progress { display:flex; gap:5px; }
 .swipe-tour-progress span { width:6px; height:6px; border-radius:999px; background:#d5e1ea; transition:width .2s ease,background .2s ease; }
-.swipe-tour-progress span.active { width:18px; background:#328be0; }
+.swipe-tour-progress span.active { width:18px; background:var(--action-blue); }
 .swipe-tour-actions { display:flex; align-items:center; gap:8px; }
-.swipe-tour-actions button { min-height:38px; border-radius:999px; padding:0 15px; font-size:12px; font-weight:800; cursor:pointer; }
+.swipe-tour-actions button { min-height:38px; border-radius:12px; padding:0 15px; font-size:12px; font-weight:800; cursor:pointer; }
 .swipe-tour-previous { border:0; background:transparent; color:#627b91; }
-.swipe-tour-next { display:flex; align-items:center; gap:5px; border:1px solid #328be0; background:#328be0; color:#fff; }
+.swipe-tour-next { display:flex; align-items:center; gap:5px; border:1px solid var(--action-blue); background:var(--action-blue); color:#fff; }
 .swipe-tour-next .material-symbols-rounded { font-size:17px; }
 @media(max-width:719px) {
   .swipe-tour-spotlight { border-radius:14px; }
