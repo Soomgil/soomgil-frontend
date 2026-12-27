@@ -159,6 +159,18 @@ describe('MyPage super likes', () => {
     expect(wrapper.text()).not.toContain('프로필 링크를 복사했습니다.')
   })
 
+  it('사진 로딩 실패 시 원본 주소를 유지하고 프로필과 편집 창에 기본 이미지를 표시한다', async () => {
+    Object.assign(auth.user, { profileImageUrl: '/missing.jpg' })
+    const wrapper = mountPage()
+    await flushPromises()
+    await wrapper.get('.photo-button img').trigger('error')
+    expect(wrapper.find('.photo-button .companion').exists()).toBe(true)
+    await wrapper.get('.photo-button').trigger('click')
+    expect(wrapper.find('.story-overlay .companion').exists()).toBe(true)
+    expect(auth.user.profileImageUrl).toBe('/missing.jpg')
+    wrapper.unmount()
+  })
+
   it('기본 프로필로 변경할 때 저장을 눌러야 직접 올린 이미지 연결을 해제한다', async () => {
     Object.assign(auth.user, { profileImageUrl: '/photo.jpg' })
     const wrapper = mountPage()

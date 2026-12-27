@@ -33,6 +33,14 @@ const toast = useToast()
 // store.user가 있으면 우선
 const displayUser = computed(() => auth.user ?? {} as any)
 const { code: travelCode } = useTravelType()
+const failedPhotoUrl = ref<string>()
+const profilePhoto = computed(() => {
+  const url = auth.user?.profileImageUrl
+  return url && url !== failedPhotoUrl.value ? url : undefined
+})
+function handlePhotoError(event: Event) {
+  failedPhotoUrl.value = (event.currentTarget as HTMLImageElement).getAttribute('src') ?? undefined
+}
 const displayName = computed(() => displayUser.value.displayName || '사용자')
 // bio가 없으면 빈 문자열 (빈 경우 템플릿에서 v-if로 숨김)
 const displayBio = computed(() => displayUser.value.bio ?? '')
@@ -201,6 +209,11 @@ const pendingProfilePhoto = ref<File | null>(null)
 const pendingProfilePhotoUrl = ref<string | null>(null)
 const photoPreparing = ref(false)
 const useDefaultPhoto = ref(false)
+const previewPhoto = computed(() => {
+  if (useDefaultPhoto.value) return
+  const url = pendingProfilePhotoUrl.value ?? profilePhoto.value
+  return url !== failedPhotoUrl.value ? url : undefined
+})
 function chooseDefaultPhoto() {
   photoSelectionId++
   if (pendingProfilePhotoUrl.value) URL.revokeObjectURL(pendingProfilePhotoUrl.value)
@@ -420,7 +433,7 @@ const companionName = computed(() => travelCode.value
         <div class="profile-pass">
           <div class="identity">
             <button class="photo-button" aria-label="프로필 사진 수정" @click="openProfileEdit">
-              <img v-if="displayUser.profileImageUrl" :src="displayUser.profileImageUrl" alt="">
+              <img v-if="profilePhoto" :key="profilePhoto" :src="profilePhoto" alt="" @error="handlePhotoError">
               <TravelCompanion v-else :code="travelCode"/>
             </button>
             <div class="copy">
@@ -530,7 +543,7 @@ const companionName = computed(() => travelCode.value
           <!-- 아바타 변경 -->
           <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 28px;">
             <div style="width: 72px; height: 72px; border-radius: 50%; background: var(--violet); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 28px; font-weight: 800; flex-shrink: 0; overflow: hidden;">
-              <img v-if="!useDefaultPhoto && (pendingProfilePhotoUrl || displayUser.profileImageUrl)" :src="pendingProfilePhotoUrl || displayUser.profileImageUrl" alt="프로필 이미지 미리보기" style="width: 100%; height: 100%; object-fit: cover;">
+              <img v-if="previewPhoto" :key="previewPhoto" :src="previewPhoto" alt="프로필 이미지 미리보기" style="width: 100%; height: 100%; object-fit: cover;" @error="handlePhotoError">
               <TravelCompanion v-else :code="travelCode" />
             </div>
             <div>

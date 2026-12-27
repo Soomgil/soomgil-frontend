@@ -171,6 +171,8 @@ vi.mock('@/composables/useItinerary', async () => {
   return { useItinerary: () => holder.state }
 })
 
+vi.mock('@/stores/auth.store', () => ({ useAuthStore: () => ({ user: null }) }))
+vi.mock('@/composables/useTravelType', () => ({ useTravelType: () => ({ code: 'BITE' }) }))
 vi.mock('@/stores/trip.store', () => ({
   useTripStore: () => holder.tripStore,
 }))
@@ -799,6 +801,8 @@ describe('RoutePage itinerary integration', () => {
 		await flushPromises()
 
 		expect(wrapper.get('.avatars .avatar-img').attributes('src')).toBe('https://cdn.example.com/user-1.jpg')
+		await wrapper.get('.avatars .avatar-img').trigger('error')
+		expect(wrapper.get('.avatars .avatar-img').attributes('data-companion')).toBe('BITE')
 		await wrapper.get('#todo-fab').trigger('click')
 		await flushPromises()
 		expect(wrapper.get('.todo-member-avatar img').attributes('src')).toBe('https://cdn.example.com/user-1.jpg')

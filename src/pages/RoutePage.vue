@@ -40,6 +40,9 @@ import { placeApi } from '@/api/place.api'
 import { useDrawingPreviewChannel } from '@/realtime/drawingPreview'
 import { resolveWebSocketUrl, StompTransport } from '@/realtime/stompTransport'
 import { useTripStore } from '@/stores/trip.store'
+import { useAuthStore } from '@/stores/auth.store'
+import { useTravelType } from '@/composables/useTravelType'
+import TravelCompanion from '@/components/layout/TravelCompanion.vue'
 import { useVotingStore } from '@/stores/voting.store'
 import TripSettingsModal from '@/components/trip/TripSettingsModal.vue'
 import TripSettingsButton from '@/components/trip/TripSettingsButton.vue'
@@ -223,7 +226,15 @@ const voteTripDays = computed(() => {
   if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null
   return Math.max(1, Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1)
 })
-const mapPresenceMembers = computed(() => [...trip.value.members].sort((left, right) => {
+const auth = useAuthStore()
+const { code: myTravelCode } = useTravelType()
+const failedAvatars = ref(new Set<string>())
+const mapPresenceMembers = computed(() => trip.value.members.map(member => {
+  const self = member.userId === (auth.user?.id ?? currentUserId.value)
+  const photo = self && auth.user ? auth.user.profileImageUrl : member.profileImageUrl
+  return { ...member, self, avatarUrl: photo && !failedAvatars.value.has(photo) ? photo : null }
+}).sort((left, right) => {
+  if (left.self !== right.self) return left.self ? -1 : 1
   if (left.online === right.online) return 0
   return left.online ? -1 : 1
 }))
@@ -5407,7 +5418,8 @@ function textAvatarStyle(index: unknown) {
                         :aria-label="`${m.displayName || '멤버'} · ${m.online ? '접속 중' : '오프라인'}`"
                         :class="['avatar', 'avatar-with-tooltip', { 'is-online': m.online }]"
                       >
-                        <img v-if="m.profileImageUrl" :src="m.profileImageUrl" :alt="m.displayName || '멤버'" class="avatar-img" @error="($event.target as HTMLImageElement).style.display = 'none'" />
+                        <img v-if="m.avatarUrl" :key="m.avatarUrl" :src="m.avatarUrl" :alt="m.displayName || '멤버'" class="avatar-img" @error="failedAvatars.add(m.avatarUrl)" />
+                        <TravelCompanion v-else-if="m.self" class="avatar-img" :code="myTravelCode" />
                         <template v-else>{{ (m.displayName ?? '?').charAt(0) }}</template>
                         <span v-if="m.online" class="avatar-presence-badge" aria-label="접속 중"></span>
                         <div class="avatar-tooltip">
