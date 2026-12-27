@@ -91,18 +91,27 @@ progress::-moz-progress-bar { background:#1675ee }
 .theme progress { min-width:0 }
 small { display:block }
 @media(max-width:760px) {
-  .inner { min-height:205px }
-  .theme { grid-template-columns:1fr; gap:3px }
-  .theme progress { height:5px }
-  .copy { width:51%; padding:22px 0; word-break:keep-all }
+  /* 그림은 제목 뒤 위쪽만 채우고, 취향 막대는 그 아래 전체 폭에 둔다. */
+  .cover > .album {
+    inset:0 0 auto auto; width:57%; height:140px; max-height:none; margin:0;
+    object-fit:cover; object-position:82% center;
+    mask-image:linear-gradient(90deg,transparent,black 36%),linear-gradient(black 72%,transparent);
+    mask-composite:intersect;
+  }
+  .inner { min-height:0; align-items:flex-start }
+  .copy { width:100%; padding:20px 0 18px; word-break:keep-all }
+  .copy > :is(strong,p) { display:block; max-width:50% }
+  .copy > p { min-height:62px }
+  .breakdown { width:100%; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px 12px }
+  .breakdown > b { grid-column:1/-1 }
+  .theme { grid-template-columns:1fr; gap:5px }
+  .theme progress { height:6px }
   strong { font-size:clamp(16px,5vw,26px) }
   p { font-size:13px; margin-top:7px }
-  .meter,.breakdown { font-size:12px; margin-top:12px }
+  .meter { max-width:100% }
+  .meter,.breakdown { font-size:12px; margin-top:14px }
   .tags { gap:3px; margin-top:10px; flex-wrap:wrap }
   .tags span { font-size:11px; padding:4px 6px }
-}
-@media(max-width:430px) {
-  .meter b { display:none }
 }
 @media(prefers-reduced-motion:no-preference) {
   .tags span,.theme { animation:enter .35s ease-out }

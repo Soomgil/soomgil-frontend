@@ -2,7 +2,7 @@
 import { useId } from 'vue'
 
 const id = useId()
-defineProps<{ kind: 'like' | 'superlike' | 'nope' }>()
+defineProps<{ kind: 'like' | 'superlike' | 'nope'; flat?: boolean }>()
 const paths = {
   like: 'M32 56C28 56 5 39 5 23C5 7 24 3 32 16C41 3 59 7 59 23C59 39 36 56 32 56Z',
   superlike: 'M26 10Q32 -1 38 10L44 21L55 23Q66 25 58 34L49 43L51 54Q52 64 42 59L32 53L22 59Q12 64 13 54L15 43L6 34Q-2 25 9 23L20 21Z',
@@ -16,7 +16,11 @@ const colors = {
 </script>
 
 <template>
-  <svg class="pick-icon" viewBox="-2 -2 68 70" aria-hidden="true">
+  <svg v-if="flat" class="pick-icon" viewBox="0 0 64 64" aria-hidden="true">
+    <path v-if="kind === 'nope'" d="M15 15L49 49M49 15L15 49" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" />
+    <path v-else :d="paths[kind]" fill="currentColor" />
+  </svg>
+  <svg v-else class="pick-icon" viewBox="-2 -2 68 70" aria-hidden="true">
     <defs>
       <radialGradient :id="id" cx=".36" cy=".21" r=".82">
         <stop :stop-color="colors[kind][0]" />
