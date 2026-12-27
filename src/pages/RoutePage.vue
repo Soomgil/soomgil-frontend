@@ -8520,7 +8520,7 @@ function textAvatarStyle(index: unknown) {
 .member-avatar img { width:100%;height:100%;object-fit:cover;border-radius:inherit; }
 .member-name { font-size:14px;font-weight:700;color:var(--ink); }
 .todo-completed-members { display:flex;align-items:center;margin-left:auto;padding-left:8px; }
-.todo-member-avatar { width:24px;height:24px;margin-left:-6px;border:2px solid #fff;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--violet);color:#fff;font-size:10px;font-weight:800; }
+.todo-member-avatar { width:24px;height:24px;margin-left:-6px;border:2px solid #fff;border-radius:50%;display:block;box-sizing:border-box;overflow:hidden;background:#e6f3ff;font-size:10px;font-weight:800; }
 .todo-member-avatar:first-child { margin-left:0; }
 .todo-member-avatar img { width:100%;height:100%;object-fit:cover; }
 .todo-member-more { margin-left:4px;color:var(--muted);font-size:11px;font-weight:700; }
