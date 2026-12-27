@@ -119,6 +119,14 @@ onUnmounted(() => {
   <section aria-labelledby="daily-heading">
     <div class="section-heading">
       <h2 id="daily-heading">오늘의 숨길</h2>
+      <div v-if="pageCount > 1" class="gallery-dots" role="group" aria-label="오늘의 숨길 사진 묶음">
+        <button v-for="n in pageCount" :key="n" type="button" :aria-pressed="page === n - 1"
+          :aria-label="(n - 1) * pageSize + 1 + '번째부터 ' + Math.min(n * pageSize, photos.length) + '번째 사진 보기'"
+          @click="selectPage(n - 1)"></button>
+        <button type="button" :aria-label="autoPlaying ? '수상작 자동재생 일시정지' : '수상작 자동재생 시작'" @click="toggleAutoPlay">
+          <span class="material-symbols-rounded" aria-hidden="true">{{ autoPlaying ? 'pause' : 'play_arrow' }}</span>
+        </button>
+      </div>
     </div>
     <div v-if="currentPhoto" :key="page" class="gallery-grid" :class="{ single: !previews.length }">
       <button class="home-backdrop" type="button" @click="openViewer(currentPhoto)">
@@ -143,14 +151,6 @@ onUnmounted(() => {
     <div v-else class="home-photo-status" role="status">
       <p>{{ loading ? '대한민국의 풍경을 불러오는 중…' : failed ? '사진을 불러오지 못했어요. 검색은 바로 이용할 수 있어요.' : '새로운 풍경을 준비하고 있어요.' }}</p>
       <button v-if="failed && !loading" type="button" @click="loadPhotos">다시 불러오기</button>
-    </div>
-    <div v-if="pageCount > 1" class="gallery-dots" role="group" aria-label="오늘의 숨길 사진 묶음">
-      <button v-for="n in pageCount" :key="n" type="button" :aria-pressed="page === n - 1"
-        :aria-label="(n - 1) * pageSize + 1 + '번째부터 ' + Math.min(n * pageSize, photos.length) + '번째 사진 보기'"
-        @click="selectPage(n - 1)"></button>
-      <button type="button" :aria-label="autoPlaying ? '수상작 자동재생 일시정지' : '수상작 자동재생 시작'" @click="toggleAutoPlay">
-        <span class="material-symbols-rounded" aria-hidden="true">{{ autoPlaying ? 'pause' : 'play_arrow' }}</span>
-      </button>
     </div>
     <dialog ref="viewer" aria-label="오늘의 숨길 사진 감상" @close="closeViewer"
       @keydown.left.prevent="changePhoto(-1)" @keydown.right.prevent="changePhoto(1)">
@@ -213,11 +213,11 @@ onUnmounted(() => {
 .previews button:last-child:nth-child(3) { grid-column:span 2; }
 .home-photo-status { text-align:center; padding:42px 14px; border-radius:20px; background:#eaf4ff; }
 .controls { display:flex; align-items:center; gap:8px }
-.gallery-dots { margin-top:12px; display:flex; justify-content:center; align-items:center; padding-left:34px }
+.gallery-dots { display:flex; align-items:center }
 .gallery-dots button { display:grid; place-items:center; width:34px; height:36px; color:#527294 }
 .gallery-dots span { font-size:18px }
 .gallery-dots button[aria-pressed]::before { content:''; width:10px; height:10px; border-radius:12px; background:#c1d4e8 }
-.gallery-dots button[aria-pressed=true]::before { width:30px; background:#1477f5 }
+.gallery-dots button[aria-pressed=true]::before { background:#1477f5 }
 dialog { margin:auto; padding:0; border:0; width:min(94vw,940px); max-width:94vw; max-height:94dvh; overflow:auto; border-radius:26px; background:linear-gradient(#eff9ff,white 36%); color:#132f50; box-shadow:0 22px 85px #15467438; overscroll-behavior:contain }
 dialog::backdrop { background:#456a8959; backdrop-filter:blur(7px) }
 .viewer { padding:0 clamp(12px,2vw,22px) 22px }
@@ -258,6 +258,14 @@ dialog::backdrop { background:#456a8959; backdrop-filter:blur(7px) }
   .location { font-size:12px }
   .credits { flex-wrap:wrap; gap:8px }
   .award { font-size:11px }
+}
+@media(min-width:701px) {
+  .gallery-grid { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); height:clamp(208px,23vw,304px) }
+  .previews { display:contents }
+  .previews button:last-child:nth-child(3) { grid-column:auto }
+  .gallery-grid button { border-radius:14px }
+  .gallery-grid .caption { padding:44px 12px 14px }
+  .caption strong { font-size:clamp(15px,1.35vw,19px) }
 }
 @media(max-width:700px) {
   .frame img { height:min(75vw,42dvh) }

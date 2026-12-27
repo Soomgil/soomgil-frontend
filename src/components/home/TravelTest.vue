@@ -2,12 +2,14 @@
 import { computed, ref, watch, onMounted } from 'vue'
 import { useTravelType } from '@/composables/useTravelType'
 
+import personalityFriends from '@/assets/backgrounds/mbti-personality-friends.jpg'
+
 const titles = ['투명한 여름 바다','벚꽃 핀 한옥길','숲을 달리는 기차','창가의 브런치','불빛 가득한 서울','산 위에서 맞는 아침','숲속 해먹','북적이는 야시장','강 위의 카약','동네 책방','바다 앞 아이스크림','안개 낀 차밭','도자기 공방','노을빛 도심','바닷가 등대','야생화 트레킹']
 const groups = [0,1,2,3,1,2,0,3,2,1,3,0,3,1,0,2] as const
 const types = [
   { code:'REST', name:'쉼표 물범', story:'파도 소리를 들으며 한곳에 오래 머무는 편이에요. 일정 사이에 아무 약속 없는 오후가 있으면 더 좋아요.', search:'바다' },
   { code:'SNAP', name:'찰칵 햄스터', story:'낯선 골목과 빛이 예쁜 순간을 찾아다녀요. 목적지까지 가는 길에도 사진을 찍을 시간이 필요해요.', search:'야경' },
-  { code:'TREK', name:'탐험 공룡', story:'새로운 길에 들어설 때 설레요. 기차를 타고 떠나거나 직접 몸을 움직이는 경험을 좋아해요.', search:'트레킹' },
+  { code:'TREK', name:'탐험 수달', story:'새로운 길에 들어설 때 설레요. 기차를 타고 떠나거나 직접 몸을 움직이는 경험을 좋아해요.', search:'트레킹' },
   { code:'BITE', name:'한입 토끼', story:'동네의 맛과 손으로 만드는 경험에 끌려요. 작은 카페나 공방 한 곳이 여행의 이유가 되기도 해요.', search:'카페' },
 ] as const
 const { code, save } = useTravelType()
@@ -66,13 +68,13 @@ function toggle(index: number) {
     <slot v-if="preview" name="start" :open="() => dialog?.showModal()" :done="done" />
     <button v-else-if="compact" class="quiz-link" type="button" @click="dialog?.showModal()">여행 MBTI 검사하기 →</button>
     <button v-else class="invite" type="button" @click="dialog?.showModal()">
-      <img class="friends" src="@/assets/backgrounds/travel-album.webp" alt="" width="2172" height="724" loading="lazy" />
-      <span>
-        <small>{{ done ? 'MY TRAVEL PASS' : 'MY TRAVEL ALBUM' }}</small>
-        <strong>{{ done ? '내 여행 친구는 ' + result.name : '나와 닮은 여행 친구는?' }}</strong>
-        {{ done ? '내 여행 타입과 어울리는 여행지를 만나보세요.' : '마음이 가는 풍경 네 장을 골라보세요.' }}
-        <span class="album-action">{{ done ? '내 탑승권 보기' : '내 여행 MBTI 알아보기' }} <span aria-hidden="true">→</span></span>
+      <img class="friends" :src="personalityFriends" alt="" width="2172" height="724" loading="lazy" />
+      <span class="invite-copy">
+        <small>{{ done ? 'MY TRAVEL PASS' : 'TRAVEL MBTI TEST' }}</small>
+        <strong>{{ done ? '내 여행 친구는 ' + result.name : '나는 어떤 여행자일까?' }}</strong>
+        {{ done ? '내 여행 타입과 어울리는 여행지를 만나보세요.' : '여행 사진 4장으로 나와 닮은 친구를 찾아보세요.' }}
       </span>
+      <span class="album-action">{{ done ? '내 탑승권 보기' : '여행 MBTI 검사하기' }} <span aria-hidden="true">→</span></span>
     </button>
     <dialog :class="{ issued: done }" ref="dialog" aria-labelledby="quiz-title">
       <button type="button" class="close" aria-label="검사 닫기" @click="dialog?.close()">×</button>
@@ -121,13 +123,13 @@ function toggle(index: number) {
 
 <style scoped>
 .quiz-link { margin-top:8px; font-weight:750; color:#2358bc; font-size:14px }
-.invite { display:flex; align-items:center; gap:3%; overflow:hidden; width:100%; background:linear-gradient(110deg,#dfbee7 32%,#f8eafe 65%,#fff5e8); border-radius:22px; color:#524961; text-align:left; font-size:14px; word-break:keep-all }
+.invite { display:flex; align-items:center; justify-content:space-between; padding:0 0 0 3%; gap:12px; overflow:hidden; width:100%; background:linear-gradient(110deg,#edf7ff,#fff6e9 45%,#e5f4ff); border-radius:16px; color:#524961; text-align:left; font-size:14px; word-break:keep-all }
 small { display:block; color:#0964cd; font-size:11px; letter-spacing:.14em; font-weight:800 }
-.invite small { color:#785795 }
+.invite small { color:#155dbb }
 .invite strong { display:block; font-size:clamp(20px,2vw,27px); font-weight:800; color:#29223f; margin:6px 0 4px; letter-spacing:-.05em }
-.friends { width:57%; height:auto; flex:none; mask-image:linear-gradient(270deg,transparent,black 15%) }
-.invite>span { padding:16px 10px 16px 0 }
-.album-action { display:flex; align-items:center; gap:12px; width:fit-content; background:#0969ed; color:white; padding:11px 19px; border-radius:24px; font-weight:700; margin-top:15px }
+.friends { order:3; width:41%; height:auto; flex:none; mask-image:linear-gradient(90deg,transparent 2%,black 16%) }
+.invite-copy { padding:14px 0; flex:1; line-height:1.45 }
+.album-action { display:flex; align-items:center; gap:12px; flex:none; width:fit-content; background:#0969ed; color:white; padding:11px 19px; border-radius:12px; font-weight:700 }
 .invite:hover .album-action { background:#085acf }
 @media(prefers-reduced-motion:no-preference) {
   .album-action span { transition:transform .25s }
@@ -167,7 +169,7 @@ dialog.issued { width:min(92vw,404px); padding:0; background:transparent; overfl
 .flight-line { flex:1; gap:7px; color:var(--accent) }
 .flight-line span { transform:rotate(90deg); font-size:22px; color:#2375d5; font-variation-settings:"FILL" 1 }
 .flight-line:before,.flight-line:after { content:""; flex:1; border-top:1px dashed #b5cce1 }
-.ticket-scene { aspect-ratio:3/2; background:url('@/assets/backgrounds/ticket-scenes.webp') no-repeat 0 0 / 200% 200% }
+.ticket-scene { aspect-ratio:3/2; background:url('@/assets/backgrounds/pass-scenes.jpg') no-repeat 0 0 / 200% 200% }
 .ticket h2 { font-size:25px; margin:0; letter-spacing:-.04em }
 .ticket p { margin:0; padding:0 7% 24px; color:#405770; font-size:14px }
 .stub { text-align:left; padding:18px 0; font-size:12px; color:#455975 }
@@ -211,11 +213,20 @@ dialog.issued { width:min(92vw,404px); padding:0; background:transparent; overfl
 }
 .barcode { width:34%; height:32px; background:repeating-linear-gradient(90deg,#294464 0 2px,transparent 2px 4px,#294464 4px 5px,transparent 5px 8px,#294464 8px 12px,transparent 12px 14px) }
 
+@media (min-width:721px) and (max-width:1100px) {
+  .invite { font-size:13px; gap:6px }
+  .album-action { padding:10px; gap:5px }
+  .friends {
+    mask-image:linear-gradient(90deg,transparent 2%,black 16%),
+               linear-gradient(transparent,black 9% 94%,transparent);
+    mask-composite:intersect;
+  }
+}
 @media(max-width:720px) {
-  .invite { flex-direction:column-reverse; text-align:center; padding:0; font-size:12px; background:linear-gradient(#fff5e8,#f8eafe 36%,#dfbee7 74%) }
-  .invite>span { padding:16px 5px 4px }
-  .album-action { margin:10px auto 0; padding:9px 15px }
-  .friends { width:100%; mask-image:linear-gradient(transparent,black 18%) }
+  .invite { flex-direction:column; gap:0; text-align:center; padding:0; font-size:12px; background:linear-gradient(#edf7ff,#fff6e9 54%,#e5f4ff) }
+  .invite-copy { padding:14px 5px 0 }
+  .album-action { margin:10px auto; padding:9px 15px }
+  .friends { width:100%; mask-image:linear-gradient(transparent,black 9%) }
 }
 @media(max-height:710px), (max-width:360px) {
   dialog.issued { width:min(92vw, max(310px, 60dvh), 386px) }

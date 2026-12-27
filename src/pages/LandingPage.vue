@@ -6,9 +6,9 @@ import { useAuthStore } from '@/stores/auth.store'
 import AppFooter from '@/components/layout/AppFooter.vue'
 import HomeFilm from '@/components/home/HomeFilm.vue'
 import { destinations } from '@/components/home/dailyDestination'
-import collection from '@/assets/backgrounds/collection-scene.webp'
-import trips from '@/assets/backgrounds/trips-scene.webp'
-import community from '@/assets/backgrounds/community-scene.webp'
+import collection from '@/assets/backgrounds/collection-scene-editorial.jpg'
+import trips from '@/assets/backgrounds/trips-scene-editorial.jpg'
+import community from '@/assets/backgrounds/community-scene-editorial.jpg'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -36,7 +36,7 @@ const journeys = [
     </header>
     <main>
       <section class="intro">
-        <HomeFilm :destination="city" @choose="city=$event"/>
+        <HomeFilm landing :destination="city" @choose="city=$event"/>
         <div class="wrap">
           <h1>나의 여행 취향은?<br><em>사진 네 장으로 찾아요</em></h1>
           <p>숨길은 친구와 취향을 모아 갈 곳을 고르고<br>한 지도에서 일정을 함께 짜는 여행 서비스예요.</p>
@@ -126,7 +126,7 @@ h2,h3{font-size:clamp(23px,2.2vw,32px)}
 .journeys button{position:relative;text-align:left;font-size:19px}
 .journeys img{width:100%;aspect-ratio:1.6;display:block;object-fit:cover;border-radius:20px;margin-bottom:14px}
 .journeys span{position:absolute;top:14px;left:14px;padding:6px 13px;border-radius:20px;background:white;font-size:14px}
-.final{min-height:min(30vw,350px);display:flex;align-items:center;background:#e6ddff url('@/assets/backgrounds/passports.webp') center bottom/auto 400% no-repeat}
+.final{min-height:min(30vw,350px);display:flex;align-items:center;background:#e6ddff url('@/assets/backgrounds/friends-airport.jpg') center/contain no-repeat}
 .final>div{background:linear-gradient(90deg,#ebe5ff,#ebe5ffcf 72%,transparent);width:50%}
 @media(prefers-reduced-motion:no-preference){article{animation:enter .4s ease-out}@keyframes enter{from{opacity:.55;transform:translateY(6px)}}}
 @media(max-width:960px){.intro .wrap{min-height:330px}.feature>div{width:58%}.journeys button{font-size:16px}}

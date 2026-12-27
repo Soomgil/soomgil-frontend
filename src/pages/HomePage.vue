@@ -57,7 +57,7 @@ onMounted(() => {
   <AppShell paper>
     <div class="home-content">
       <section class="home-hero" aria-labelledby="home-heading">
-        <HomeFilm :destination="destination" @choose="destination = $event" />
+        <HomeFilm disable-zoom :destination="destination" @choose="destination = $event" />
         <div class="home-width">
           <div class="home-search-position">
             <p class="destination"><span class="material-symbols-rounded" aria-hidden="true">location_on</span>{{ destination.city }} · {{ destination.label }}</p>
@@ -85,8 +85,8 @@ onMounted(() => {
         </div>
       </section>
       <div class="home-width home-sections">
-        <HomeGallery />
         <TravelTest @search="submitSearch" />
+        <HomeGallery />
         <HomeDiscovery @search="submitSearch" />
       </div>
     </div>
@@ -97,27 +97,28 @@ onMounted(() => {
 <style scoped>
 .home-content { background:white; color: #132f50; letter-spacing: -.035em; }
 .home-width { width: min(1160px, 90%); margin-inline: auto; }
-@media (min-width: 721px) {
+@media (min-width: 881px) {
   .home-hero > .home-width {
     display: flex;
     align-items: center;
-    min-height: clamp(272px, 32vw, 480px);
+    min-height: clamp(186px, 17.6vw, 264px);
   }
 }
 .home-hero { position: relative; background: #cfeaff; }
-.home-search-position { position: relative; width: min(560px, 55%); padding: 24px 0; z-index: 2; }
+.home-hero :deep(.art) { filter: saturate(.75); }
+.home-search-position { position: relative; width: min(510px, 46%); padding: 12px 0; z-index: 2; }
 .destination, .suggestions { display: flex; align-items: center; font-size: 13px; }
 .destination { width: fit-content; border-radius: 22px; padding: 5px 12px; background: #ffffffd9; color: #155999; gap: 4px; font-weight: 700; }
 .destination span { font-size: 17px; }
-h1 { font-size: clamp(26px, 3vw, 36px); font-weight: 800; letter-spacing: -.055em; line-height: 1.35; margin: 12px 0 18px; }
-.suggestions { gap: 14px; color: #25496b; margin-top: 10px; }
+h1 { font-size: clamp(26px, 3vw, 36px); font-weight: 800; letter-spacing: -.055em; line-height: 1.35; margin: 5px 0 10px; }
+.suggestions { flex-wrap: wrap; gap: 4px 12px; color: #25496b; margin-top: 6px; }
 .suggestions button { padding: 5px 0; }
 .suggestions button:hover { text-decoration: underline; }
 .home-search .paper-search-field { border: none; padding: 5px 6px 5px 11px; box-shadow: 0 6px 24px #18496e16; }
 .home-search .paper-search-icon { display: none; }
 .home-search .paper-search-submit { background: #0969ed; padding-inline: 20px; }
 .home-search .paper-search-field:focus-within { outline: 2px solid #1565c0; }
-.home-sections { padding-top: 34px; display: grid; gap: 46px; grid-template-columns: minmax(0, 1fr); }
+.home-sections { padding-top: 20px; display: grid; gap: 30px; grid-template-columns: minmax(0, 1fr); }
 .home-sections :deep(.section-heading) { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 16px; }
 .home-sections :deep(.section-heading h2) { margin: 0; font-size: clamp(21px, 2vw, 26px); font-weight: 800; letter-spacing: -.05em; }
 .home-sections :deep(.section-heading button) { color: #095bb8; font-size: 14px; font-weight: 650; padding: 8px 0; }
@@ -130,14 +131,19 @@ h1 { font-size: clamp(26px, 3vw, 36px); font-weight: 800; letter-spacing: -.055e
 .home-search-history li button:hover { background: #f1f6fb; }
 .home-search-history .material-symbols-rounded { color: #7a8791; font-size: 20px; }
 
-@media(max-width: 720px) {
-  .home-search-position { width: 100%; padding: 32vw 0 12px; }
+@media(max-width: 880px) {
+  .home-hero :deep(.art) { height: 20vw; }
+  .home-hero :deep(.film::after) {
+    background: linear-gradient(transparent 17vw, #d9f1ff 20vw),
+                linear-gradient(90deg, #d9f1ff 44%, transparent 61%);
+  }
+  .home-search-position { width: 100%; padding: 20vw 0 12px; }
   .destination { display:none }
   h1 { width:100%; word-break: keep-all; margin: 8px 0 13px; font-size: 23px; }
   .home-search .paper-search-submit { font-size: 14px; gap: 0; width: 60px; min-height: 42px; padding: 0; }
   .home-search .paper-search-input { padding: 8px; font-size: 14px; }
   .suggestions { font-size: 12px; gap: 11px; flex-wrap: wrap; }
   .home-search-history { max-height: 235px; overflow-y: auto; }
-  .home-sections { padding-top: 22px; gap: 30px; }
+  .home-sections { padding-top: 16px; gap: 24px; }
 }
 </style>
