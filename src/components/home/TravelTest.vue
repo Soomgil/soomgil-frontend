@@ -73,8 +73,8 @@ function toggle(index: number) {
         <small>{{ done ? 'MY TRAVEL PASS' : 'TRAVEL MBTI TEST' }}</small>
         <strong>{{ done ? '내 여행 친구는 ' + result.name : '나는 어떤 여행자일까?' }}</strong>
         {{ done ? '내 여행 타입과 어울리는 여행지를 만나보세요.' : '여행 사진 4장으로 나와 닮은 친구를 찾아보세요.' }}
+        <span class="album-action">여행 MBTI 검사하기 <span aria-hidden="true">→</span></span>
       </span>
-      <span class="album-action">{{ done ? '내 탑승권 보기' : '여행 MBTI 검사하기' }} <span aria-hidden="true">→</span></span>
     </button>
     <dialog :class="{ issued: done }" ref="dialog" aria-labelledby="quiz-title">
       <button type="button" class="close" aria-label="검사 닫기" @click="dialog?.close()">×</button>
@@ -129,7 +129,7 @@ small { display:block; color:#0964cd; font-size:11px; letter-spacing:.14em; font
 .invite strong { display:block; font-size:clamp(20px,2vw,27px); font-weight:800; color:#29223f; margin:6px 0 4px; letter-spacing:-.05em }
 .friends { order:3; width:41%; height:auto; flex:none; mask-image:linear-gradient(90deg,transparent 2%,black 16%) }
 .invite-copy { padding:14px 0; flex:1; line-height:1.45 }
-.album-action { display:flex; align-items:center; gap:12px; flex:none; width:fit-content; background:#0969ed; color:white; padding:11px 19px; border-radius:12px; font-weight:700 }
+.album-action { display:flex; align-items:center; gap:8px; width:fit-content; margin-top:8px; background:#0969ed; color:white; padding:8px 14px; border-radius:11px; font-weight:700 }
 .invite:hover .album-action { background:#085acf }
 @media(prefers-reduced-motion:no-preference) {
   .album-action span { transition:transform .25s }
@@ -215,7 +215,6 @@ dialog.issued { width:min(92vw,404px); padding:0; background:transparent; overfl
 
 @media (min-width:721px) and (max-width:1100px) {
   .invite { font-size:13px; gap:6px }
-  .album-action { padding:10px; gap:5px }
   .friends {
     mask-image:linear-gradient(90deg,transparent 2%,black 16%),
                linear-gradient(transparent,black 9% 94%,transparent);
@@ -223,9 +222,8 @@ dialog.issued { width:min(92vw,404px); padding:0; background:transparent; overfl
   }
 }
 @media(max-width:720px) {
-  .invite { flex-direction:column; gap:0; text-align:center; padding:0; font-size:12px; background:linear-gradient(#edf7ff,#fff6e9 54%,#e5f4ff) }
-  .invite-copy { padding:14px 5px 0 }
-  .album-action { margin:10px auto; padding:9px 15px }
+  .invite { flex-direction:column; gap:0; padding:0; font-size:12px; background:linear-gradient(#edf7ff,#fff6e9 54%,#e5f4ff) }
+  .invite-copy { align-self:stretch; padding:16px 5% 10px }
   .friends { width:100%; mask-image:linear-gradient(transparent,black 9%) }
 }
 @media(max-height:710px), (max-width:360px) {

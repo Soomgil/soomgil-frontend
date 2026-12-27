@@ -85,8 +85,8 @@ onMounted(() => {
         </div>
       </section>
       <div class="home-width home-sections">
-        <TravelTest @search="submitSearch" />
         <HomeGallery />
+        <TravelTest @search="submitSearch" />
         <HomeDiscovery @search="submitSearch" />
       </div>
     </div>
