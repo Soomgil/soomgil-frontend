@@ -3164,6 +3164,7 @@ const nearbyOn = ref(true)
 const standardMapView = ref(false)
 const mapIsTilted = ref(false)
 const itineraryMapRef = ref<{
+  closeTasteSelection?: () => void
   resetOrientation: () => void
   preserveCameraOnNextStopsChange: () => void
   focusBounds: (bounds: { minLng: number; minLat: number; maxLng: number; maxLat: number }) => void
@@ -5123,6 +5124,10 @@ async function selectPlace(placeId: string | undefined, provider: PlaceProvider 
 }
 
 async function selectDiscoveredPlace(place: Place, recommendation?: PlaceRecommendation, showMapPreview = true) {
+  // 누르는 즉시 가진 정보로 상세를 열고, 자세한 내용은 받는 대로 채운다.
+  showDiscoveredPlace(place, place.accessibility, recommendation, showMapPreview)
+  const isCurrent = () => selectedPlace.value?.place?.provider === place.provider
+    && selectedPlace.value.place.externalPlaceId === place.externalPlaceId
   let detailed: Place = place
   try {
     detailed = await placeApi.getPlace(place.provider, place.externalPlaceId)
@@ -5134,8 +5139,6 @@ async function selectDiscoveredPlace(place: Place, recommendation?: PlaceRecomme
     [placeAccessibilityKey(detailed.provider, detailed.externalPlaceId)]: detailed,
   }
 
-  const photos = placeGallery(detailed)
-  const image = photos[0] ?? ''
   let accessibility = detailed.accessibility
     ?? placeAccessibilityByKey.value[placeAccessibilityKey(detailed.provider, detailed.externalPlaceId)]
 
@@ -5150,7 +5153,21 @@ async function selectDiscoveredPlace(place: Place, recommendation?: PlaceRecomme
       console.error('Failed to load accessibility batch', err)
     }
   }
+  // 기다리는 사이 닫았거나 다른 장소를 골랐다면 덮어쓰지 않는다.
+  if (!isCurrent()) return
+  detailed = { ...detailed, lat: detailed.lat ?? place.lat, lng: detailed.lng ?? place.lng }
+  showDiscoveredPlace(detailed, accessibility, recommendation, showMapPreview, detailFolded.value)
+}
 
+function showDiscoveredPlace(
+  detailed: Place,
+  accessibility: Place['accessibility'],
+  recommendation: PlaceRecommendation | undefined,
+  showMapPreview: boolean,
+  keepFolded = false,
+) {
+  const photos = placeGallery(detailed)
+  const image = photos[0] ?? ''
   selectedPlace.value = {
     place: { ...detailed, accessibility },
     id: detailed.externalPlaceId,
@@ -5174,8 +5191,8 @@ async function selectDiscoveredPlace(place: Place, recommendation?: PlaceRecomme
       : []),
   }
   detailbarMainImg.value = image
-  const previewLat = detailed.lat ?? place.lat
-  const previewLng = detailed.lng ?? place.lng
+  const previewLat = detailed.lat
+  const previewLng = detailed.lng
   selectedRecommendationMapPlace.value = showMapPreview && previewLat != null && previewLng != null
     ? {
         id: `recommendation:${detailed.provider}:${detailed.externalPlaceId}`,
@@ -5189,13 +5206,14 @@ async function selectDiscoveredPlace(place: Place, recommendation?: PlaceRecomme
         image,
       }
     : null
-  openDetailbar()
+  if (!keepFolded) openDetailbar()
 }
 
 function closeDetailbar() {
   detailFolded.value = false
   isDetailbarOpen.value = false
   selectedPlace.value = null
+  itineraryMapRef.value?.closeTasteSelection?.()
   selectedRecommendationMapPlace.value = null
   descriptionExpanded.value = false
   if (routeUtilityCollapsedBeforeDetail != null) {
@@ -5866,6 +5884,7 @@ function textAvatarStyle(index: unknown) {
 				ref="itineraryMapRef"
 				:stops="mapStops"
                 :hovered-stop-id="hoveredStopId"
+                :panel-insets="isRouteOverlayLayout ? { left: 0, right: 0 } : { left: isLeftSidebarOpen ? 360 : 0, right: isRouteUtilityCollapsed && !isDetailbarOpen ? 0 : 380 }"
                 :panel-offset="isRouteOverlayLayout ? 0 : ((isLeftSidebarOpen ? 360 : 0) - (isRouteUtilityCollapsed && !isDetailbarOpen ? 0 : 380)) / 2"
 				:routes="visibleMapRoutes"
 				:route-display="routeState"

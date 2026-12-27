@@ -138,7 +138,8 @@
   border-radius: 17px;
   box-shadow: 0 3px 9px #2149780a;
 }
-#route-itinerary-sidebar .stop:not(.route-pen-pending,.route-linked) {
+/* 이동 경로 연결 여부와 관계없이 모든 일정 카드를 같은 모양으로 둔다. 연결은 사이의 이동 수단 표시로 알린다. */
+#route-itinerary-sidebar .stop:not(.route-pen-pending) {
   border: 1px solid #dce8f5 !important;
   margin-inline: 0;
   width: 100%;
@@ -281,22 +282,6 @@
 .map-canvas :deep(.map-pin-card.mapboxgl-marker) { z-index: 10; }
 .map-canvas :deep(.mapboxgl-marker.map-pin-card.is-previewed),
 .map-canvas :deep(.mapboxgl-marker.map-pin-card:hover) { z-index: 21; }
-.map-canvas :deep(.mapboxgl-marker:is(.map-nearby-place-marker,.map-taste-marker)) {
-  min-width: 34px;
-  min-height: 34px;
-  padding: 2px;
-  gap: 0;
-  justify-content: center;
-}
-.map-canvas :deep(.mapboxgl-marker:is(.map-nearby-place-marker,.map-taste-marker) .map-nearby-place-label),
-.map-canvas :deep(.mapboxgl-marker.map-nearby-place-marker .map-pin-accessibility) {
-  position: absolute;
-  clip-path: inset(50%);
-  width: 1px;
-  height: 1px;
-}
-.map-canvas :deep(.mapboxgl-marker:is(.map-nearby-place-marker,.map-taste-marker):is(:hover,:focus-visible)) { z-index: 22; }
-
 #sidebar-search-panel { background: #fff; }
 #sidebar-search-panel .search-panel-header {
   flex: none;
@@ -718,61 +703,38 @@
 .sticky-prompt{position:absolute;z-index:38;left:50%;top:22%;transform:translateX(-50%);background:#173d62;color:white;padding:7px 9px 7px 16px;white-space:nowrap;font-size:13px;border-radius:18px;box-shadow:0 8px 24px #16345125}
 .sticky-prompt button{background:#fff;margin-left:8px}
 
-.map-canvas :deep(.mapboxgl-marker:is(.map-nearby-place-marker,.map-taste-marker):is(:hover,:focus-visible):not([aria-expanded=true])) {
-  gap:6px;padding:5px 12px 5px 5px;border-radius:16px;max-width:min(240px,66vw);
+/* 장소 마커: 한 곳·여러 곳·주변 여행지가 모두 접힌 마커(summary)에서 같은 카드로 커진다. */
+.map-canvas :deep(.map-taste-cluster > summary) { min-height:34px; gap:0; padding:2px 11px 2px 2px }
+.map-canvas :deep(.map-taste-cluster.is-single > summary) { padding:2px }
+.map-canvas :deep(.map-taste-cluster.is-nearby) { z-index:1 }
+.map-canvas :deep(.map-taste-cluster.is-nearby > summary) { border-color:#fff; background:var(--day-color, #328be0) }
+.map-canvas :deep(.map-taste-cluster.is-nearby > summary > .material-symbols-rounded) { background:#ffffff2e; color:#fff }
+.map-canvas :deep(.mapboxgl-marker.map-taste-cluster[open]) { z-index:22 }
+.map-canvas :deep(.map-taste-cluster-list) {
+  top:0; bottom:auto; left:50%; box-sizing:border-box; transform:translateX(calc(-50% + var(--cluster-shift, 0px)));
+  scrollbar-width:thin; scrollbar-color:#c3d5e6 transparent; overscroll-behavior:contain;
+  width:min(280px,82vw); max-height:264px;
+  display:block; padding:5px; border:2px solid #e94758; border-radius:16px;
+  box-shadow:0 0 0 3px #ffffffed,0 6px 20px #25344750;
 }
-.map-canvas :deep(.mapboxgl-marker:is(:hover,:focus-visible):not([aria-expanded=true]) > .nearby-thumbnail) {
-  display:block;width:64px;height:56px;border-radius:11px;object-fit:cover;
+.map-canvas :deep(.map-taste-cluster.opens-up > .map-taste-cluster-list) { top:auto; bottom:0 }
+.map-canvas :deep(.map-taste-cluster.is-single > .map-taste-cluster-list) { width:max-content; max-width:min(300px,82vw); padding:0 }
+.map-canvas :deep(.map-taste-cluster:is(.is-star,.is-both) > .map-taste-cluster-list) { border-color:#d69a22 }
+.map-canvas :deep(.map-taste-cluster.is-nearby > .map-taste-cluster-list) { border-color:var(--day-color, #328be0) }
+.map-canvas :deep(.map-taste-cluster-items) { display:grid; gap:2px }
+.map-canvas :deep(.map-place-item) {
+  display:flex; align-items:center; box-sizing:border-box; width:100%; min-width:0; height:66px; gap:12px; padding:5px 5px 5px 12px;
+  border:0; border-radius:12px; background:transparent; color:#202a35; text-align:left; cursor:pointer;
 }
-/* Animate the contents, leaving the Mapbox positioning transform intact. */
-.map-canvas :deep(:is(.map-nearby-place-marker,.map-taste-marker) > .material-symbols-rounded) { flex:none }
-.map-canvas :deep(:is(.map-nearby-place-marker,.map-taste-marker) > .nearby-thumbnail) {
-  display:block;
-  flex:none;
-  width:0;
-  height:0;
-  opacity:0;
-  object-fit:cover;
-  border-radius:11px;
-}
-.map-canvas :deep(.mapboxgl-marker:is(.map-nearby-place-marker,.map-taste-marker) > .map-nearby-place-label) {
-  position:static;
-  clip-path:none;
-  width:auto;
-  height:auto;
-  max-width:0;
-  font-size:14px;
-  opacity:0;
-}
-.map-canvas :deep(.mapboxgl-marker:is(.map-nearby-place-marker,.map-taste-marker):is(:hover,:focus-visible):not([aria-expanded=true]) > .map-nearby-place-label) {
-  max-width:140px;
-  white-space:nowrap;
-  opacity:1;
-}
-.map-canvas :deep(:is(.map-nearby-place-marker,.map-taste-marker):is(:hover,:focus-visible):not([aria-expanded=true]) > .nearby-thumbnail) {
-  opacity:1;
-}
-.map-canvas :deep(.map-taste-cluster-list .map-taste-marker) { min-width:0; gap:0 }
-.map-canvas :deep(.map-taste-cluster-list .map-nearby-place-label) { margin-left:6px }
-.map-canvas :deep(.map-taste-cluster-list .map-taste-marker:is(:hover,:focus-visible):not([aria-expanded=true])) {
-  border-radius:14px;
-}
-.map-canvas :deep(.map-taste-cluster-list .map-taste-marker:is(:hover,:focus-visible):not([aria-expanded=true]) > .nearby-thumbnail) {
-  width:42px;
-  height:42px;
-  margin-left:6px;
-}
-@media (prefers-reduced-motion:no-preference) {
-  .map-canvas :deep(:is(.map-nearby-place-marker,.map-taste-marker)) {
-    transition:padding .22s ease,gap .22s ease,border-radius .22s ease,box-shadow .18s ease,background-color .16s ease;
-  }
-  .map-canvas :deep(:is(.map-nearby-place-marker,.map-taste-marker) > .nearby-thumbnail) {
-    transition:width .22s ease,height .22s ease,margin-left .22s ease,opacity .18s ease;
-  }
-  .map-canvas :deep(:is(.map-nearby-place-marker,.map-taste-marker) > .map-nearby-place-label) {
-    transition:max-width .22s ease,opacity .18s ease;
-  }
-}
+.map-canvas :deep(.map-place-item:not(:has(> .nearby-thumbnail))) { padding-right:12px }
+.map-canvas :deep(.map-place-item:focus-visible) { outline:2px solid #4a8bc0; outline-offset:-2px }
+.map-canvas :deep(.itinerary-map__canvas:not([data-zooming]) .map-taste-cluster:not(.is-single) .map-place-item:is(:hover,:focus-visible,[aria-expanded=true])) { background:#f1f7fe }
+.map-canvas :deep(.map-place-item > .nearby-thumbnail) { display:block; flex:none; width:64px; height:56px; border-radius:11px; object-fit:cover }
+.map-canvas :deep(.map-place-info) { display:grid; flex:1; gap:4px; min-width:0; text-align:left; overflow:hidden }
+.map-canvas :deep(.map-place-info > .map-nearby-place-label) { max-width:170px; font-size:14px; line-height:18px }
+.map-canvas :deep(.map-nearby-meta) { display:flex; align-items:center; gap:6px; min-height:18px; color:#4a6076; font-size:12px; font-weight:600; white-space:nowrap }
+.map-canvas :deep(.map-nearby-meta .map-pin-accessibility) { display:flex; gap:3px; margin:0; padding:0; background:none; color:inherit }
+.map-canvas :deep(.map-nearby-meta .material-symbols-rounded) { display:grid; place-items:center; line-height:1; width:18px; height:18px; border-radius:50%; background:#e8f3ff; color:#1466cd; font-size:13px }
 .map-sticker-palette .map-sticker-option:nth-child(-n+4){height:78px;margin-bottom:8px;position:relative}
 .map-sticker-palette .map-sticker-option:nth-child(-n+4) img{width:54px;height:54px;max-width:100%}
 .map-sticker-palette .map-sticker-option:nth-child(-n+4)::after{content:'';position:absolute;bottom:-9px;left:-3px;right:-4px;height:1px;background:#dae6f2}
