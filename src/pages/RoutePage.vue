@@ -3470,6 +3470,16 @@ function anchoredToolPopoverStyle(
   }
 }
 
+const toolsViewport = ref<HTMLElement | null>(null)
+let toolsObserver: ResizeObserver | undefined
+onMounted(() => {
+  if (toolsViewport.value && typeof ResizeObserver !== 'undefined') {
+    toolsObserver = new ResizeObserver(updateToolPopoverPositions)
+    toolsObserver.observe(toolsViewport.value)
+  }
+})
+onUnmounted(() => toolsObserver?.disconnect())
+
 function updateToolPopoverPositions() {
   if (isPenPopoverOpen.value) {
     penPopoverStyle.value = anchoredToolPopoverStyle(penToolButtonRef.value, penPopoverRef.value)
@@ -4890,6 +4900,12 @@ async function refreshTripRoomAfterDateSync(reloadTripDetail = false) {
 }
 /* ── Detailbar ── */
 const isDetailbarOpen = ref(false)
+const workspacePresence = ref<HTMLElement | null>(null)
+const detailPresence = ref<HTMLElement | null>(null)
+const presenceTarget = computed(() => {
+  if (isDetailbarOpen.value) return detailPresence.value
+  return isRouteUtilityCollapsed.value ? null : workspacePresence.value
+})
 // 패널을 모두 닫으면 다음에는 다시 지도가 보이는 높이로 연다.
 watch(() => isLeftSidebarOpen.value || !isRouteUtilityCollapsed.value || isDetailbarOpen.value, (open) => {
   if (!open) isSheetExpanded.value = false
@@ -5451,7 +5467,8 @@ function textAvatarStyle(index: unknown) {
       }]">
 
           <div class="trip-map-actions" role="group" data-tour-section="trip-management" aria-label="여행방 관리">
-                  <div class="avatars-group">
+            <Teleport :to="presenceTarget ?? 'body'" :disabled="!presenceTarget">
+                  <div class="avatars-group" role="group" :aria-label="mapPresenceMembers.filter(m => m.online).length + '명 접속 중'">
                     <div class="avatars">
                       <span
                         v-for="m in mapPresenceMembers.slice(0, 4)"
@@ -5491,6 +5508,7 @@ function textAvatarStyle(index: unknown) {
                       </span>
                     </span>
                   </div>
+            </Teleport>
             <div class="trip-map-buttons">
             <button v-if="routeLayoutMode !== 'mobile'" class="map-tour-help-button" type="button" aria-label="지도 화면 안내 다시 보기" title="화면 안내" @click="mapSectionTour?.start()">
               <span class="material-symbols-rounded" aria-hidden="true">help</span>
@@ -5500,7 +5518,7 @@ function textAvatarStyle(index: unknown) {
             <button
               type="button"
               :class="['nearby-toggle', { active: nearbyOn }]"
-              :aria-pressed="nearbyOn"
+              title="주변 여행지" :aria-pressed="nearbyOn"
               :disabled="panelBusy"
               @click="closeNearbyList(); nearbyOn = !nearbyOn"
             >
@@ -5531,7 +5549,7 @@ function textAvatarStyle(index: unknown) {
                 type="button"
                 :class="['trip-vote-button', { 'trip-vote-button--alert': votePending }]"
                 :aria-describedby="votePending && !voteModalOpen && !voteHintDismissed ? 'vote-pending-card' : undefined"
-                @click="goTripVote"
+                :title="voteActionLabel" @click="goTripVote"
               >
                 <span class="material-symbols-rounded" aria-hidden="true">how_to_vote</span>
                 <span>{{ voteActionLabel }}</span>
@@ -5544,7 +5562,7 @@ function textAvatarStyle(index: unknown) {
               <button v-if="routeLayoutMode === 'mobile'" ref="mapThemeButton" type="button" class="map-theme-button map-more-button" aria-label="더보기" :aria-expanded="mapMoreOpen || mapThemeOpen" aria-controls="map-more-menu" @click="mapMoreOpen || mapThemeOpen ? closeMapTheme() : mapMoreOpen = true">
                 <span class="material-symbols-rounded" aria-hidden="true">more_horiz</span>
               </button>
-              <button v-else ref="mapThemeButton" type="button" class="map-theme-button" :aria-expanded="mapThemeOpen" aria-controls="map-theme-options" @click="mapThemeOpen = !mapThemeOpen">
+              <button v-else ref="mapThemeButton" type="button" class="map-theme-button" title="테마" :aria-expanded="mapThemeOpen" aria-controls="map-theme-options" @click="mapThemeOpen = !mapThemeOpen">
                 <span class="material-symbols-rounded" aria-hidden="true">palette</span><span>테마</span>
               </button>
               <div v-if="mapMoreOpen" id="map-more-menu" class="map-more-menu">
@@ -5563,7 +5581,7 @@ function textAvatarStyle(index: unknown) {
                 </fieldset>
               </div>
             </div>
-            <TripSettingsButton v-if="routeLayoutMode !== 'mobile'" label="관리" variant="chip" @click="() => openTripManagement()" />
+            <TripSettingsButton v-if="routeLayoutMode !== 'mobile'" label="관리" title="관리" variant="chip" @click="() => openTripManagement()" />
             </div>
           </div>
           <a v-if="!isLeftSidebarOpen" href="/my-trips" class="route-back-link trip-sidebar-back" aria-label="내 여행으로 돌아가기" @click.prevent="router.push('/my-trips')"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>내 여행</a>
@@ -6054,7 +6072,7 @@ function textAvatarStyle(index: unknown) {
             </div>
 
             <!-- ===== Toolbox ===== -->
-            <div class="map-tools-viewport" @scroll.passive="updateToolPopoverPositions">
+            <div ref="toolsViewport" class="map-tools-viewport">
               <div class="map-tools" role="group" aria-label="지도 도구" data-tour-section="map-tools">
               <!-- Drawing tools -->
               <button :class="['tool-btn', { active: activeTool === 'cursor' }]" type="button" data-tool="cursor" :aria-pressed="activeTool === 'cursor'" :disabled="itinerary.mutating.value" @click="selectMapTool('cursor')">
@@ -6164,6 +6182,7 @@ function textAvatarStyle(index: unknown) {
                 <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>뒤로가기
               </button>
               <span v-if="selectedPlace?.category" class="detailbar-category-pill">{{ selectedPlace.category }}</span>
+              <div ref="detailPresence" class="presence-slot"></div>
             </div>
             <div class="detailbar-scroll" v-if="selectedPlace" ref="detailScroll">
               <div v-if="detailPhoto" class="detailbar-gallery" role="group" aria-label="장소 사진"
@@ -6344,8 +6363,8 @@ function textAvatarStyle(index: unknown) {
               <WorkspaceIcon v-else :name="activeRoutePanel" />
               <h2>{{ workspaceTitles[activeRoutePanel] }}</h2>
               <span v-if="activeRoutePanel === 'memo'" class="workspace-count">{{ filteredNotes.length }}개</span>
-              <span v-if="activeRoutePanel === 'chat'" class="workspace-count">{{ mapPresenceMembers.filter(m => m.online).length }}명 접속 중</span>
               <span v-if="activeRoutePanel === 'todo'" class="workspace-count">{{ completedTodoCount }} / {{ currentTodos.length }} 완료</span>
+              <div ref="workspacePresence" class="presence-slot"></div>
             </div>
             <div class="route-utility-tabs" role="tablist" aria-label="여행 도구">
               <button
@@ -9050,10 +9069,6 @@ function textAvatarStyle(index: unknown) {
     --route-map-control-right-safe: 340px;
   }
 
-  .route-page-section .map-tools .tool-btn {
-    flex: 0 0 40px;
-  }
-
   .route-page-section .detailbar {
     width: min(380px, calc(100% - 64px));
   }
@@ -9329,17 +9344,17 @@ function textAvatarStyle(index: unknown) {
 .trip-sidebar-meta__row { display:flex; align-items:flex-start; gap:6px; min-width:0; }
 .trip-sidebar-meta__row .material-symbols-rounded { flex:0 0 auto; margin-top:1px; color:#7890a3; font-size:16px; }
 .trip-sidebar-meta__row > span:last-child { min-width:0; }
-.trip-map-actions .avatars-group { display: flex; align-items: center; gap: 5px; margin: 0; padding: 5px 8px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface, #fff); }
-.trip-map-actions .avatar { width: 28px; height: 28px; }
-.trip-map-actions .avatar:focus .avatar-tooltip { opacity: 1; visibility: visible; }
-.trip-map-actions .avatar-tooltip { top: calc(100% + 8px); bottom: auto; }
-.trip-map-actions .avatar-tooltip::after {
+:is(.trip-map-actions, .presence-slot) .avatars-group { display: flex; align-items: center; gap: 5px; margin: 0; padding: 5px 8px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface, #fff); }
+:is(.trip-map-actions, .presence-slot) .avatar { width: 28px; height: 28px; }
+:is(.trip-map-actions, .presence-slot) .avatar:focus .avatar-tooltip { opacity: 1; visibility: visible; }
+:is(.trip-map-actions, .presence-slot) .avatar-tooltip { top: calc(100% + 8px); bottom: auto; }
+:is(.trip-map-actions, .presence-slot) .avatar-tooltip::after {
   top: auto;
   bottom: 100%;
   border-color: transparent transparent var(--ink) transparent;
 }
-.trip-map-actions .members-count { font-size: 11px; color: var(--muted); }
-.trip-map-actions .members-count-with-tooltip { position:relative; display:inline-flex; align-items:center; align-self:stretch; cursor:default; outline:none; }
+:is(.trip-map-actions, .presence-slot) .members-count { font-size: 11px; color: var(--muted); }
+:is(.trip-map-actions, .presence-slot) .members-count-with-tooltip { position:relative; display:inline-flex; align-items:center; align-self:stretch; cursor:default; outline:none; }
 .members-count-tooltip { position:absolute; top:calc(100% + 10px); right:-8px; z-index:120; display:grid; gap:7px; min-width:190px; padding:11px 12px; border:1px solid #dce7ef; border-radius:12px; background:#fff; color:#354e65; box-shadow:0 10px 28px rgb(37 76 114 / 18%); font-size:11px; line-height:1.3; pointer-events:none; opacity:0; visibility:hidden; transform:translateY(-4px); transition:opacity .15s ease,transform .15s ease,visibility .15s ease; }
 .members-count-tooltip::before { content:''; position:absolute; right:14px; bottom:100%; width:9px; height:9px; border-top:1px solid #dce7ef; border-left:1px solid #dce7ef; background:#fff; transform:translateY(5px) rotate(45deg); }
 .members-count-tooltip strong { font-size:11px; color:#526b80; }
@@ -9360,9 +9375,9 @@ function textAvatarStyle(index: unknown) {
 #search-panel-back:hover { border-color: #abcbe5; background: #f5faff; color: #3579b0; }
 .trip-map-actions .trip-vote-button, .trip-map-actions :deep(.trip-settings-button) { min-height: 40px; padding: 0 14px; font-size: 13px; }
 .trip-map-actions :deep(.trip-settings-button) { background:#fff; }
-.trip-map-actions .avatar { width: 34px; height: 34px; }
-.trip-map-actions .members-count { font-size: 12px; }
-.trip-map-actions .avatars-group { padding: 4px 10px; }
+:is(.trip-map-actions, .presence-slot) .avatar { width: 34px; height: 34px; }
+:is(.trip-map-actions, .presence-slot) .members-count { font-size: 12px; }
+:is(.trip-map-actions, .presence-slot) .avatars-group { padding: 4px 10px; }
 @media(max-width:767px) { .route-page-section .sidebar-content { padding-top: 24px; } }
 </style>
 

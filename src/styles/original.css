@@ -12542,7 +12542,6 @@ button,
 .map-taste-cluster > summary:focus-visible { outline:2px solid #4a8bc0; outline-offset:3px; }
 
 .map-taste-cluster-count { margin-left:6px; font-variant-numeric:tabular-nums; }
-.mapboxgl-marker.map-taste-cluster:has(.map-place-item[aria-expanded=true]) { z-index:11 !important; }
 .map-taste-reactions { display:flex; align-items:center; gap:12px; }
 .map-taste-reaction { display:flex; align-items:center; gap:4px; min-height:18px; color:#4a6076; font-size:12px; font-weight:600; white-space:nowrap; }
 .map-taste-reaction > .material-symbols-rounded { font-size:15px; font-variation-settings:'FILL' 1; }

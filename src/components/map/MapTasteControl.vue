@@ -99,7 +99,7 @@ defineExpose({ select, close, refresh })
 
 <template>
   <div class="map-taste-control" @focusout="!($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node | null) && close()" @keydown.esc.stop="open = false">
-    <button class="taste-toggle" data-testid="taste-toggle" :class="{ active: enabled }" :aria-pressed="enabled" :aria-expanded="open" aria-controls="map-taste-panel" @click="open = !open">
+    <button class="taste-toggle" title="취향 보기" data-testid="taste-toggle" :class="{ active: enabled }" :aria-pressed="enabled" :aria-expanded="open" aria-controls="map-taste-panel" @click="open = !open">
       <span class="material-symbols-rounded" aria-hidden="true">favorite</span>취향 보기
     </button>
     <section :aria-busy="loading" v-if="open" id="map-taste-panel" class="taste-panel" aria-label="취향 보기 설정">

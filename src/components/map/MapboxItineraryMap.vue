@@ -1232,8 +1232,6 @@ onBeforeUnmount(() => {
   position: relative;
 }
 
-/* Keep selected artwork and its controls above nearby photo pins. */
-.itinerary-map :deep(.map-pin-card:hover) { z-index: 21 !important; }
 .itinerary-map :deep(.map-object-overlay:has(.map-object.is-selected)),
 .itinerary-map :deep(.map-drawing-overlay:has(.map-drawing-stroke.selected)) {
   z-index: 25;
@@ -1250,7 +1248,12 @@ onBeforeUnmount(() => {
 
 .itinerary-map :deep(.mapboxgl-marker.map-taste-marker),
 .itinerary-map :deep(.mapboxgl-marker.map-taste-cluster) { z-index:8; }
-.itinerary-map :deep(.mapboxgl-marker.map-taste-cluster[open]) { z-index:9; }
+/* Keep the active marker above selected drawings (25) and their delete control (30). */
+.itinerary-map :deep(.mapboxgl-marker.map-taste-cluster[open]),
+.itinerary-map :deep(.mapboxgl-marker.map-pin-card:is(:hover,:focus-visible,.is-previewed)),
+.itinerary-map :deep(.mapboxgl-marker.map-preview-place-card:is(:hover,:focus-visible)) {
+  z-index:31;
+}
 
 .itinerary-map :deep(.map-route-mode-marker) {
   display: inline-flex;

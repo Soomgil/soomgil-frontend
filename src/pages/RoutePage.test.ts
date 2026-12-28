@@ -2631,10 +2631,13 @@ describe('RoutePage itinerary integration', () => {
     await flushPromises()
     expect(wrapper.get('.detailbar').classes()).not.toContain('is-hidden')
     expect(wrapper.get('#route-utility-sidebar').classes().includes('is-collapsed')).toBe(collapsed)
+    const members = wrapper.get('.place-toolbar .avatars-group').element
     await wrapper.get('.detail-collapse').trigger('click')
+    expect(wrapper.get('.trip-map-actions .avatars-group').element).toBe(members)
     expect(wrapper.get('.detailbar').classes()).toContain('is-hidden')
     expect(wrapper.get('.route-utility-restore').attributes('aria-controls')).toBe('route-place-detail')
     await wrapper.get('.route-utility-restore').trigger('click')
+    expect(wrapper.get('.place-toolbar .avatars-group').element).toBe(members)
     expect(wrapper.get('.detailbar').classes()).not.toContain('is-hidden')
     expect(wrapper.get('.detailbar-main-title').text()).toBe('주변 명소')
     expect(wrapper.get('#route-utility-sidebar').classes().includes('is-collapsed')).toBe(collapsed)
@@ -3119,6 +3122,14 @@ describe('RoutePage itinerary integration', () => {
     expect(wrapper.findAll('.avatar.is-online')).toHaveLength(2)
     expect(wrapper.findAll('.avatar-presence-badge')).toHaveLength(2)
     expect(wrapper.text()).toContain('접속 중')
+    const toggle = wrapper.get('#route-utility-sidebar .route-utility-toggle')
+    if (toggle.attributes('aria-expanded') === 'false') await toggle.trigger('click')
+    const group = wrapper.get('.workspace-heading .avatars-group').element
+    expect(group.getAttribute('aria-label')).toBe('2명 접속 중')
+    await toggle.trigger('click')
+    expect(wrapper.get('.trip-map-actions .avatars-group').element).toBe(group)
+    await toggle.trigger('click')
+    expect(wrapper.get('.workspace-heading .avatars-group').element).toBe(group)
     wrapper.unmount()
   })
 
