@@ -1,6 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -4 576 208" shape-rendering="geometricPrecision">
-<linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" x2="564"><stop stop-color="#4263EB"/><stop offset="1" stop-color="#22B8F0"/></linearGradient>
-<g fill="none" stroke="url(#sky)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
-<path d="M79 66 C55 38 14 49 14 75 C14 110 80 90 80 127 C80 155 36 165 9 131 M174 105 C152 70 101 76 101 114 C101 150 146 162 169 132 L195 97 C218 68 262 84 262 117 C262 150 221 162 201 131 M291 146 V110 A25 25 0 0 1 341 110 V146 M341 110 A25 25 0 0 1 391 110 V146 M475 116 A32 32 0 1 1 411 116 A32 32 0 1 1 475 116 Z M475 116 V157 C475 189 438 196 419 177 M510 86 V146 M554 51 V146"/>
-<g fill="url(#sky)" stroke="none"><circle cx="510" cy="57" r="10"/><path d="M169 103Q201 53 238 36Q240 36 239 38Q208 56 178 112Z M243 34L234 28Q233 24 239 24L251 26L263 18L243 8Q241 4 251 3L277 11Q295 -1 298 6Q300 12 284 21L279 44Q277 49 273 48L268 28L253 35L248 44Q244 46 243 42Z"/></g></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 34" fill="#19548d" role="img" aria-labelledby="brand">
+  <title id="brand">Soomgil</title>
+  <g transform="translate(5 0) skewX(-11)" fill="none" stroke="#19548d" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13.7 7.8C11.4 3.5 2.9 4 2.9 9c0 5.3 11.2 3.4 11.2 9.6 0 5.7-10.3 6.7-13 1.1"/>
+    <ellipse cx="24.7" cy="17.1" rx="5.85" ry="6.25"/>
+    <ellipse cx="41.2" cy="17.1" rx="5.85" ry="6.25"/>
+    <path d="M52.5 11v12.1m0-6.9c0-7.2 10.1-7.3 10.1-.6v7.5m0-6.9c0-7.2 10.1-7.3 10.1-.6v7.5"/>
+    <ellipse cx="83.6" cy="17" rx="5.85" ry="6.1"/>
+    <path d="M89.45 11v12.5c0 6.9-7.6 8.7-11.1 5.2M95.6 11v12.1M102.5 5v15c0 2.2.8 3.1 2.7 3.1"/>
+    <circle cx="95.6" cy="5.7" r=".4"/>
+  </g>
+  <path d="M108 24.8q11-2.4 17-6.4-5.8 5.5-17 6.4Z"/>
+  <path transform="translate(135 14) rotate(-33)" d="M-12-1.2-14-5h2.4l4.3 3.1 4.3-.1-5.1-9h3.3L3-2.1l6.4.2c4.9.3 4.9 3.5 0 3.8L3 2.1l-7.8 8.9h-3.3L-3 2l-4.3-.1-4.3 3.1H-14l2-3.8Z"/>
 </svg>

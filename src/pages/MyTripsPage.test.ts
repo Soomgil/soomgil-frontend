@@ -120,7 +120,7 @@ describe('MyTripsPage', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    const activeFilter = wrapper.findAll('button').find((button) => button.text() === '진행 중')
+    const activeFilter = wrapper.findAll('button').find((button) => button.text() === '예정·진행 중')
     expect(store.createTrip).toHaveBeenCalledWith({
       title: '새 부산 여행',
       displayDestination: '부산광역시',

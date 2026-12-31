@@ -174,56 +174,48 @@ const reactions = {
 const reviewDialog = ref<HTMLDialogElement>()
 const reviewing = ref<SwipeFeedItem | null>(null)
 const reviewed = computed(() => recent.value.find(entry => entry.item === reviewing.value))
-const expanded = ref(false)
-const boardGrid = ref<HTMLElement>()
-watch([() => currentItem.value?.place.provider, () => currentItem.value?.place.externalPlaceId], () => {
-  expanded.value = false
-}, { flush: 'sync' })
 
-if (board) {
-  let opened = false
-  watch(() => activeQueue.value[0], first => {
-    if (!first || opened) return
-    opened = true
-    selectItem(first)
-    expanded.value = true
-  }, { immediate: true })
+const boardGrid = ref<HTMLElement>()
+const currentPosition = computed(() => activeQueue.value.findIndex(item => item === currentItem.value))
+function cardPosition(index: number) {
+  if (!board) return ''
+  const size = activeQueue.value.length
+  const offset = (index - currentPosition.value + size) % size
+  return offset === 0 ? 'expanded-cell' : offset === 1 ? 'deck-next' : offset === size - 1 ? 'deck-prev' : 'deck-hidden'
 }
 
-async function toggleTile(item: SwipeFeedItem, event: MouseEvent) {
-  if (isSettling.value || interactionDisabled.value || isDragging.value) return
-  const button = event.currentTarget as HTMLButtonElement
-  const cells = Array.from(boardGrid.value?.querySelectorAll<HTMLElement>('.board-cell') ?? [])
-  const before = cells.map(cell => cell.getBoundingClientRect())
-  const opening = !expanded.value || item !== currentItem.value
-  selectItem(item)
-  expanded.value = opening
-  await nextTick()
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  // Measure the settled grid, including when a second tile interrupts the first animation.
-  cells.forEach(cell => cell.getAnimations?.().forEach(animation => animation.cancel()))
-  const after = cells.map(cell => cell.getBoundingClientRect())
-  if (!reduced) cells.forEach((cell, index) => {
-    const start = before[index]!
-    const end = after[index]!
-    if (!end.width || !end.height) return
-    const x = start.left - end.left
-    const y = start.top - end.top
-    if (!x && !y && start.width === end.width && start.height === end.height) return
-    // Animate the frame so object-fit keeps the photo's original proportions.
-    cell.animate?.([
-      { transform: `translate(${x}px, ${y}px)`, width: `${start.width}px`, height: `${start.height}px` },
-      { transform: 'none', width: `${end.width}px`, height: `${end.height}px` },
-    ], { duration: opening ? 660 : 480, easing: 'cubic-bezier(.37,0,.2,1)' })
-  })
-  const cell = button.parentElement
-  if (!cell || !opening) return
-  const rect = after[cells.indexOf(cell)]
-  if (!rect?.height) return
-  const inset = (document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0) + 12
-  const overflow = rect.bottom - window.innerHeight + 16
-  const delta = overflow > 0 ? overflow : Math.min(0, rect.top - inset)
-  if (delta) window.scrollBy({ top: delta, behavior: reduced ? 'instant' : 'smooth' })
+
+
+function animateCollection(action: SwipeAction) {
+  const source = boardGrid.value?.querySelector<HTMLElement>('.expanded-cell .swipe-card')
+  const target = historyStrip.value?.querySelector<HTMLElement>('.recent-choice')
+  if ((albumPage.value !== 1 && action !== 'NOPE') || !source || !target || !target.animate) return
+  const start = source.getBoundingClientRect()
+  const end = target.getBoundingClientRect()
+  if (!end.width || !start.width) return
+  if (action === 'NOPE') {
+    source.animate([{opacity:1},{translate:'-26% 0',rotate:'-6deg',opacity:0}],{duration:220,fill:'forwards'})
+    return
+  }
+  const dx = start.left + start.width/2 - end.left - end.width/2
+  const dy = start.top + start.height/2 - end.top - end.height/2
+  // Animate a separate print so the scrolling album never clips the flight.
+  const print = target.cloneNode(true) as HTMLElement
+  print.inert = true
+  print.setAttribute('aria-hidden','true')
+  Object.assign(print.style,{position:'fixed',left:end.left+'px',top:end.top+'px',width:end.width+'px',
+    height:end.height+'px',zIndex:'1000',pointerEvents:'none',margin:'0',animation:'none',rotate:'0deg',
+    border:'4px solid white',borderRadius:'8px',boxShadow:'0 12px 30px #10203029'})
+  document.body.append(print)
+  const scale = Math.min(2.3,start.width/end.width*.68)
+  const flight = print.animate([
+    {transform:'translate('+dx+'px,'+dy+'px) scale('+scale+') rotate(-5deg)',opacity:0},
+    {opacity:1,offset:.16},
+    {transform:'translate('+(dx*.52)+'px,'+(dy*.54-45)+'px) scale(1.35) rotate(5deg)',offset:.48},
+    {transform:'translate(0,0) scale(1) rotate(0deg)'}
+  ],{duration:580,easing:'cubic-bezier(.22,.7,.25,1)'})
+  target.animate([{opacity:0},{opacity:0,offset:.8},{opacity:1}],{duration:580})
+  flight.onfinish = flight.oncancel = () => print.remove()
 }
 watch(reviewed, entry => {
   if (!entry && reviewDialog.value?.open) reviewDialog.value.close()
@@ -252,12 +244,15 @@ async function revise(action: SwipeAction) {
   reviewDialog.value?.close()
   reviewing.value = null
 }
-watch(() => recent.value[0], () => {
-  if (historyStrip.value) historyStrip.value.scrollLeft = 0
-}, { flush: 'post' })
-function scrollRecent(direction: number) {
-  const strip = historyStrip.value
-  if (strip) strip.scrollBy({ left: direction * strip.clientWidth * .85 })
+const albumPage = ref(1)
+const pageCount = computed(() => Math.max(1, Math.ceil(recent.value.length / 4)))
+const visibleChoices = computed(() => recent.value.slice((albumPage.value - 1)*4, albumPage.value*4))
+watch(pageCount, count => { albumPage.value = Math.min(albumPage.value, count) })
+function dismissReview(e: MouseEvent) {
+  const dialog = reviewDialog.value
+  if (!dialog || submitting.value || e.target !== dialog) return
+  const {left,right,top,bottom} = dialog.getBoundingClientRect()
+  if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) dialog.close()
 }
 const unavailable = ref(new Set<string>())
 function cover(item: SwipeFeedItem) {
@@ -278,7 +273,6 @@ async function refreshBoard() {
   batchMessage.value = ''
   const count = await nextBatch()
   if (error.value) return
-  if (count) expanded.value = true
   if (!count) batchMessage.value = '지금은 새로 보여드릴 여행지가 없어요.'
   else if (count < 10) batchMessage.value = `새로운 여행지 ${count}곳을 불러왔어요.`
 }
@@ -357,6 +351,7 @@ onBeforeUnmount(() => {
   clearTimeout(enterTimer)
 })
 const activePhotoIdx = ref(0)
+const photoDirection = ref(1)
 const galleryPhotos = computed(() => {
   const photos = [currentPlace.value?.thumbnailUrl, ...(currentPlace.value?.photos ?? [])]
   return [...new Set(photos.filter((photo): photo is string => Boolean(photo?.trim()) && !unavailable.value.has(photo!)))]
@@ -399,28 +394,16 @@ async function decide(type: 'like' | 'dislike' | 'superlike') {
   }
   if (disposed) { advance(target); return }
   pendingAdvance = target
+  if (board && !reducedMotion) void nextTick(() => animateCollection(action))
   if (!board) {
     decision.value = type === 'superlike' ? 'SUPER' : type === 'like' ? 'LIKE' : 'NOPE'
     swipeClass.value = `swiped-${type}`
   }
   const delay = board ? Math.max(0, (reducedMotion ? 0 : 240) - (Date.now() - started)) : (reducedMotion ? 80 : 620)
   exitTimer = setTimeout(() => {
-    const cells = board && !reducedMotion
-      ? Array.from(boardGrid.value?.querySelectorAll<HTMLElement>('.board-cell') ?? [])
-      : []
-    const before = cells.map(cell => cell.getBoundingClientRect())
+    const next = activeQueue.value[currentPosition.value + 1]
     advance(target)
-    if (cells.length) void nextTick(() => {
-      const after = cells.map(cell => cell.getBoundingClientRect())
-      cells.forEach((cell, i) => {
-        if (!cell.isConnected) return
-        const x = before[i]!.left - after[i]!.left
-        const y = before[i]!.top - after[i]!.top
-        if (x || y) cell.animate?.([
-          { transform: `translate(${x}px, ${y}px)` }, { transform: 'none' },
-        ], { duration: 260, easing: 'cubic-bezier(.2,.75,.25,1)' })
-      })
-    })
+    if (board && next) selectItem(next)
     pendingAdvance = null
     activePhotoIdx.value = 0
     resetCard()
@@ -436,6 +419,7 @@ async function decide(type: 'like' | 'dislike' | 'superlike') {
 const photoStrip = ref<HTMLElement | null>(null)
 async function selectPhoto(idx: number) {
   if (isSettling.value || interactionDisabled.value || !galleryPhotos.value.length) return
+  photoDirection.value = idx < activePhotoIdx.value ? -1 : 1
   activePhotoIdx.value = (idx + galleryPhotos.value.length) % galleryPhotos.value.length
   await nextTick()
   const thumb = photoStrip.value?.children[activePhotoIdx.value] as HTMLElement | undefined
@@ -450,30 +434,46 @@ function scrollPhotos(dir: number) {
 let startX = 0
 let startY = 0
 let dragging = false
+let suppressPhotoClick = false
+const canCyclePhoto = computed(() => board && galleryPhotos.value.length > 1)
+
+function cyclePhoto(event: MouseEvent | KeyboardEvent) {
+  if (!canCyclePhoto.value || dragging || (event.detail && suppressPhotoClick)) return
+  scrollPhotos(1)
+}
 
 function onPointerDown(e: PointerEvent) {
-  if (e.button !== 0 || isFinished.value || interactionDisabled.value || isSettling.value) return
+  if (dragging || e.isPrimary === false || e.button !== 0 || isFinished.value || interactionDisabled.value || isSettling.value) return
   cardEntering.value = false
   clearTimeout(enterTimer)
+  suppressPhotoClick = false
   dragging = true
   startX = e.clientX
   startY = e.clientY
-  isDragging.value = true
-  ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
+  const card = e.currentTarget as HTMLElement
+  card.parentElement?.style.setProperty('--guide-offset', Math.max(0, 110 - card.getBoundingClientRect().top) + 'px')
+
+  card.setPointerCapture?.(e.pointerId)
 }
 
+function dragChoice(dx: number, dy: number) {
+  if (Math.abs(dx) > Math.abs(dy)) return Math.abs(dx) > 90 ? (dx > 0 ? 'LIKE' : 'NOPE') : ''
+  return dy < -90 ? 'SUPER' : ''
+}
 function onPointerMove(e: PointerEvent) {
-  if (!dragging) return
+  if (!dragging || e.isPrimary === false) return
   const dx = e.clientX - startX
   const dy = e.clientY - startY
 
-  cardTransform.value = `translate(${dx}px, ${dy}px) rotate(${dx / 16}deg)`
+  const distance = Math.max(1, Math.hypot(dx,dy))
+  if (!isDragging.value && distance < 6) return
+  suppressPhotoClick = true
+  isDragging.value = true
+  const limit = Math.min(68, window.innerWidth * .055)
+  const travel = board ? limit * Math.tanh(distance / 110) / distance : 1
+  cardTransform.value = 'translate(' + dx*travel + 'px,' + dy*travel + 'px) rotate(' + dx*travel/16 + 'deg)'
 
-  const newDecision =
-    Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 50
-      ? dx > 0 ? 'LIKE' : 'NOPE'
-      : dy < -60 ? 'SUPER' : ''
-
+  const newDecision = dragChoice(dx,dy)
   decision.value = newDecision
 
   const maxDrag = 90
@@ -484,24 +484,23 @@ function onPointerMove(e: PointerEvent) {
 }
 
 function onPointerUp(e: PointerEvent) {
-  if (!dragging) return
+  if (!dragging || e.isPrimary === false) return
   dragging = false
   isDragging.value = false
   const dx = e.clientX - startX
   const dy = e.clientY - startY
 
-  if (expanded.value && Math.hypot(dx, dy) < 6) {
-    resetCard()
-    boardGrid.value?.querySelector<HTMLButtonElement>('.expanded-cell .place-tile')?.click()
-    return
-  }
-  if (dx > 90) void decide('like')
-  else if (dx < -90) void decide('dislike')
-  else if (dy < -90) void decide('superlike')
+
+  if (Math.hypot(dx, dy) >= 6) suppressPhotoClick = true
+  const choice = dragChoice(dx,dy)
+  if (choice === 'LIKE') void decide('like')
+  else if (choice === 'NOPE') void decide('dislike')
+  else if (choice === 'SUPER') void decide('superlike')
   else resetCard()
 }
 
 function onPointerCancel() {
+  suppressPhotoClick = true
   if (isSettling.value) return
   dragging = false
   isDragging.value = false
@@ -513,7 +512,9 @@ watch(() => [currentPlace.value?.provider, currentPlace.value?.externalPlaceId].
   const item=currentItem.value
   if(!item) return
   void placeApi.getPlace(item.place.provider,item.place.externalPlaceId).then(detail=>{
-    if(currentItem.value===item && detail) item.place={...item.place,...detail}
+    if (currentItem.value === item && detail?.externalPlaceId === item.place.externalPlaceId) {
+      item.place = { ...item.place, ...detail, photos: detail.photos?.length ? detail.photos : item.place.photos }
+    }
   }).catch(()=>{ /* 목록의 기존 정보는 유지하고 다음 상세 요청에서 재시도한다. */ })
 }, { immediate: true })
 
@@ -522,7 +523,6 @@ watch(() => [currentPlace.value?.provider, currentPlace.value?.externalPlaceId].
  * 실제 카드/방향 화살표를 하나씩 비추며 설명한다. '사용법 보기' 버튼으로 다시 열 수 있다. */
 const introTour = ref<InstanceType<typeof SwipeIntroTour> | null>(null)
 async function openTutorial() {
-  if (board) expanded.value = true
   await nextTick()
   introTour.value?.start()
 }
@@ -532,11 +532,8 @@ async function openTutorial() {
  * 투어가 켜져 있으면 투어가 방향키(capture 단계)를 먼저 소비하므로 여기선 건너뛴다(defaultPrevented). */
 function onKeydown(e: KeyboardEvent) {
   if (e.defaultPrevented) return
-  if (e.key === 'Escape' && expanded.value && !isDragging.value && !isSettling.value && !reviewDialog.value?.open) {
-    boardGrid.value?.querySelector<HTMLButtonElement>('.expanded-cell .place-tile')?.click()
-    return
-  }
-  if (board && !expanded.value) return
+  if (dragging && e.key === 'Escape') { onPointerCancel(); return }
+
   if (isDragging.value || e.metaKey || e.ctrlKey || e.altKey) return
   const target = e.target as HTMLElement | null
   if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
@@ -559,31 +556,30 @@ onMounted(async () => {
   <div class="app-shell swipe-discovery" :class="{ boarding: board }">
 
     <main>
-      <SwipeCollection v-if="board" :recent="recent" />
       <SwipeBurst v-if="board" ref="burst" />
       <section class="section">
-        <div class="taste-top">
-          <div class="taste-heading">
+        <SwipeCollection v-if="board" :recent="recent">
+          <template #help>
+            <button v-if="currentPlace" type="button" class="collection-help" data-testid="swipe-help"
+              aria-label="사용법 보기" @click="openTutorial">
+              <span class="material-symbols-rounded" aria-hidden="true">info</span>
+              <span class="help-tip" aria-hidden="true">사용법 보기</span>
+            </button>
+          </template>
+        </SwipeCollection>
+        <div v-else class="taste-top">
+          <div v-if="!board" class="taste-heading">
             <div v-if="!board" class="friend" :class="{ cheering: swipeClass }" aria-hidden="true"></div>
             <div>
-              <h1>{{ onboardingMode ? '첫 여행 취향 찾기' : '어디로 떠나고 싶나요?' }}</h1>
+              <h1 v-if="!board">{{ onboardingMode ? '첫 여행 취향 찾기' : '어디로 떠나고 싶나요?' }}</h1>
               <p v-if="!board">좋아요는 오른쪽, 다음에는 왼쪽, 꼭 가고 싶다면 위로 밀어보세요.</p>
             </div>
           </div>
-          <button v-if="board && choices.length" type="button" class="undo-pick" :disabled="interactionDisabled || isSettling || isDragging" @click="notice = ''; undoLast()">
-            <span class="material-symbols-rounded" aria-hidden="true">undo</span>되돌리기
-          </button>
-          <button v-if="board && currentPlace" type="button" class="next-batch"
-            :disabled="interactionDisabled || prefetching || isSettling || isDragging"
-            :aria-busy="refreshing" @click="refreshBoard">
-            <span class="material-symbols-rounded" aria-hidden="true">refresh</span>{{ refreshing ? '불러오는 중' : '다음 10장' }}
-          </button>
           <button v-if="currentPlace" type="button" class="swipe-help-btn" data-testid="swipe-help" @click="openTutorial">
             <span class="material-symbols-rounded" aria-hidden="true">help</span>사용법 보기
           </button>
         </div>
-        <div v-if="onboardingMode" class="taste-toolbar">
-          <span v-if="onboardingMode">취향 수집 {{ answeredCount }} / {{ requiredPlaceCount }}</span>
+        <div v-if="onboardingMode && choices.length" class="taste-toolbar">
           <button v-if="choices.length" type="button" class="undo-pick" :disabled="interactionDisabled || isSettling || isDragging" @click="notice = ''; undoLast()">
             <span class="material-symbols-rounded" aria-hidden="true">undo</span>되돌리기
           </button>
@@ -593,6 +589,8 @@ onMounted(async () => {
         <div class="swipe-workspace-card">
           <div class="swipe-layout">
             <div class="swipe-main-column">
+              <button v-if="board && !currentPlace && choices.length" type="button" class="undo-pick"
+                :disabled="interactionDisabled" @click="notice = ''; undoLast()">이전 선택 되돌리기</button>
               <div
                 class="swipe-stage"
                 :data-decision="decision"
@@ -618,35 +616,38 @@ onMounted(async () => {
                 />
 
                 <template v-else>
-                  <div ref="boardGrid" :class="{ 'place-board': board }" aria-label="여행지 선택">
+                  <div ref="boardGrid" :class="{ 'place-board': board, 'deck-mode': board }" aria-label="여행지 선택">
                     <div v-for="(item,index) in (board ? activeQueue : currentItem ? [currentItem] : [])"
                       :key="item.place.provider + ':' + item.place.externalPlaceId"
-                      :class="{ 'board-cell': board, 'expanded-cell': board && expanded && item === currentItem }"
-                      :style="{ '--column': Math.max(1, Math.min(index % 5, 3)), '--wide': Math.floor(index / 5) + 1, '--medium': Math.floor(index / 3) + 1, '--small': Math.floor(index / 2) + 1 }">
-                      <button v-if="board" class="place-tile" type="button"
-                        :aria-expanded="expanded && item === currentItem" :disabled="interactionDisabled || isSettling"
-                        :aria-label="item.place.placeName + (expanded && item === currentItem ? ' 접기' : ' 펼치기')"
-                        @click="toggleTile(item, $event)">
-                        <span v-if="expanded && item === currentItem" class="material-symbols-rounded" aria-hidden="true">close_fullscreen</span>
-                        <template v-else>
+                      :class="[{ 'board-cell': board }, cardPosition(index)]">
+                      <button v-if="board && item !== currentItem" class="place-tile" type="button"
+                        :disabled="interactionDisabled || isSettling || isDragging"
+                        :aria-label="item.place.placeName + ' 보기'" @click="selectItem(item)">
                           <img v-if="cover(item)" :src="cover(item)" alt="" @error="imageFailed" />
                           <span v-else class="material-symbols-rounded tile-empty" aria-hidden="true">landscape</span>
                           <span class="tile-title"><small>{{ item.place.address?.split(' ').slice(0,2).join(' ') }}</small>{{ item.place.placeName }}</span>
-                        </template>
-                      </button>
+                        </button>
                       <article
-                        v-if="currentPlace && (!board || (expanded && item === currentItem))"
+                        v-if="currentPlace && (!board || item === currentItem)"
                         :key="`${currentPlace.provider}:${currentPlace.externalPlaceId}`"
                         class="swipe-card"
                         data-swipe-tour="card"
                         :data-decision="decision"
                         :class="[swipeClass, { 'is-dragging': isDragging, 'is-entering': cardEntering }]"
                         :style="{ transform: cardTransform || undefined, '--release-transform': cardTransform || 'none', '--overlay-opacity': overlayOpacity }"
+                        :role="canCyclePhoto ? 'button' : undefined"
+                        :tabindex="canCyclePhoto ? 0 : undefined"
+                        :aria-label="canCyclePhoto ? currentPlace.placeName + ' 사진 ' + (activePhotoIdx + 1) + ' / ' + galleryPhotos.length + ', 다음 사진 보기' : undefined"
+                        @click="cyclePhoto"
+                        @keydown.enter.prevent="cyclePhoto"
+                        @keydown.space.prevent="cyclePhoto"
                         @pointerdown="onPointerDown"
                         @pointermove="onPointerMove"
                         @pointerup="onPointerUp"
                         @pointercancel="onPointerCancel"
+                        @lostpointercapture="dragging && onPointerCancel()"
                       >
+                        <Transition :name="photoDirection > 0 ? 'slide-next' : 'slide-prev'">
                         <img
                           v-if="activePhoto"
                           :alt="currentPlace.placeName"
@@ -655,26 +656,45 @@ onMounted(async () => {
                           data-place-image
                           draggable="false"
                         />
-                        <div v-else class="swipe-place-placeholder" aria-hidden="true">
+                        </Transition>
+                        <div v-if="!activePhoto" class="swipe-place-placeholder" aria-hidden="true">
                           <span class="material-symbols-rounded">landscape</span>
                           <strong>{{ currentPlace.placeName }}</strong>
                         </div>
                         <div v-if="activePhoto" class="photo-caption">
-                          <small>TRAVEL PICK　 /　 {{ String((onboardingMode ? answeredCount : choices.length) + 1).padStart(2,'0') }}</small>
+                          <small v-if="!board">TRAVEL PICK　 /　 {{ String((onboardingMode ? answeredCount : choices.length) + 1).padStart(2,'0') }}</small>
                           <strong>{{ currentPlace.placeName }}</strong>
                           <span>{{ currentPlace.address }}</span>
                         </div>
                       </article>
-                      <div v-if="board && expanded && item === currentItem && galleryPhotos.length > 1" class="board-photos">
-                        <button type="button" aria-label="이전 사진" @click="scrollPhotos(-1)">
-                          <span class="material-symbols-rounded" aria-hidden="true">chevron_left</span>
-                        </button>
-                        <span aria-live="polite">{{ activePhotoIdx + 1 }} / {{ galleryPhotos.length }}</span>
-                        <button type="button" aria-label="다음 사진" @click="scrollPhotos(1)">
-                          <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
-                        </button>
+                      <Transition name="focus-fade">
+                          <div v-if="board && item === currentItem && isDragging" class="drag-guide" aria-hidden="true">
+                            <span class="later" :class="{ active: decision === 'NOPE' }"><b>←</b>다음에</span>
+                            <span class="wish" :class="{ active: decision === 'SUPER' }"><b>↑</b>꼭 가고 싶어요</span>
+                            <span class="like" :class="{ active: decision === 'LIKE' }"><b>→</b>좋아요</span>
+                          </div>
+                        </Transition>
+                      <div v-if="board && item === currentItem && galleryPhotos.length > 1" class="board-photos">
+                        <span class="photo-dots" role="img" :aria-label="(activePhotoIdx + 1) + ' / ' + galleryPhotos.length + ' 사진'">
+                          <i v-for="n in galleryPhotos.length" :key="n" :class="{ active: n === activePhotoIdx + 1 }"></i>
+                        </span>
                       </div>
-                      <SwipeActions v-if="board && expanded && item === currentItem" :data-pick="pick" :disabled="interactionDisabled || isSettling || isDragging" @decide="decide" />
+                    </div>
+                    <div v-if="board" class="deck-controls">
+                      <div class="deck-count" role="status" aria-label="현재 카드 순서">
+                        <span aria-hidden="true" class="deck-label">카드</span>
+                        <span class="deck-track" aria-hidden="true"><i :style="{ transform: 'scaleX(' + (currentPosition + 1) / activeQueue.length + ')' }"></i></span>
+                        <span><strong>{{ String(currentPosition + 1).padStart(2, '0') }}</strong> / {{ String(activeQueue.length).padStart(2, '0') }}</span>
+                      </div>
+                      <button type="button" class="undo-pick deck-tool" aria-label="이전 선택 되돌리기" title="이전 선택 되돌리기"
+                        :disabled="!choices.length || interactionDisabled || isSettling || isDragging" @click="notice = ''; undoLast()">
+                        <span class="material-symbols-rounded" aria-hidden="true">undo</span>
+                      </button>
+                      <SwipeActions :data-pick="pick" :disabled="interactionDisabled || isSettling || isDragging" @decide="decide" />
+                      <button type="button" class="next-batch deck-tool" aria-label="다음 10장 불러오기" title="다음 10장 불러오기"
+                        :disabled="interactionDisabled || prefetching || isSettling || isDragging" :aria-busy="refreshing" @click="refreshBoard">
+                        <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+                      </button>
                     </div>
                   </div>
                   <SwipeActions v-if="!board" :disabled="interactionDisabled || isSettling || isDragging" @decide="decide" />
@@ -724,17 +744,21 @@ onMounted(async () => {
               </section>
             </div>
 
-            <section v-if="!onboardingMode && recent.length" class="recent-choices" aria-label="최근에 고른 여행지">
+            <section v-if="board" class="recent-choices" aria-label="최근에 고른 여행지">
               <div class="recent-head">
-                <h2>최근에 고른 여행지</h2>
-                <span role="status">{{ notice || '카드를 눌러 선택을 바꿀 수 있어요.' }}</span>
-                <div v-if="recent.length > 3" class="recent-nav">
-                  <button type="button" aria-label="이전 선택 보기" @click="scrollRecent(-1)">‹</button>
-                  <button type="button" aria-label="다음 선택 보기" @click="scrollRecent(1)">›</button>
+                <h2>나의 수집 앨범</h2>
+                <span role="status">{{ notice || (recent.length ? '사진을 눌러 선택을 바꿀 수 있어요.' : '카드를 고르면 여기에 모여요.') }}</span>
+                <div v-if="pageCount > 1" class="recent-nav">
+                  <button type="button" aria-label="이전 선택 보기" :disabled="albumPage === 1" @click="albumPage--">‹</button>
+                  <span aria-live="polite">{{ albumPage }} / {{ pageCount }}</span>
+                  <button type="button" aria-label="다음 선택 보기" :disabled="albumPage === pageCount" @click="albumPage++">›</button>
                 </div>
               </div>
+              <div v-if="!recent.length" class="album-empty" aria-hidden="true">
+                <span class="material-symbols-rounded">add_photo_alternate</span>
+              </div>
               <div ref="historyStrip" class="recent-strip">
-                <button v-for="{item, action} in recent" :key="item.place.provider + ':' + item.place.externalPlaceId"
+                <button v-for="{item, action} in visibleChoices" :key="item.place.provider + ':' + item.place.externalPlaceId"
                   class="recent-choice" type="button" aria-haspopup="dialog" :disabled="interactionDisabled || isSettling" @click="openReview(item)">
                   <img v-if="cover(item)" :src="cover(item)" alt="" loading="lazy" @error="imageFailed" />
                   <span v-else class="material-symbols-rounded missing" aria-hidden="true">landscape</span>
@@ -746,7 +770,7 @@ onMounted(async () => {
               </div>
             </section>
             <dialog ref="reviewDialog" class="review-dialog" aria-labelledby="review-title"
-              @close="reviewing = null" @cancel="submitting && $event.preventDefault()">
+              @click="dismissReview" @close="reviewing = null" @cancel="submitting && $event.preventDefault()">
               <template v-if="reviewed">
                 <div class="review-head">
                   <strong>선택 다시 보기</strong>
@@ -787,7 +811,7 @@ onMounted(async () => {
                 <p class="detail-section-title">이 장소가 포함된 여행기</p>
                 <div class="detail-review-list">
                   <div v-for="story in (currentPlace.travelStories ?? [])" :key="story.id" class="detail-review-card">
-                    <img :src="story.image" :alt="story.title" class="detail-review-thumb" />
+                    <img v-if="story.image" :src="story.image" :alt="story.title" class="detail-review-thumb" />
                     <div class="detail-review-info">
                       <p data-no-translate class="detail-review-title">{{ story.title }}</p>
                       <p class="detail-review-meta">{{ story.author }} · {{ story.date }}</p>
@@ -837,7 +861,7 @@ onMounted(async () => {
     <SwipeIntroTour
       ref="introTour"
       :user-id="auth.user?.id ?? null"
-      :ready="!!currentPlace && (!board || expanded) && !isFinished && !loading"
+      :ready="!!currentPlace && !isFinished && !loading"
     />
   </div>
 </template>
@@ -861,7 +885,7 @@ onMounted(async () => {
 /* Match My Trips: paper background, serif headings and white album cards. */
 .swipe-discovery { --ink:#35465a; --muted:#647c92; --violet:#328be0; --blue:#328be0; --line:#dfeaf5; --surface:#fff; --surface-2:#eaf4ff; background:#fff; min-height:100svh; }
 .swipe-discovery main { background:transparent; padding:0; overflow:visible }
-.swipe-discovery .section { max-width:1200px; margin:0 auto; padding:48px 32px; }
+.swipe-discovery .section { max-width:var(--page-max); margin:0 auto; padding:48px 32px; }
 .swipe-discovery .page-hero__gradient { background:none; -webkit-text-fill-color:#35465a; color:#35465a; }
 .swipe-workspace-card { background:transparent; border:0; border-radius:0; padding:0; box-shadow:none; overflow:visible; }
 .swipe-layout { grid-template-columns:minmax(0,1fr) 280px; gap:40px; align-items:start; }
@@ -957,7 +981,7 @@ onMounted(async () => {
 
 }
 .app-shell.swipe-discovery { color:#132e4a; letter-spacing:-.035em }
-.swipe-discovery .section { width:min(1160px,92%); padding:28px 0 50px; display:block }
+.swipe-discovery .section { width:var(--page-width); padding:28px 0 50px; display:block }
 .taste-top,.taste-heading,.taste-toolbar,.undo-pick,.action-row { display:flex; align-items:center }
 .taste-top,.taste-toolbar,.action-row { justify-content:space-between; gap:10px }
 .taste-heading { gap:16px }
@@ -1008,9 +1032,9 @@ onMounted(async () => {
 .board-cell { min-width:0; min-height:0; align-self:stretch; justify-self:stretch; transform-origin:top left; position:relative }
 .board-cell .place-tile { width:100% }
 .board-cell.expanded-cell { grid-column:var(--column) / span 3; grid-row:var(--wide) / span 2; z-index:2; border-radius:24px; overflow:hidden }
-.expanded-cell .place-tile { position:absolute; right:16px; top:16px; width:42px; height:42px; display:grid; place-items:center; padding:0; border-radius:50%; background:#10273e99; backdrop-filter:blur(10px); z-index:5; outline:none }
-.expanded-cell .place-tile:focus-visible { outline:3px solid #ffce29 }
-.expanded-cell .place-tile::before { display:none }
+
+
+
 .place-board { overflow-anchor:none; grid-auto-rows:clamp(165px,14vw,200px); grid-auto-flow:row dense; width:100%; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:14px }
 .place-tile { position:relative; isolation:isolate; border-radius:19px; overflow:hidden; display:flex; align-items:flex-end; height:100%; padding:16px; text-align:left; background:#537898; color:white }
 .place-tile img,.tile-empty { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2 }
@@ -1027,7 +1051,7 @@ onMounted(async () => {
   .place-board { grid-template-columns:repeat(3,minmax(0,1fr)) }
 }
 @media(max-width:760px) {
-  .swipe-discovery .section { padding-top:16px; width:91% }
+  .swipe-discovery .section { padding-top:16px; width:var(--page-width) }
   .taste-heading { gap:7px }
   .taste-heading h1 { font-size:clamp(16px,4.8vw,23px) }
   .taste-heading p { display:none }
@@ -1139,7 +1163,7 @@ onMounted(async () => {
   .swipe-body h2 { font-size:22px }
   .recent-choices { padding:17px }
   .recent-head { flex-direction:column; align-items:start; gap:4px }
-  .recent-nav { display:none }
+
   .recent-choice { width:185px }
   .recent-choice img,.missing { width:50px; height:50px }
 }
@@ -1153,27 +1177,35 @@ onMounted(async () => {
 }
 :global(body:has(.review-dialog[open])) { overflow:hidden }
 .swipe-discovery .expanded-cell .swipe-card { height:100%; aspect-ratio:auto; border-radius:inherit }
-.expanded-cell { container-type:inline-size; --action-width:248px; --edge:4% }
+.expanded-cell { container-type:inline-size; --action-width:304px; --edge:4% }
 .expanded-cell .photo-caption { padding:20px calc(var(--action-width) + var(--edge) + 14px) 24px var(--edge); background:linear-gradient(0deg,#031935ed,transparent 78%) }
 .expanded-cell .photo-caption>* { max-width:100% }
 .expanded-cell .photo-caption strong { font-size:clamp(20px,2vw,28px); line-height:1.2; margin:5px 0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
 .expanded-cell .photo-caption span { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.expanded-cell .action-row { inset:auto var(--edge) 24px auto; width:var(--action-width) }
-.expanded-cell :deep(.taste-actions) { width:100%; gap:4px }
-@container (max-width:500px) {
-  .expanded-cell .action-row { width:146px; bottom:18px }
+.deck-controls :deep(.taste-actions) {
+  display:grid; width:100%; gap:0; grid-template-columns:1fr 1.45fr 1fr; background:#fffffff5;
+  border-radius:14px; padding:3px; box-shadow:0 2px 10px #1023351a;
+}
+.deck-controls :deep(.taste-actions button) {
+  flex-direction:row; gap:4px; justify-content:center; color:#253e53; min-height:44px; border-radius:11px;
+}
+.deck-controls :deep(.taste-actions button:hover:enabled) { background:#eaf1f6 }
+.deck-controls :deep(.taste-actions .action-label) { text-shadow:none }
+.deck-controls :deep(.taste-actions .pick-disc) { background:transparent; width:20px; height:20px; box-shadow:none }
+.deck-controls :deep(.taste-actions .pick-icon) { width:19px; height:19px }
+.deck-controls :deep([data-kind=superlike] .pick-disc) { color:#f6af08 }
+
+@container (max-width:580px) {
   .expanded-cell .photo-caption { padding-right:calc(146px + var(--edge) + 10px); padding-bottom:18px }
   .expanded-cell .photo-caption small { font-size:10px; letter-spacing:1px }
   .expanded-cell .photo-caption strong { font-size:18px; white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; word-break:keep-all }
   .expanded-cell .photo-caption span { font-size:12px }
-  .expanded-cell :deep(.taste-actions) { grid-template-columns:repeat(3,44px); gap:7px }
-  .expanded-cell :deep(.pick-disc) { width:44px; height:44px }
-  .expanded-cell :deep(.taste-actions .action-label) { display:none }
-  .expanded-cell :deep(.taste-actions .pick-icon) { width:22px; height:22px }
+  .deck-controls :deep(.taste-actions) { grid-template-columns:repeat(3,44px); gap:4px }
+
+  .deck-controls :deep(.taste-actions .action-label) { display:none }
+  .deck-controls :deep(.taste-actions .pick-icon) { width:22px; height:22px }
 }
 @media(prefers-reduced-motion:no-preference) {
-  .expanded-cell .action-row,.expanded-cell .photo-caption,.expanded-cell .place-tile { animation:show-controls .28s .31s both }
-  @keyframes show-controls { from { opacity:0; translate:0 5px } to { opacity:1; translate:0 0 } }
 }
 .taste-top { margin-bottom:20px }
 .taste-top .undo-pick { margin-left:auto; height:32px; padding:0 8px; white-space:nowrap }
@@ -1182,15 +1214,14 @@ onMounted(async () => {
   .taste-top .undo-pick span { font-size:21px }
 }
 @media(prefers-reduced-motion:no-preference) {
-  .expanded-cell:has(.action-row[data-pick]) img[data-place-image] { animation:pick-photo .32s ease-out }
+  .deck-mode:has(.action-row[data-pick]) .expanded-cell img[data-place-image] { animation:pick-photo .32s ease-out }
   @keyframes pick-photo { 45% { transform:scale(1.018) } }
 }
-.board-photos { position:absolute; inset:0; z-index:3; pointer-events:none }
-.board-photos button { position:absolute; top:42%; transform:translateY(-50%); display:grid; place-items:center; width:42px; height:42px; border-radius:50%; background:#10273e99; color:white; backdrop-filter:blur(8px); pointer-events:auto }
-.board-photos button:first-child { left:12px }
-.board-photos button:last-child { right:12px }
-.board-photos button:hover { background:#10273ed9 }
-.board-photos>span { position:absolute; left:16px; top:16px; padding:6px 12px; border-radius:20px; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; color:white; background:#10273e99 }
+.board-photos { position:absolute; inset:0 0 var(--controls-space); z-index:3; pointer-events:none }
+.deck-mode .swipe-card[role=button]:focus-visible { outline:3px solid var(--header-accent); outline-offset:3px }
+.photo-dots { position:absolute; bottom:16px; right:16px; display:flex; gap:5px; padding:6px 9px; border-radius:20px; background:#10273e88; max-width:35% }
+.photo-dots i { width:6px; height:6px; border-radius:50%; background:#ffffff70 }
+.photo-dots i.active { background:white }
 @media(prefers-reduced-motion:no-preference) {
   .board-photos { animation:show-controls .28s .31s both }
   .expanded-cell img[data-place-image] { animation:fade-photo .25s ease }
@@ -1198,27 +1229,173 @@ onMounted(async () => {
 }
 
 .taste-top .taste-heading { margin-right:auto }
-.taste-top .next-batch {
-  display:inline-flex; align-items:center; gap:5px; flex:none; min-height:38px; padding:0 14px;
-  border-radius:24px; border:1px solid #c6e0ff; background:#eef6ff; color:#165fbc;
-  font:inherit; font-size:13px; font-weight:750; cursor:pointer;
-}
-.next-batch span { font-size:18px }
-.next-batch:hover:enabled { background:#deedff }
-.next-batch:disabled { opacity:.65; cursor:default }
 .batch-message { color:#466581; margin:0 0 12px; font-size:14px }
 @media(prefers-reduced-motion:no-preference) {
   .next-batch[aria-busy=true] span { animation:batch-spin .85s linear infinite }
 }
 @keyframes batch-spin { to { transform:rotate(360deg) } }
-@media(max-width:620px) {
-  .taste-top:has(.next-batch) { flex-wrap:wrap; gap:6px }
-  .taste-top .next-batch { padding:0 9px; min-height:34px; font-size:12px }
-  .taste-top:has(.next-batch) .swipe-help-btn { font-size:0; gap:0 }
+
+.swipe-discovery.boarding .section { padding-block:var(--page-space) 0 }
+.deck-mode { position:relative; --controls-space:104px }
+.deck-controls {
+  position:absolute; inset:auto 0 8px; margin:auto; width:min(524px,100%); z-index:5;
+  display:grid; grid-template-columns:40px minmax(0,1fr) 40px; gap:12px;
+  align-items:center;
 }
-@media(max-width:420px) {
-  .taste-top:has(.next-batch) .taste-heading { flex-basis:100%; margin-bottom:4px }
-  .taste-top:has(.next-batch) .undo-pick { margin-left:0 }
-  .taste-top:has(.next-batch) .swipe-help-btn { margin-left:auto; font-size:12px; gap:4px }
+.deck-count { grid-column:1/-1; display:flex; align-items:center; justify-content:center; gap:12px; color:#617283; font:500 13px/18px var(--album-body); font-variant-numeric:tabular-nums }
+.deck-count strong { color:var(--album-ink) }
+.deck-track { width:110px; height:3px; border-radius:3px; background:#e2e8ec; overflow:hidden }
+.deck-track i { display:block; height:100%; background:var(--album-ink); transform-origin:left }
+@media(prefers-reduced-motion:no-preference) { .deck-track i { transition:transform .28s ease } }
+.deck-controls .deck-tool { display:grid; place-items:center; padding:0; width:40px; height:40px; border-radius:50%; border:var(--album-edge); background:white; color:#355266; cursor:pointer }
+.deck-tool span { font-size:21px }
+.deck-tool:enabled:hover { background:#f1f6f8; border-color:#b7cbd6 }
+.deck-tool:disabled { opacity:.45; cursor:default }
+.collection-help { position:relative; display:grid; place-items:center; width:34px; height:34px; padding:0; border:0; border-radius:50%; color:#466155; background:transparent; cursor:pointer }
+.collection-help .material-symbols-rounded { font-size:21px }
+.collection-help:is(:hover,:focus-visible) { background:#ffffff90 }
+.help-tip { position:absolute; left:100%; top:50%; transform:translateY(-50%); background:#203a44; color:white; padding:6px 10px; border-radius:6px; white-space:nowrap; font:500 12px/1.4 var(--album-body); visibility:hidden; pointer-events:none; z-index:2 }
+.collection-help:is(:focus-visible,:hover) .help-tip { visibility:visible }
+.boarding .place-board { gap:10px }
+.boarding .recent-choices { border:0; border-top:var(--album-edge); padding:20px 0 0; border-radius:0; box-shadow:none }
+.recent-head h2 { font:650 20px/1.4 var(--album-serif) }
+.recent-strip .recent-choice { width:155px; height:108px; padding:0; position:relative; overflow:hidden; background:#31485c; border-radius:12px }
+.recent-choice img { width:100%; height:100%; transition:transform .25s }
+.recent-copy { position:absolute; inset:0; display:flex; align-items:flex-end; padding:10px; color:white; background:linear-gradient(transparent 36%,#071c30df) }
+.recent-copy [data-reaction] { position:absolute; right:7px; top:7px; margin:0; background:white; border-radius:50%; padding:5px; font-size:0; gap:0 }
+.recent-copy [data-reaction] span { font-size:17px }
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+ .recent-choice:hover img { transform:scale(1.05) }
+}
+@media(max-width:620px) {
+ .recent-strip .recent-choice { width:125px; height:94px }
+
+}
+
+.boarding .swipe-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,28%); gap:30px; align-items:start }
+.boarding .place-detail-panel { grid-column:1/-1 }
+.boarding .swipe-stage:has(.deck-mode) { background:transparent; overflow:visible }
+.boarding .recent-choices { padding:0 0 0 22px; border-left:var(--album-edge); border-top:none }
+.boarding .recent-head { gap:6px; min-height:58px }
+.boarding .recent-head h2 { flex:1; white-space:nowrap }
+.boarding .recent-head>span { order:3; width:100% }
+.album-empty { display:grid; height:150px; width:48%; place-items:center; border:1px dashed #bac9cc; border-radius:8px; color:#74898f; transform:rotate(-3deg); margin:14px 6px; background:#fafbf9 }
+.album-empty span { font-size:32px }
+.boarding .recent-strip { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:9px; overflow:auto; max-height:clamp(330px,31vw,438px); scroll-snap-type:y proximity }
+.boarding .recent-choice { width:100%; height:auto; aspect-ratio:1; background:white; border-radius:2px; display:block; padding:5px; box-shadow:0 2px 7px #11283226; rotate:-2deg }
+.boarding .recent-choice:nth-child(even) { rotate:2deg; margin-top:6px }
+.boarding .recent-choice img,.boarding .recent-choice .missing { display:block; width:100%; height:calc(100% - 24px); border-radius:1px }
+.boarding .recent-copy { display:block; position:static; padding:4px 1px; background:none; color:var(--album-ink) }
+.boarding .recent-copy strong { font-size:13px }
+.boarding .recent-choice:hover img { transform:none }
+.boarding .recent-choice:hover { rotate:0deg }
+.boarding .place-board.deck-mode {
+  display:grid; grid-template-columns:12% minmax(0,1fr) 12%; grid-auto-rows:clamp(400px,37vw,530px);
+  align-items:center; gap:12px; padding:0; isolation:isolate
+}
+.deck-mode .deck-hidden { display:none }
+.deck-mode .board-cell { grid-row:1; border-radius:14px; box-shadow:none }
+.deck-mode .expanded-cell { grid-column:2; overflow:visible; min-width:0; align-self:stretch }
+.deck-mode .expanded-cell .swipe-card { height:calc(100% - var(--controls-space)); position:relative; border-radius:14px; overflow:hidden; touch-action:none; cursor:grab }
+.deck-mode .expanded-cell .photo-caption { padding:20px 5%; text-align:left; align-items:start }
+.deck-mode .expanded-cell .photo-caption strong { font:650 clamp(22px,2vw,30px)/1.3 var(--album-serif) }
+.deck-controls .action-row { position:static; width:100%; min-width:0 }
+.deck-mode .deck-controls :deep(.taste-actions) { grid-template-columns:1fr 1.45fr 1fr; gap:8px; box-shadow:none; background:none; padding:0 }
+.deck-mode .deck-controls :deep(.taste-actions button) { border:1px solid #d8e0e4; background:white; font-size:14px; min-height:48px }
+.deck-mode .deck-controls :deep(.taste-actions [data-kind=superlike]) { border-color:#ecd49d; color:#875900 }
+.deck-mode .deck-controls :deep(.taste-actions [data-kind=like]) { border-color:#f1cbd3; color:#c13559 }
+.deck-mode .deck-controls :deep(.taste-actions .action-label) { display:inline }
+.deck-mode .deck-controls :deep(.taste-actions button:hover:enabled) { background:#f4f7f9 }
+.deck-mode .deck-prev,.deck-mode .deck-next { align-self:center; height:67%; margin-bottom:var(--controls-space); overflow:hidden }
+.deck-prev { grid-column:1 }
+.deck-next { grid-column:3 }
+.deck-mode :is(.deck-prev,.deck-next) .place-tile { opacity:.72; padding:0; justify-content:center; align-items:center }
+.deck-mode :is(.deck-prev,.deck-next) .place-tile:hover { opacity:1 }
+.deck-mode :is(.deck-prev,.deck-next) .tile-title { display:none }
+.deck-mode :is(.deck-prev,.deck-next) .place-tile:after { content:'‹'; font:28px/36px Arial; border-radius:50%; background:white; color:#18364d; width:36px; text-align:center }
+.deck-mode .deck-next .place-tile:after { content:'›' }
+@media(prefers-reduced-motion:no-preference) {
+
+ @keyframes deal-card { from { opacity:.65; translate:12px 0 } }
+}
+@media(max-width:1000px) {
+ .boarding .swipe-layout { display:flex; gap:18px; align-items:stretch }
+ .boarding .recent-choices { border:0; padding:0 }
+ .boarding .recent-strip { display:flex; max-height:none; scroll-snap-type:x proximity }
+ .boarding .recent-choice { width:136px }
+ .album-empty { width:120px; height:94px }
+}
+@media(max-width:700px) {
+ .boarding .place-board.deck-mode { display:block; padding:12px 0 0 }
+ .deck-mode .expanded-cell { height:clamp(300px,min(58svh,100svh - 338px),550px) }
+ .deck-mode .deck-prev,.deck-mode .deck-next { display:none }
+ .deck-mode .expanded-cell:has(~ .board-cell)::before,.deck-mode:has(.deck-next) .expanded-cell::after {
+   content:''; position:absolute; inset:-10px 4% 25%; border:1px solid #c9d5d6; border-radius:14px; background:#e5ede9; z-index:-1; rotate:1deg
+ }
+ .deck-mode:has(.deck-next) .expanded-cell::after { inset:-5px 2% 25%; background:#f7f4ec; rotate:-1deg }
+ .deck-mode .deck-controls :deep(.taste-actions) { gap:5px }
+ .deck-mode .deck-controls :deep(.taste-actions button) { font-size:12px; gap:2px }
+ .deck-mode .expanded-cell .photo-caption { padding:16px }
+}
+
+.boarding .recent-strip { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); overflow:visible; max-height:none; align-content:start }
+.boarding .recent-choice { width:100% }
+.recent-nav span { font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap }
+.recent-nav button:disabled { opacity:.38; cursor:default }
+.deck-mode .expanded-cell .swipe-card.is-dragging { cursor:grabbing }
+.deck-mode:has(.swipe-card.is-dragging) :is(.deck-prev,.deck-next) {
+  opacity:0;
+  pointer-events:none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .deck-mode :is(.deck-prev,.deck-next) { transition:opacity .16s ease }
+}
+.drag-guide {
+  position:absolute; inset:0 0 var(--controls-space); z-index:10; pointer-events:none; user-select:none;
+  display:grid; place-items:center; color:#173449;
+}
+.drag-guide span { text-shadow:0 0 3px #fff,0 0 6px #fff; padding:6px; position:absolute; display:grid; justify-items:center; align-content:center; gap:7px; min-width:82px; font-size:15px; font-weight:700; color:var(--tone) }
+.drag-guide b { display:grid; place-items:center; width:58px; aspect-ratio:1; border-radius:50%; font:28px Arial }
+.drag-guide .later { --tone:#47596b; right:calc(100% + 2vw) }
+.drag-guide .like { --tone:#cc325a; left:calc(100% + 2vw) }
+.drag-guide .wish { --tone:#946100; translate:0 var(--guide-offset,0); bottom:calc(100% + 16px) }
+.drag-guide .active b { text-shadow:none; background:var(--tone); color:white; scale:1.14 }
+.drag-guide .wish.active b { background:#ffc643; color:#402903 }
+@media(max-width:1000px) {
+ .drag-guide .wish { bottom:calc(100% + 6px); display:flex; align-items:center }
+ .drag-guide .later { right:auto; left:5px }
+ .drag-guide .like { left:auto; right:5px }
+ .drag-guide span { min-width:54px; padding:8px 6px; gap:5px; font-size:12px }
+ .drag-guide :is(.later,.like) { color:white; text-shadow:0 1px 3px #081c32,0 0 5px #081c32 }
+ .drag-guide b { width:36px; font-size:21px; box-shadow:none }
+}
+@media(max-height:540px) {
+ .drag-guide .wish { bottom:auto; top:6px; display:flex; align-items:center }
+ .drag-guide b { width:34px }
+}
+@media(prefers-reduced-motion:no-preference) {
+ .focus-fade-enter-active,.focus-fade-leave-active { transition:opacity .16s }
+ .focus-fade-enter-from,.focus-fade-leave-to { opacity:0 }
+ .drag-guide b { transition:scale .15s,background .15s,color .15s }
+ .deck-mode .expanded-cell .swipe-card { animation:deal-card .34s ease-out }
+ .deck-mode .swipe-card img:is(.slide-next-enter-active,.slide-prev-enter-active,.slide-next-leave-active,.slide-prev-leave-active) {
+   position:absolute; inset:0; animation:none; transition:transform .34s cubic-bezier(.22,.68,.31,1),opacity .31s;
+ }
+ .slide-next-enter-from,.slide-prev-leave-to { transform:translateX(14%); opacity:0 }
+ .slide-prev-enter-from,.slide-next-leave-to { transform:translateX(-14%); opacity:0 }
+}
+
+@media(max-width:620px) {
+  .deck-controls { column-gap:5px }
+  .deck-mode .deck-controls :deep(.taste-actions button) { padding:0; min-width:0; flex-direction:column; line-height:1.15 }
+  .collection-help { width:40px; height:40px }
+  .deck-mode .deck-controls :deep(.taste-actions button) { font-size:13px }
+  .deck-count { gap:8px }
+  .deck-track { width:94px }
+}
+@media(max-width:700px) and (max-height:740px) {
+  .deck-mode .expanded-cell { height:clamp(280px,100svh - 286px,430px) }
+  .deck-mode { --controls-space:94px }
+  .deck-controls { row-gap:8px; bottom:4px }
 }
 </style>

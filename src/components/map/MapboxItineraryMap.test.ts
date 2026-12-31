@@ -105,15 +105,27 @@ describe('MapboxItineraryMap', () => {
         { userId: 'b', displayName: '도윤', profileImageUrl: null, reaction: 'SUPER_LIKE' },
       ],
     }] })
-    const marker = (mapbox.Marker.mock.calls.at(-1)?.[0] as { element: HTMLButtonElement }).element
-    expect(marker.classList.contains('is-both')).toBe(true)
-    expect(marker.querySelector('.map-taste-preview')?.hasAttribute('hidden')).toBe(true)
-    marker.click()
+    const details = (mapbox.Marker.mock.calls.at(-1)?.[0] as { element: HTMLDetailsElement }).element
+    const marker = details.querySelector<HTMLButtonElement>('.map-place-item')!
+    const summary = details.querySelector('summary')!
+    expect(details.classList.contains('is-both')).toBe(true)
+    expect(summary.textContent).toBe('starfavorite')
+    expect(summary.getAttribute('aria-label')).toBe(marker.getAttribute('aria-label'))
+    expect(marker.querySelector('.map-taste-reaction.is-like')?.textContent).toBe('favorite1')
+    expect(marker.getAttribute('aria-label')).toBe('오설록 티뮤지엄, 슈퍼라이크 1명, 좋아요 1명, 취향 장소 자세히 보기')
+    expect(marker.getAttribute('aria-expanded')).toBe('false')
+    // 한 곳뿐인 마커는 누르면 카드가 펼쳐지면서 바로 상세를 연다.
+    summary.click()
+    expect(details.open).toBe(true)
     expect(marker.getAttribute('aria-expanded')).toBe('true')
-    expect(marker.querySelector('.map-taste-preview')?.hasAttribute('hidden')).toBe(false)
-    expect((marker.querySelector('.map-taste-preview-photo img') as HTMLImageElement).src).toBe('https://cdn.example.com/place.jpg')
-    expect(marker.querySelector('.map-taste-preview-reaction.is-like img')?.getAttribute('alt')).toBe('민지')
-    expect(marker.querySelector('.map-taste-preview-reaction.is-super_like .map-taste-preview-avatar')?.textContent).toBe('도')
+    // 호버 카드의 사진·이름을 그대로 쓰므로 한 번씩만 있어야 한다.
+    expect([...marker.querySelectorAll<HTMLImageElement>('.nearby-thumbnail')].map(image => image.src)).toEqual(['https://cdn.example.com/place.jpg'])
+    expect(marker.textContent?.split('오설록 티뮤지엄')).toHaveLength(2)
+    const markerCount = mapbox.Marker.mock.calls.length
+    mapbox.handlers.get('moveend')?.()
+    expect(mapbox.Marker.mock.calls).toHaveLength(markerCount)
+    expect(marker.querySelector('.map-taste-reaction.is-like img')?.getAttribute('alt')).toBe('민지')
+    expect(marker.querySelector('.map-taste-reaction.is-super_like .map-taste-avatar')?.textContent).toBe('도')
     expect(wrapper.emitted('selectNearbyPlace')?.at(-1)).toEqual(['KTO', '1'])
     expect(mapbox.Marker.mock.calls.some(call => (call[0] as { element: HTMLElement }).element.classList.contains('map-preview-place-card'))).toBe(false)
     wrapper.unmount()
@@ -126,8 +138,34 @@ describe('MapboxItineraryMap', () => {
     await wrapper.setProps({ tastePlaces: [1, 2].map(i => ({ id: `taste-${i}`, provider: 'KTO', externalPlaceId: String(i), title: `Place ${i}`, category: null, lat: 36, lng: 127, taste: i === 1 ? 'favorite' as const : 'star' as const })) })
     const el = (mapbox.Marker.mock.calls.at(-1)?.[0] as { element: HTMLElement }).element
     expect(el.querySelectorAll('button')).toHaveLength(2)
-    expect(el.querySelector('summary .is-favorite')?.textContent).toBe('favorite1')
-    expect(el.querySelector('summary .is-star')?.textContent).toBe('star1')
+    expect(el.classList.contains('is-both')).toBe(true)
+    expect(el.querySelector('summary')?.textContent).toBe('starfavorite2')
+    const details = el as HTMLDetailsElement
+    const mapWheel = vi.fn()
+    const canvas = document.createElement('div')
+    canvas.append(el)
+    canvas.addEventListener('wheel', mapWheel)
+    el.querySelector('.map-taste-cluster-list button')!.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))
+    expect(mapWheel).not.toHaveBeenCalled()
+    el.dispatchEvent(new MouseEvent('mouseenter'))
+    expect(details.open).toBe(true)
+    // 값이 같은 패널 폭이 새 객체로 다시 와도 펼친 방향을 다시 계산하지 않는다.
+    details.classList.add('opens-down')
+    wrapper.element.querySelector('.itinerary-map__canvas')!.append(el)
+    await wrapper.setProps({ panelInsets: { left: 0, right: 0 } })
+    expect(details.classList.contains('opens-down')).toBe(true)
+    el.dispatchEvent(new MouseEvent('mouseleave'))
+    expect(details.open).toBe(false)
+    el.dispatchEvent(new MouseEvent('mouseenter'))
+    el.querySelector('summary')!.click()
+    el.dispatchEvent(new MouseEvent('mouseleave'))
+    expect(details.open).toBe(true)
+    el.querySelector('summary')!.click()
+    expect(details.open).toBe(false)
+    el.querySelector('summary')!.click()
+    expect(details.open).toBe(true)
+    mapbox.handlers.get('click')?.()
+    expect(details.open).toBe(false)
     el.querySelector('button')?.click()
     expect(wrapper.emitted('selectNearbyPlace')?.at(-1)).toEqual(['KTO', '1'])
     expect(mapbox.map.fitBounds).not.toHaveBeenCalled()
@@ -204,8 +242,9 @@ describe('MapboxItineraryMap', () => {
     expect(wrapper.emitted('viewportChange')).toHaveLength(1)
 
     await wrapper.setProps({ stops: [stops[0]] })
-    expect(mapbox.marker.remove).toHaveBeenCalledTimes(3)
-    expect(mapbox.Marker).toHaveBeenCalledTimes(5)
+    // 남은 장소의 핀은 그대로 두고, 빠진 핀과 경로 표시만 바꾼다.
+    expect(mapbox.marker.remove).toHaveBeenCalledTimes(2)
+    expect(mapbox.Marker).toHaveBeenCalledTimes(4)
     expect(mapbox.map.easeTo).toHaveBeenCalledWith({ center: [127.38, 36.35], zoom: 11 })
 
     const markerCall = mapbox.Marker.mock.calls[0]
@@ -302,10 +341,36 @@ describe('MapboxItineraryMap', () => {
     })
   })
 
+  it('줌하면 선택한 취향 카드를 닫고, 주변 장소가 갱신돼도 기존 마커를 다시 만들지 않는다', async () => {
+    vi.stubEnv('VITE_MAPBOX_ACCESS_TOKEN', 'test-token')
+    const near = { id: 'KTO:near-1', provider: 'KTO', externalPlaceId: 'near-1', title: '창덕궁', category: null, lat: 37.58, lng: 126.99 }
+    const preview = { ...near, id: 'preview', externalPlaceId: 'preview' }
+    const wrapper = mount(MapboxItineraryMap, { props: { stops, nearbyPlaces: [near], previewPlace: preview } })
+    await flushPromises(); mapbox.handlers.get('style.load')?.()
+    await wrapper.setProps({ tastePlaces: [{ ...near, id: 'taste', externalPlaceId: 'taste', taste: 'star', image: 'https://cdn.example.com/a.jpg' }] })
+    const details = (mapbox.Marker.mock.calls.at(-1)?.[0] as { element: HTMLDetailsElement }).element
+    const taste = details.querySelector<HTMLButtonElement>('.map-place-item')!
+    taste.click()
+    expect(taste.getAttribute('aria-expanded')).toBe('true')
+    mapbox.handlers.get('zoomstart')?.()
+    expect(taste.getAttribute('aria-expanded')).toBe('false')
+
+    mapbox.Marker.mockClear(); mapbox.marker.remove.mockClear(); mapbox.map.easeTo.mockClear()
+    await wrapper.setProps({
+      nearbyPlaces: [{ ...near }],
+      tastePlaces: [{ ...near, id: 'taste', externalPlaceId: 'taste', taste: 'star', image: 'https://cdn.example.com/b.jpg' }],
+    })
+    mapbox.handlers.get('moveend')?.()
+    expect(mapbox.Marker).not.toHaveBeenCalled()
+    expect(mapbox.marker.remove).not.toHaveBeenCalled()
+    expect(mapbox.map.easeTo).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('화면에서 겹치는 주변 장소 마커는 하나만 표시하고 클릭한 장소 ID를 전달한다', async () => {
     vi.stubEnv('VITE_MAPBOX_ACCESS_TOKEN', 'test-token')
     const nearbyPlaces = [
-      { id: 'KTO:near-1', provider: 'KTO' as const, externalPlaceId: 'near-1', title: '창덕궁', category: null, lat: 37.58, lng: 126.99, dayIndex: 2 },
+      { id: 'KTO:near-1', provider: 'KTO' as const, externalPlaceId: 'near-1', title: '창덕궁', category: '문화시설', lat: 37.58, lng: 126.99, dayIndex: 2 },
       { id: 'KTO:near-2', provider: 'KTO' as const, externalPlaceId: 'near-2', title: '창경궁', category: null, lat: 37.58, lng: 126.99, dayIndex: 2 },
     ]
     const wrapper = mount(MapboxItineraryMap, { props: { stops: [], nearbyPlaces } })
@@ -315,13 +380,13 @@ describe('MapboxItineraryMap', () => {
 
     // 같은 지점에 겹치는 두 장소는 하나의 마커만 남긴다(라벨이 겹치지 않도록).
     const nearbyCalls = mapbox.Marker.mock.calls.filter((call) =>
-      ((call![0] as { element: HTMLElement }).element.className || '').includes('map-nearby-place-marker'))
+      ((call![0] as { element: HTMLElement }).element.className || '').includes('is-nearby'))
     expect(nearbyCalls).toHaveLength(1)
-    const options = nearbyCalls[0]![0] as { element: HTMLButtonElement }
-    expect(options.element.tagName).toBe('BUTTON')
+    const options = nearbyCalls[0]![0] as { element: HTMLDetailsElement }
     expect(options.element.classList.contains('day-color-2')).toBe(true)
+    expect(options.element.querySelector('.map-nearby-meta')?.textContent).toBe('문화시설')
 
-    options.element.click()
+    options.element.querySelector('summary')!.click()
     expect(wrapper.emitted('selectNearbyPlace')).toEqual([['KTO', 'near-1']])
   })
 

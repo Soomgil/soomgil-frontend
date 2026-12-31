@@ -1,12 +1,12 @@
-import busan from '@/assets/backgrounds/landscape-busan.jpg'
+import busan from '@/assets/backgrounds/film-busan.jpg'
 import busanLanding from '@/assets/backgrounds/home-busan.jpg'
-import seoul from '@/assets/backgrounds/landscape-seoul.jpg'
+import seoul from '@/assets/backgrounds/film-seoul.jpg'
 import seoulLanding from '@/assets/backgrounds/home-seoul.jpg'
-import jeju from '@/assets/backgrounds/landscape-jeju.jpg'
+import jeju from '@/assets/backgrounds/film-jeju.jpg'
 import jejuLanding from '@/assets/backgrounds/home-jeju.jpg'
-import daejeon from '@/assets/backgrounds/landscape-daejeon.jpg'
+import daejeon from '@/assets/backgrounds/film-daejeon.jpg'
 import daejeonLanding from '@/assets/backgrounds/home-daejeon.jpg'
-import gyeongju from '@/assets/backgrounds/landscape-gyeongju.jpg'
+import gyeongju from '@/assets/backgrounds/film-gyeongju.jpg'
 import gyeongjuLanding from '@/assets/backgrounds/home-gyeongju.jpg'
 
 export const destinations = [

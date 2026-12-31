@@ -7,19 +7,24 @@ import type { AwardPhoto } from '@/types/award'
 const router = useRouter()
 const viewer = ref<HTMLDialogElement | null>(null)
 const photos = ref<AwardPhoto[]>([])
-const pageSize = 5
-const page = ref(0)
-const pageCount = computed(() => Math.ceil(photos.value.length / pageSize))
-const currentIndex = computed(() => page.value * pageSize)
 const viewerIndex = ref(0)
 const artwork = computed(() => photos.value[viewerIndex.value])
 const loading = ref(false)
 const failed = ref(false)
 const autoPlaying = ref(true)
-const AUTO_PLAY_DELAY_MS = 7000
-let autoPlayTimer: number | undefined
-const currentPhoto = computed(() => photos.value[currentIndex.value])
-const photoTitle = computed(() => currentPhoto.value?.placeName || currentPhoto.value?.title || '대한민국의 풍경')
+const strip = ref<HTMLElement>()
+const looping = computed(() => photos.value.length > 5)
+const frames = computed(() => looping.value ? photos.value.concat(photos.value) : photos.value)
+let animation = 0
+const hovering = ref(false)
+const touching = ref(false)
+const focused = ref(false)
+function caption(photo: AwardPhoto) {
+  return photo.placeName?.trim() || photo.title?.trim() || photo.filmLocation || '대한민국의 풍경'
+}
+function locationLabel(photo: AwardPhoto) {
+  return [photo.regionName, photo.filmLocation].find(value => value && value !== caption(photo))
+}
 function explorePhoto(photo: AwardPhoto) {
   const keyword = photo.placeName?.trim() || photo.regionName?.trim()
   if (keyword) void router.push({ path: '/search', query: { q: keyword, tab: '전체' } })
@@ -33,57 +38,64 @@ function planPhotoTrip() {
 }
 
 const viewing = ref(false)
-const previews = computed(() => photos.value.slice(currentIndex.value + 1, currentIndex.value + pageSize))
 
-function openViewer(photo: AwardPhoto) {
+function openViewer(photo: AwardPhoto, event: MouseEvent) {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  viewer.value?.style.setProperty('--from-x', (rect.left + rect.width / 2 - innerWidth / 2) + 'px')
+  viewer.value?.style.setProperty('--from-y', (rect.top + rect.height / 2 - innerHeight / 2) + 'px')
   viewerIndex.value = photos.value.indexOf(photo)
-  stopAutoPlayTimer()
+  stopAutoPlay()
   viewing.value = true
   viewer.value?.showModal()
 }
-function stopAutoPlayTimer() {
-  if (autoPlayTimer !== undefined) window.clearTimeout(autoPlayTimer)
-  autoPlayTimer = undefined
+function stopAutoPlay() {
+  if (animation) cancelAnimationFrame(animation)
+  animation = 0
 }
 function scheduleAutoPlay() {
-  stopAutoPlayTimer()
-  if (viewing.value || !autoPlaying.value || pageCount.value < 2 || document.hidden) return
-  autoPlayTimer = window.setTimeout(() => {
-    page.value = (page.value + 1) % pageCount.value
-    scheduleAutoPlay()
-  }, AUTO_PLAY_DELAY_MS)
+  stopAutoPlay()
+  if (!looping.value || viewing.value || !autoPlaying.value || document.hidden || hovering.value || touching.value || focused.value) return
+  let last = 0
+  let fraction = 0
+  function move(now: number) {
+    const track = strip.value
+    if (!track || !looping.value) return
+    const first = track.children[0] as HTMLElement
+    const copy = track.children[photos.value.length] as HTMLElement
+    const period = copy.offsetLeft - first.offsetLeft
+    const elapsed = last ? Math.min(now - last, 64) : 0
+    last = now
+    // Retain fractional pixels on browsers that round scrollLeft.
+    if (period > 0) {
+      const speed = Math.min(30, Math.max(18, track.clientWidth / 44))
+      const next = (track.scrollLeft + fraction + elapsed * speed / 1000) % period
+      track.scrollLeft = next
+      fraction = next - track.scrollLeft
+    }
+    animation = requestAnimationFrame(move)
+  }
+  animation = requestAnimationFrame(move)
 }
 function changePhoto(direction: number) {
   viewerIndex.value = (viewerIndex.value + direction + photos.value.length) % photos.value.length
-}
-function selectPage(index: number) {
-  page.value = index
-  scheduleAutoPlay()
 }
 function toggleAutoPlay() {
   autoPlaying.value = !autoPlaying.value
   scheduleAutoPlay()
 }
 function handleVisibilityChange() {
-  if (document.hidden) stopAutoPlayTimer()
+  if (document.hidden) stopAutoPlay()
   else scheduleAutoPlay()
 }
 function closeViewer() {
   viewing.value = false
+  hovering.value = !!window.matchMedia?.('(hover:hover)').matches && !!strip.value?.matches(':hover')
   scheduleAutoPlay()
 }
-function previewError(event: Event, photo: AwardPhoto) {
-  const image = event.target as HTMLImageElement
-  if (image.getAttribute('src') !== photo.imageUrl) image.src = photo.imageUrl
-  else handleImageError(event)
-}
-function handleImageError(event: Event) {
-  const imageUrl = (event.target as HTMLImageElement).getAttribute('src')
-  const photo = photos.value.find((item) => item.imageUrl === imageUrl)
-  if (!photo) return
+function handleImageError(photo: AwardPhoto) {
+  if (!photos.value.includes(photo)) return
   const active = artwork.value
   photos.value = photos.value.filter((item) => item !== photo)
-  page.value = Math.min(page.value, Math.max(0, pageCount.value - 1))
   viewerIndex.value = active && active !== photo
     ? photos.value.indexOf(active)
     : viewerIndex.value % (photos.value.length || 1)
@@ -100,7 +112,6 @@ async function loadPhotos() {
   try {
     const awards = await awardApi.getAwardPhotos({ limit: 10 })
     photos.value = awards.filter(photo => photo.imageUrl?.trim()).slice(0, 10)
-    page.value = 0
     scheduleAutoPlay()
   } catch { failed.value = true } finally { loading.value = false }
 }
@@ -111,7 +122,7 @@ onMounted(() => {
   void loadPhotos()
 })
 onUnmounted(() => {
-  stopAutoPlayTimer()
+  stopAutoPlay()
   document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 </script>
@@ -119,51 +130,45 @@ onUnmounted(() => {
   <section aria-labelledby="daily-heading">
     <div class="section-heading">
       <h2 id="daily-heading">오늘의 숨길</h2>
-      <div v-if="pageCount > 1" class="gallery-dots" role="group" aria-label="오늘의 숨길 사진 묶음">
-        <button v-for="n in pageCount" :key="n" type="button" :aria-pressed="page === n - 1"
-          :aria-label="(n - 1) * pageSize + 1 + '번째부터 ' + Math.min(n * pageSize, photos.length) + '번째 사진 보기'"
-          @click="selectPage(n - 1)"></button>
-        <button type="button" :aria-label="autoPlaying ? '수상작 자동재생 일시정지' : '수상작 자동재생 시작'" @click="toggleAutoPlay">
-          <span class="material-symbols-rounded" aria-hidden="true">{{ autoPlaying ? 'pause' : 'play_arrow' }}</span>
-        </button>
-      </div>
     </div>
-    <div v-if="currentPhoto" :key="page" class="gallery-grid" :class="{ single: !previews.length }">
-      <button class="home-backdrop" type="button" @click="openViewer(currentPhoto)">
-        <img :key="currentPhoto.imageUrl" :src="currentPhoto.imageUrl" :alt="currentPhoto.title || photoTitle"
-          fetchpriority="high" @error="handleImageError" />
-        <span class="caption">
-          <strong class="home-artwork-title">{{ photoTitle }}</strong>
-          <small v-if="currentPhoto.title !== photoTitle">{{ currentPhoto.title }}</small>
-          <small>{{ [currentPhoto.regionName || currentPhoto.filmLocation, currentPhoto.photographer].filter(Boolean).join(' · ') }}</small>
-        </span>
-      </button>
-      <div v-if="previews.length" class="previews" :class="{ pair: previews.length <= 2 }">
-        <button v-for="photo in previews" :key="photo.imageUrl" type="button" @click="openViewer(photo)">
-          <img :src="photo.thumbnailUrl || photo.imageUrl" alt="" @error="previewError($event, photo)" />
-          <span class="caption">
-            <strong>{{ photo.title || photo.placeName || '대한민국의 풍경' }}</strong>
-            <small>{{ [photo.regionName, photo.photographer].filter(Boolean).join(' · ') }}</small>
-          </span>
-        </button>
-      </div>
+    <div v-if="photos.length" class="strip"
+      @pointerenter="if ($event.pointerType === 'mouse') { hovering = true; stopAutoPlay() }" @pointerleave="hovering = false; scheduleAutoPlay()"
+      @focusin="focused = ($event.target as HTMLElement).matches(':focus-visible'); scheduleAutoPlay()" @focusout="focused = false; scheduleAutoPlay()"
+      @touchstart.passive="touching = true; stopAutoPlay()" @touchend.passive="touching = false; scheduleAutoPlay()" @touchcancel.passive="touching = false; scheduleAutoPlay()">
+        <div ref="strip" class="gallery-grid" :class="{ looping }">
+          <button v-for="(photo, i) in frames" :key="i + ':' + photo.imageUrl" type="button"
+            :tabindex="i >= photos.length ? -1 : undefined" :aria-hidden="i >= photos.length || undefined"
+            :class="{ 'home-backdrop': i === 0 }" :data-frame="String(i % photos.length + 1).padStart(2,'0')"
+            @click="openViewer(photo, $event)">
+            <img :src="photo.imageUrl" alt="" decoding="async" @error="handleImageError(photo)" />
+            <span class="caption" data-no-translate>
+              <strong class="home-artwork-title">{{ caption(photo) }}</strong>
+              <small v-if="locationLabel(photo)">{{ locationLabel(photo) }}</small>
+            </span>
+          </button>
+        </div>
     </div>
     <div v-else class="home-photo-status" role="status">
       <p>{{ loading ? '대한민국의 풍경을 불러오는 중…' : failed ? '사진을 불러오지 못했어요. 검색은 바로 이용할 수 있어요.' : '새로운 풍경을 준비하고 있어요.' }}</p>
       <button v-if="failed && !loading" type="button" @click="loadPhotos">다시 불러오기</button>
     </div>
-    <dialog ref="viewer" aria-label="오늘의 숨길 사진 감상" @close="closeViewer"
+    <div v-if="looping" class="film-playback">
+      <button type="button" :aria-label="autoPlaying ? '수상작 자동재생 일시정지' : '수상작 자동재생 시작'" @click="toggleAutoPlay">
+        <span class="material-symbols-rounded" aria-hidden="true">{{ autoPlaying ? 'pause' : 'play_arrow' }}</span>
+      </button>
+    </div>
+    <dialog ref="viewer" aria-label="오늘의 숨길 사진 감상" @close="closeViewer" @click.self="viewer?.close()"
       @keydown.left.prevent="changePhoto(-1)" @keydown.right.prevent="changePhoto(1)">
       <div v-if="viewing && artwork" class="viewer">
         <div class="controls">
           <strong>오늘의 숨길 <span>{{ viewerIndex + 1 }} / {{ photos.length }}</span></strong>
-          <button type="button" aria-label="사진 감상 닫기" @click="viewer?.close()">×</button>
+          <button type="button" aria-label="사진 감상 닫기" @click="viewer?.close()"><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
         </div>
         <div class="frame">
-          <img :key="artwork.imageUrl" :src="artwork.imageUrl" :alt="artwork.title || artwork.placeName || '여행 사진'" @error="handleImageError" />
+          <img :key="artwork.imageUrl" :src="artwork.imageUrl" :alt="artwork.title || artwork.placeName || '여행 사진'" @error="handleImageError(artwork)" />
           <template v-if="photos.length > 1">
-            <button type="button" aria-label="이전 작품" @click="changePhoto(-1)">‹</button>
-            <button type="button" aria-label="다음 작품" @click="changePhoto(1)">›</button>
+            <button type="button" aria-label="이전 작품" @click="changePhoto(-1)"><span class="material-symbols-rounded" aria-hidden="true">chevron_left</span></button>
+            <button type="button" aria-label="다음 작품" @click="changePhoto(1)"><span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></button>
           </template>
         </div>
         <div class="details">
@@ -198,57 +203,87 @@ onUnmounted(() => {
 
 <style scoped>
 .home-photo-status button { color: #075dbf; }
-.gallery-grid, .previews { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
-.gallery-grid { height: clamp(320px, 33vw, 430px); }
-.previews { grid-auto-rows: 1fr; }
-.previews.pair, .gallery-grid.single { grid-template-columns: 1fr; }
-.gallery-grid button { border-radius: 19px; overflow: hidden; position: relative; text-align: left; color: white; background: #345674; }
-.gallery-grid img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transition: transform .35s; }
-.gallery-grid button:hover img { transform:scale(1.04); }
-.caption { position:absolute; inset:auto 0 0; padding: 40px 17px 16px; background:linear-gradient(transparent, #031a31e6); }
-.caption strong,.caption small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.caption small { margin-top:3px; font-size:12px; }
-.home-backdrop .caption { padding:60px 24px 24px; }
-.home-artwork-title { font-size:26px; }
-.previews button:last-child:nth-child(3) { grid-column:span 2; }
+.section-heading { display:flex; align-items:center; gap:clamp(18px,3vw,48px); margin:0 2% clamp(15px,1.8vw,26px) }
+.section-heading::before,.section-heading::after { content:''; height:1px; background:#bbb7ad; flex:1 }
+h2 { font:600 clamp(23px,2.35vw,34px)/1.3 var(--album-serif); letter-spacing:-.04em; color:#1e3039; margin:0 }
+.strip {
+  --rail:clamp(16px,2vw,27px); --gap:clamp(5px,.7vw,11px);
+  position:relative; overflow:hidden; border-radius:12px; background:#292420;
+  box-shadow:0 4px 12px #34291f12;
+}
+.strip::before,.strip::after {
+  content:''; position:absolute; left:1%; right:1%; height:calc(var(--rail)*.32);
+  background:repeating-linear-gradient(90deg,#f7f2e7 0 36%,transparent 36% 100%) 0 0 / calc(var(--rail)*1.04) 100%;
+  pointer-events:none; z-index:1;
+}
+.strip::before { top:calc(var(--rail)*.26) }
+.strip::after { bottom:calc(var(--rail)*.26) }
+.gallery-grid {
+  display:flex; gap:var(--gap); padding:var(--rail) var(--gap);
+  height:clamp(195px,22vw,334px); width:100%; overflow-x:auto;
+  scroll-behavior:auto; scrollbar-width:none;
+}
+
+.gallery-grid button {
+  position:relative; flex:1; min-width:0; overflow:hidden; border-radius:5px;
+  scroll-snap-align:start; background:#433d38; text-align:left; color:white;
+}
+.gallery-grid.looping button { flex:0 0 calc((100% - 4 * var(--gap)) / 5) }
+.gallery-grid button::after {
+  content:attr(data-frame); position:absolute; top:7px; right:8px; color:#ffdf9c;
+  font:600 11px monospace; text-shadow:0 1px 4px #000;
+}
+.gallery-grid button:focus-visible { outline:2px solid #fff }
+.gallery-grid img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; filter:brightness(.96) }
+.gallery-grid button:is(:hover,:focus-visible) img { transform:scale(1.025); filter:brightness(1.02) }
+.caption { position:absolute; inset:auto 0 0; padding:44px clamp(9px,1.2vw,18px) 14px; background:linear-gradient(transparent,#081726db); text-shadow:0 1px 4px #0006 }
+.caption strong,.caption small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.caption strong { font-size:clamp(14px,1.25vw,19px); font-weight:650; letter-spacing:-.035em }
+.caption small { margin-top:4px; font-size:13px; color:white }
 .home-photo-status { text-align:center; padding:42px 14px; border-radius:20px; background:#eaf4ff; }
 .controls { display:flex; align-items:center; gap:8px }
-.gallery-dots { display:flex; align-items:center }
-.gallery-dots button { display:grid; place-items:center; width:34px; height:36px; color:#527294 }
-.gallery-dots span { font-size:18px }
-.gallery-dots button[aria-pressed]::before { content:''; width:10px; height:10px; border-radius:12px; background:#c1d4e8 }
-.gallery-dots button[aria-pressed=true]::before { background:#1477f5 }
-dialog { margin:auto; padding:0; border:0; width:min(94vw,940px); max-width:94vw; max-height:94dvh; overflow:auto; border-radius:26px; background:linear-gradient(#eff9ff,white 36%); color:#132f50; box-shadow:0 22px 85px #15467438; overscroll-behavior:contain }
-dialog::backdrop { background:#456a8959; backdrop-filter:blur(7px) }
+.film-playback { display:flex; justify-content:center; margin-top:6px }
+.film-playback button { display:grid; place-items:center; width:40px; height:36px; color:#526777 }
+.film-playback span { font-size:18px }
+dialog { margin:auto; padding:0; border:0; width:min(94vw,940px); max-width:94vw; max-height:94dvh; overflow:auto; border-radius:20px; background:white; color:#19364b; box-shadow:0 22px 85px #15467438; overscroll-behavior:contain }
+dialog::backdrop { background:#08182784; backdrop-filter:blur(7px) }
 .viewer { padding:0 clamp(12px,2vw,22px) 22px }
-.controls { justify-content:space-between; padding:12px 0; font-size:18px }
-.controls span { background:#deefff; color:#095bb8; font-size:13px; margin-left:6px; padding:5px 11px; border-radius:18px; font-variant-numeric:tabular-nums }
+.controls { justify-content:space-between; padding:12px 0; font:650 21px/1.35 var(--album-serif) }
+.controls strong span { color:#617386; font:600 13px/1.4 system-ui; margin-left:6px; padding:5px 11px; border-radius:18px; font-variant-numeric:tabular-nums }
 .controls button,.frame button { display:grid; place-items:center; width:40px; height:40px; border-radius:50%; font-size:26px; background:#fffffff0; box-shadow:0 3px 12px #22486f21 }
-.frame { position:relative; background:#edf6fc; border-radius:16px; overflow:hidden }
-.frame img { display:block; width:100%; height:clamp(200px,51dvh,570px); object-fit:contain }
+.frame { position:relative; background:#f2f5f6; border-radius:12px; overflow:hidden }
+.frame img { display:block; width:100%; height:auto; min-height:140px; max-height:min(60dvh,620px); object-fit:contain }
 .frame button { position:absolute; top:50%; transform:translateY(-50%); left:12px; font:32px/1 Arial }
 .frame button:last-child { left:auto; right:12px }
 .details,.credits { display:flex; justify-content:space-between; align-items:center; gap:14px; margin:0 5px; overflow-wrap:anywhere }
 .details { padding:18px 0 }
-.details h3 { font-size:clamp(20px,2vw,26px); font-weight:800; line-height:1.3 }
+.details h3 { font:650 clamp(20px,2vw,26px)/1.35 var(--album-serif); margin:0 }
 .location,.credits a,.actions button { display:flex; align-items:center; gap:5px }
 .location { font-size:14px; color:#526b82; margin-top:6px }
-.location span { color:#1476df }
+.location span { color:#456074 }
 .viewer .material-symbols-rounded { font-size:18px }
+.viewer .frame button span { font-size:26px }
+.viewer .controls { display:flex; align-items:center; position:sticky; top:0; z-index:2; background:white }
+.controls button { background:#f1f4f6; box-shadow:none }
 .actions { display:flex; flex-shrink:0; gap:8px }
-.actions button { flex:1; white-space:nowrap; justify-content:center; padding:13px 16px; border-radius:14px; font-size:14px; font-weight:700 }
-.home-explore-link { background:#ebf5ff; color:#075bbd }
-.home-plan-link { background:var(--action-blue); color:white }
+.actions button { flex:1; white-space:nowrap; justify-content:center; padding:13px 16px; border-radius:10px; font-size:14px; font-weight:700 }
+.home-explore-link { background:#edf2f5; color:#19364b }
+.home-plan-link { background:#19364b; color:white }
 .actions button:hover,.frame button:hover { filter:brightness(.95) }
 .credits { border-top:1px solid #e0edf6; padding-top:14px; color:#586c81; font-size:12px }
 .credits strong { font-size:13px; color:#334d68 }
 .award { display:inline-block; background:#f1f6fc; color:#405b79; border-radius:12px; padding:3px 9px; margin-left:7px }
 .credits p { margin-top:4px }
-.credits a { flex:none; color:#1267be; font-weight:600 }
+.credits a { flex:none; color:#34536b; font-weight:600 }
 .credits a:hover { text-decoration:underline }
 .viewer .credits a span { font-size:15px }
 @media(prefers-reduced-motion:no-preference) {
-  .gallery-grid,dialog[open],.frame img { animation:reveal .32s ease-out }
+  .strip { animation:thread .8s cubic-bezier(.2,.75,.25,1) }
+  @keyframes thread { from { opacity:.2; transform:translateX(7%) } }
+  .gallery-grid img,.caption { transition:filter .4s, transform .5s, opacity .32s }
+  dialog[open] { animation:print-photo .42s cubic-bezier(.2,.8,.28,1) }
+  @keyframes print-photo { from { opacity:.25; transform:translate(var(--from-x),var(--from-y)) scale(.65) } }
+  .frame img { animation:reveal .32s ease-out }
   @keyframes reveal { from { opacity:.3; transform:translateY(5px) } }
 }
 @media(max-width:760px) {
@@ -259,26 +294,9 @@ dialog::backdrop { background:#456a8959; backdrop-filter:blur(7px) }
   .credits { flex-wrap:wrap; gap:8px }
   .award { font-size:11px }
 }
-@media(min-width:701px) {
-  .gallery-grid { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); height:clamp(208px,23vw,304px) }
-  .previews { display:contents }
-  .previews button:last-child:nth-child(3) { grid-column:auto }
-  .gallery-grid button { border-radius:14px }
-  .gallery-grid .caption { padding:44px 12px 14px }
-  .caption strong { font-size:clamp(15px,1.35vw,19px) }
-}
 @media(max-width:700px) {
-  .frame img { height:min(75vw,42dvh) }
-  .gallery-grid { height:auto; grid-template-columns:1fr; }
-  .home-backdrop { aspect-ratio:1.8; }
-  .previews.pair { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .previews button { min-height:115px; }
-  .previews button:only-child { grid-column:span 2; }
-  .gallery-grid,.previews { gap:8px; }
-  .gallery-grid button { border-radius:13px; }
-  .caption { padding:30px 10px 9px; font-size:14px; }
-  .home-backdrop .caption { padding:35px 16px 14px; }
-  .home-artwork-title { font-size:21px; }
+  .frame img { max-height:48dvh }
+  .gallery-grid button { min-width:38%; scroll-snap-align:center }
+  .gallery-grid { height:clamp(192px,54vw,260px) }
 }
-@media(prefers-reduced-motion:reduce) { .gallery-grid img { transition:none; } }
 </style>

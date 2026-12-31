@@ -1,0 +1,46 @@
+.travel-print {
+  display:block;
+  width:min(74%,288px);
+  height:clamp(112px,21svh,190px);
+  margin:0 auto 24px;
+  object-fit:cover;
+  border:6px solid white;
+  border-bottom-width:14px;
+  box-shadow:0 4px 16px #1826351c,0 0 1px #19273361;
+  transform:rotate(-2deg);
+}
+.arrival-page {
+  display:grid;
+  place-items:center;
+  min-height:calc(100svh - 90px);
+  padding:32px 5%;
+  text-align:center;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
+.arrival-card { width:min(100%,420px); min-width:0 }
+.arrival-form { display:grid; gap:14px; color:var(--album-ink); line-height:1.6 }
+.arrival-form h1 {
+  font:650 clamp(23px,3vw,29px)/1.4 var(--album-serif);
+  letter-spacing:-.04em;
+  margin:0 0 10px;
+  color:var(--album-ink);
+}
+.arrival-form .btn.primary {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:46px;
+  padding:0 24px;
+  border-radius:12px;
+  background:var(--album-ink);
+  color:white;
+}
+.arrival-form .btn.primary:disabled { opacity:.5 }
+.arrival-form .auth-field-wrap { display:flex; align-items:center; gap:8px; margin:8px 0 }
+.arrival-form .field { min-width:0; width:100%; font-size:16px }
+@media(max-width:600px) {
+  .arrival-page { min-height:auto; padding-block:30px }
+  .travel-print { width:min(70%,236px); margin-bottom:20px }
+}

@@ -134,7 +134,6 @@ function clearRecentSearches() {
   }
 }
 
-const displayedCount = computed(() => visibleTrips.value.length + visiblePlaces.value.length + visiblePosts.value.length + visibleUsers.value.length)
 const searchHeading = computed(() => queryFromUrl().trim() ? tr('“' + queryFromUrl().trim() + '” 검색 결과', 'Results for “' + queryFromUrl().trim() + '”') : tr('다음 여행을 찾아보세요', 'Find your next journey'))
 
 const hasQuery = computed(() => !!queryFromUrl().trim())
@@ -213,6 +212,13 @@ function submitSearch() {
   scrollTopToSearch()
 }
 
+function retryAcrossTabs() {
+  if (activeTab.value !== '전체') return selectTab('전체')
+  searchField.value?.focus()
+  searchField.value?.select()
+}
+
+const searchField = ref<HTMLInputElement | null>(null)
 function selectTab(tab: string) {
   activeTab.value = tab
   router.replace({ path:'/search', query:{q:queryFromUrl() || undefined, tab} })
@@ -380,38 +386,43 @@ watch([queryFromUrl, () => route.query.tab], ([q, tab]) => {
 <template>
   <AppShell immersive paper>
     <div class="search-page">
-      <section class="search-head" aria-label="여행지 검색">
+      <section class="search-head" :class="hasQuery ? 'results-head' : 'discover-head'" aria-label="여행지 검색">
         <div class="search-width">
-          <div class="explorer">
-            <a href="/home" @click.prevent="router.push('/home')"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>홈으로</a>
-            <h1>{{ searchHeading }}</h1>
-            <form class="finder" role="search" aria-label="통합 검색" @submit.prevent="submitSearch">
-              <div class="finder-field">
-                <span class="material-symbols-rounded finder-icon" aria-hidden="true">search</span>
-                <input v-model="searchInput" class="finder-input" type="search" placeholder="여행지, 내 여행, 여행기, 사용자 검색"
-                  aria-label="검색어 입력" autocomplete="off" enterkeyhint="search" maxlength="200" />
-                <button v-if="searchInput" type="button" class="finder-clear" aria-label="검색어 지우기" @click="clearSearch">
-                  <span class="material-symbols-rounded" aria-hidden="true">close</span>
-                </button>
-                <button type="submit" class="finder-submit" aria-label="검색"><span class="material-symbols-rounded" aria-hidden="true">search</span>검색</button>
+          <div class="search-intro" :class="{ 'album-cover album-search': !hasQuery }">
+            <div :class="{ 'album-cover album-search': hasQuery }">
+              <div>
+                <a v-if="!hasQuery" href="/home" @click.prevent="router.push('/home')"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>홈으로</a>
+                <h1>{{ searchHeading }}</h1>
+                <p v-if="hasQuery">{{ tr('탭을 선택해 원하는 결과만 모아 보세요.', 'Choose a tab to narrow your results.') }}</p>
               </div>
-            </form>
-            <div class="keywords">
-              <button v-for="word in ['바다','숲길','한옥','야경','카페']" :key="word" @click="runRecentSearch(word)">#{{ word }}</button>
+            </div>
+            <div class="explorer">
+              <form class="finder" role="search" aria-label="통합 검색" @submit.prevent="submitSearch">
+                <div class="finder-field">
+                  <span class="material-symbols-rounded finder-icon" aria-hidden="true">search</span>
+                  <input ref="searchField" v-model="searchInput" class="finder-input" type="search" placeholder="여행지, 내 여행, 여행기, 사용자 검색"
+                    aria-label="검색어 입력" autocomplete="off" enterkeyhint="search" maxlength="200" />
+                  <button v-if="searchInput" type="button" class="finder-clear" aria-label="검색어 지우기" @click="clearSearch">
+                    <span class="material-symbols-rounded" aria-hidden="true">close</span>
+                  </button>
+                  <button type="submit" class="finder-submit" aria-label="검색"><span class="material-symbols-rounded" aria-hidden="true">search</span>검색</button>
+                </div>
+              </form>
+              <div v-if="!hasQuery" class="keywords">
+                <button v-for="word in ['바다','숲길','한옥','야경','카페']" :key="word" @click="runRecentSearch(word)">#{{ word }}</button>
+              </div>
+            </div>
+          </div>
+          <div class="filters">
+            <div class="search-tabs" role="group" aria-label="검색 결과 필터">
+              <button v-for="tab in tabs" :key="tab.key" type="button" class="search-tab"
+                :class="{ active: activeTab === tab.key }" :aria-pressed="activeTab === tab.key"
+                :aria-label="tab.key + ' 결과 보기'" @click="selectTab(tab.key)"><span class="material-symbols-rounded" aria-hidden="true">{{ tab.icon }}</span>{{ tab.key === '여행' ? '내 여행' : tab.key }}</button>
             </div>
           </div>
         </div>
       </section>
       <div class="search-content search-width">
-        <div class="filters">
-          <div class="search-tabs" role="group" aria-label="검색 결과 필터">
-            <button v-for="tab in tabs" :key="tab.key" type="button" class="search-tab"
-              :class="{ active: activeTab === tab.key }" :aria-pressed="activeTab === tab.key"
-              :aria-label="tab.key + ' 결과 보기'" @click="selectTab(tab.key)"><span class="material-symbols-rounded" aria-hidden="true">{{ tab.icon }}</span>{{ tab.key === '여행' ? '내 여행' : tab.key }}</button>
-          </div>
-
-          <span v-if="result && !loading && !error && hasQuery" role="status">표시 중인 결과 {{ displayedCount }}개</span>
-        </div>
         <section class="search-body">
           <LoadingState v-if="loading" />
           <ErrorState
@@ -452,6 +463,8 @@ watch([queryFromUrl, () => route.query.tab], ([q, tab]) => {
             icon="search_off"
             title="검색 결과가 없어요"
             :description="emptyDescription"
+            :action-label="activeTab === '전체' ? tr('다른 검색어 입력', 'Try another search') : tr('전체에서 다시 찾기', 'Search all')"
+            @action="retryAcrossTabs"
           />
           <template v-else-if="result">
             <!-- Places -->

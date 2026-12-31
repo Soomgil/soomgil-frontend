@@ -35,10 +35,10 @@ const sketchStickers: readonly MapStickerDefinition[] = [
 
 const images = import.meta.glob<string>('/src/assets/stickers/travel/*.png', { eager: true, import: 'default', query: '?url' })
 export const MAP_STICKERS: readonly MapStickerDefinition[] = [
-  { code: 'STAR', label: '추천', imageUrl: images['/src/assets/stickers/travel/star.png']! },
-  { code: 'CAMERA', label: '포토존', imageUrl: images['/src/assets/stickers/travel/camera.png']! },
-  { code: 'CHECK', label: '완료', imageUrl: images['/src/assets/stickers/travel/check.png']! },
-  { code: 'HEART', label: '취향저격', imageUrl: images['/src/assets/stickers/travel/heart.png']! },
+  { code: 'STAR', label: '쉼표 물범', imageUrl: images['/src/assets/stickers/travel/star.png']! },
+  { code: 'CAMERA', label: '찰칵 햄스터', imageUrl: images['/src/assets/stickers/travel/camera.png']! },
+  { code: 'CHECK', label: '탐험 수달', imageUrl: images['/src/assets/stickers/travel/check.png']! },
+  { code: 'HEART', label: '한입 토끼', imageUrl: images['/src/assets/stickers/travel/heart.png']! },
   { code: 'FOOD', label: '맛집', imageUrl: images['/src/assets/stickers/travel/food.png']! },
   { code: 'CAFE', label: '카페', imageUrl: images['/src/assets/stickers/travel/cafe.png']! },
   { code: 'SHOPPING', label: '쇼핑', imageUrl: images['/src/assets/stickers/travel/shopping.png']! },

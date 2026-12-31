@@ -3,16 +3,13 @@
   min-height:100dvh; background:white; color:var(--ink);
 }
 .travel-paper main { padding:0; background:white }
-.journey-intro,.my-trips-dashboard { width:min(1160px,91%); margin:auto }
-.journey-intro { position:relative; display:flex; flex-direction:column; justify-content:center; min-height:clamp(195px,18.5vw,285px) }
-.journey-intro h1 { margin:0; font:inherit; font-size:clamp(32px,3.4vw,46px); font-weight:820; letter-spacing:-.055em }
-.journey-intro p { width:37%; margin:12px 0 0; color:#38475b; font-size:clamp(15px,1.38vw,18px); line-height:1.6; word-break:keep-all; letter-spacing:-.035em }
-.my-trips-dashboard { padding:32px 0 60px }
+.my-trips-dashboard { width:var(--page-width); margin:auto }
+.my-trips-dashboard { padding:var(--page-space) 0 0 }
 .trip-intent-guide { display:flex; align-items:center; gap:8px; margin:0 0 20px; padding:14px; background:#eff6ff; border-radius:14px; font-size:14px }
 .travel-paper .trip-dashboard-layout,.travel-paper .trip-dashboard-main,.travel-paper .trip-list-section,.travel-paper .trip-view-panel.active,.travel-paper .my-trips-timeline-wrapper {
   display:block; width:100%; max-width:none; margin:0; padding:0; border:0; background:none; box-shadow:none; overflow:visible;
 }
-.trip-list-head { margin-bottom:22px }
+.trip-list-head { margin-bottom:var(--toolbar-gap) }
 .trip-list-head h2 { margin:0 0 16px; font:inherit; font-size:clamp(21px,2vw,27px); font-weight:800; letter-spacing:-.05em }
 .trip-toolbar,.trip-search-actions,.trip-query,.timeline-card-actions,.trip-members,.timeline-card-badges { display:flex; align-items:center; gap:9px }
 .trip-toolbar { justify-content:space-between; flex-wrap:wrap; gap:16px }
@@ -43,13 +40,13 @@
 .travel-paper .timeline-card-header { position:absolute; z-index:1; top:20px; left:20px; padding:0; border:0; background:none }
 .timeline-card-badges { gap:5px }
 .travel-paper .timeline-card-status-badge,.timeline-card-role { border-radius:9px; font-size:12px; padding:5px 9px; font-weight:700; color:#415370; background:#fffffff2; box-shadow:0 1px 6px #18334b0e }
-.travel-paper .timeline-card-status-badge.is-active { background:#146dd2; color:white }
+.travel-paper .timeline-card-status-badge.is-active { background:var(--album-ink); color:white }
 .travel-paper .timeline-card-status-badge.is-undated { background:#fff4d9; color:#87520c }
 .travel-paper .timeline-card-info { order:2; display:grid; gap:6px; padding:16px 10px; margin:0; flex:none }
 .travel-paper .timeline-card-title { margin:0 0 4px; color:var(--ink); font:inherit; font-weight:780; font-size:20px; letter-spacing:-.04em; overflow-wrap:anywhere; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:normal }
 .timeline-card-info p { display:flex; gap:6px; align-items:center; margin:0; color:var(--muted); font-size:14px; overflow-wrap:anywhere }
 .timeline-card-info .material-symbols-rounded { font-size:17px; color:#718aa4 }
-.travel-paper .timeline-card-actions { order:3; border:0; border-top:1px solid #edf0f5; padding:12px 0 4px; margin:auto 9px 0; gap:8px; flex-wrap:nowrap }
+.travel-paper .timeline-card-actions { order:3; border:0; position:relative; border-top:1px dashed #becbd3; padding:12px 0 4px; margin:auto 9px 0; gap:8px; flex-wrap:nowrap }
 .trip-members { margin-right:auto; gap:0 }
 .trip-member-avatar,.trip-member-overflow { display:grid; place-items:center; overflow:hidden; width:32px; height:32px; background:#edf5ff; color:#507395; border:2px solid white; border-radius:50%; font-size:12px }
 .trip-members > span + span { margin-left:-8px }
@@ -95,10 +92,6 @@
   .trip-query { flex:1; width:auto; padding:0 10px }
 }
 @media(max-width:720px) {
-  .journey-intro { min-height:132px }
-  .journey-intro h1 { font-size:27px }
-  .journey-intro p { width:46%; font-size:14px; margin-top:8px }
-  .my-trips-dashboard { padding-top:24px }
   .travel-paper .trip-tabs button { padding:7px 12px; font-size:13px }
   .travel-paper .trip-create-button { padding:0 11px; font-size:13px }
   .trip-toolbar { gap:10px }
@@ -113,7 +106,20 @@
   .trip-stamp { grid-row:1; padding:8px }
 }
 @media(max-width:360px) {
-  .travel-paper .trip-tabs button { padding:7px 9px }
+  .travel-paper .trip-tabs button { padding:7px 6px }
   .trip-create-button span { display:none }
   .trip-query { font-size:12px }
 }
+
+.travel-paper .timeline-card-actions::before,
+.travel-paper .timeline-card-actions::after {
+  content:""; position:absolute; top:-9px; width:16px; height:16px;
+  border:1px solid var(--line); border-radius:50%; background:white;
+}
+.timeline-card-actions::before { left:-27px; clip-path:inset(0 0 0 50%) }
+.timeline-card-actions::after { right:-27px; clip-path:inset(0 50% 0 0) }
+.travel-paper .timeline-card-status-badge { font-variant-numeric:tabular-nums }
+.travel-paper .trip-tabs { overflow-x:auto }
+
+.travel-paper .timeline-card .timeline-card-destination { color:var(--text-secondary); font-size:var(--text-note) }
+.travel-paper .timeline-card .timeline-card-date { color:#35495b; font-size:14px; font-variant-numeric:tabular-nums }

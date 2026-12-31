@@ -2,7 +2,7 @@
 import { computed, ref, watch, onMounted } from 'vue'
 import { useTravelType } from '@/composables/useTravelType'
 
-import personalityFriends from '@/assets/backgrounds/mbti-personality-friends.jpg'
+import personalityFriends from '@/assets/backgrounds/film-pass-friends.jpg'
 
 const titles = ['투명한 여름 바다','벚꽃 핀 한옥길','숲을 달리는 기차','창가의 브런치','불빛 가득한 서울','산 위에서 맞는 아침','숲속 해먹','북적이는 야시장','강 위의 카약','동네 책방','바다 앞 아이스크림','안개 낀 차밭','도자기 공방','노을빛 도심','바닷가 등대','야생화 트레킹']
 const groups = [0,1,2,3,1,2,0,3,2,1,3,0,3,1,0,2] as const
@@ -16,6 +16,13 @@ const { code, save } = useTravelType()
 const props = defineProps<{ compact?: boolean; preview?: boolean; resume?: string }>()
 const emit = defineEmits<{ search: [keyword: string] }>()
 const dialog = ref<HTMLDialogElement>()
+function dismissTicket(event: MouseEvent) {
+  if (!done.value || !dialog.value) return
+  const { left, right, top, bottom } = dialog.value.getBoundingClientRect()
+  if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+    dialog.value.close()
+  }
+}
 const selected = ref<number[]>([])
 const done = ref(false)
 watch(done, () => { if (dialog.value) dialog.value.scrollTop = 0 }, { flush:'post' })
@@ -67,16 +74,11 @@ function toggle(index: number) {
   <section class="travel-test">
     <slot v-if="preview" name="start" :open="() => dialog?.showModal()" :done="done" />
     <button v-else-if="compact" class="quiz-link" type="button" @click="dialog?.showModal()">여행 MBTI 검사하기 →</button>
-    <button v-else class="invite" type="button" @click="dialog?.showModal()">
-      <img class="friends" :src="personalityFriends" alt="" width="2172" height="724" loading="lazy" />
-      <span class="invite-copy">
-        <small>{{ done ? 'MY TRAVEL PASS' : 'TRAVEL MBTI TEST' }}</small>
-        <strong>{{ done ? '내 여행 친구는 ' + result.name : '나는 어떤 여행자일까?' }}</strong>
-        {{ done ? '내 여행 타입과 어울리는 여행지를 만나보세요.' : '여행 사진 4장으로 나와 닮은 친구를 찾아보세요.' }}
-        <span class="album-action">여행 MBTI 검사하기 <span aria-hidden="true">→</span></span>
-      </span>
+    <button v-else class="invite album-link" type="button" @click="dialog?.showModal()">
+      <img :src="personalityFriends" alt="" loading="lazy" />
+      <span class="album-action">여행 MBTI <br>검사하기 <span aria-hidden="true">→</span></span>
     </button>
-    <dialog :class="{ issued: done }" ref="dialog" aria-labelledby="quiz-title">
+    <dialog :class="{ issued: done }" ref="dialog" aria-labelledby="quiz-title" @click.self="dismissTicket">
       <button type="button" class="close" aria-label="검사 닫기" @click="dialog?.close()">×</button>
       <template v-if="!done">
         <small>TRAVEL MBTI</small>
@@ -123,18 +125,7 @@ function toggle(index: number) {
 
 <style scoped>
 .quiz-link { margin-top:8px; font-weight:750; color:#2358bc; font-size:14px }
-.invite { display:flex; align-items:center; justify-content:space-between; padding:0 0 0 3%; gap:12px; overflow:hidden; width:100%; background:linear-gradient(110deg,#edf7ff,#fff6e9 45%,#e5f4ff); border-radius:16px; color:#524961; text-align:left; font-size:14px; word-break:keep-all }
 small { display:block; color:#0964cd; font-size:11px; letter-spacing:.14em; font-weight:800 }
-.invite small { color:#155dbb }
-.invite strong { display:block; font-size:clamp(20px,2vw,27px); font-weight:800; color:#29223f; margin:6px 0 4px; letter-spacing:-.05em }
-.friends { order:3; width:41%; height:auto; flex:none; mask-image:linear-gradient(90deg,transparent 2%,black 16%) }
-.invite-copy { padding:14px 0; flex:1; line-height:1.45 }
-.album-action { display:flex; align-items:center; gap:8px; width:fit-content; margin-top:8px; background:var(--action-blue); color:white; padding:8px 14px; border-radius:11px; font-weight:700 }
-.invite:hover .album-action { background:var(--action-blue-hover) }
-@media(prefers-reduced-motion:no-preference) {
-  .album-action span { transition:transform .25s }
-  .invite:hover .album-action span { transform:translateX(4px) }
-}
 dialog { margin:auto; width:min(94vw,550px,74vh); max-height:94dvh; border:0; border-radius:24px; background:white; color:#132f50; padding:clamp(16px,3vw,28px); text-align:center; overscroll-behavior:contain }
 dialog::backdrop { background:#456a8959; backdrop-filter:blur(7px) }
 .close { position:absolute; right:8px; top:4px; width:42px; height:42px; font-size:26px }
@@ -213,19 +204,6 @@ dialog.issued { width:min(92vw,404px); padding:0; background:transparent; overfl
 }
 .barcode { width:34%; height:32px; background:repeating-linear-gradient(90deg,#294464 0 2px,transparent 2px 4px,#294464 4px 5px,transparent 5px 8px,#294464 8px 12px,transparent 12px 14px) }
 
-@media (min-width:721px) and (max-width:1100px) {
-  .invite { font-size:13px; gap:6px }
-  .friends {
-    mask-image:linear-gradient(90deg,transparent 2%,black 16%),
-               linear-gradient(transparent,black 9% 94%,transparent);
-    mask-composite:intersect;
-  }
-}
-@media(max-width:720px) {
-  .invite { flex-direction:column; gap:0; padding:0; font-size:12px; background:linear-gradient(#edf7ff,#fff6e9 54%,#e5f4ff) }
-  .invite-copy { align-self:stretch; padding:16px 5% 10px }
-  .friends { width:100%; mask-image:linear-gradient(transparent,black 9%) }
-}
 @media(max-height:710px), (max-width:360px) {
   dialog.issued { width:min(92vw, max(310px, 60dvh), 386px) }
   .pass-top { height:52px; padding:0 48px 0 16px; gap:6px }

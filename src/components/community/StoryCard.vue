@@ -13,7 +13,7 @@ defineEmits<{ click: [] }>()
     @click="$emit('click')"
   >
     <div class="aspect-[4/3] bg-surface-2 overflow-hidden">
-      <img :src="story.image" :alt="story.title" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+      <img v-if="story.image" :src="story.image" :alt="story.title" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
     </div>
     <div class="p-4">
       <div class="flex items-center gap-2 mb-2">

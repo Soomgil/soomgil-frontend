@@ -35,16 +35,12 @@ describe('최근 여행기 보기 전환', () => {
     wrapper.unmount()
   })
 
-  it('배너에 버튼 없이 검색창 왼쪽에서 여행기 작성을 시작하고 로그인 후 돌아온다', async () => {
+  it('검색창 왼쪽에서 여행기 작성을 시작하고 로그인 후 돌아온다', async () => {
     const wrapper = mount(CommunityPage, { global: { stubs } })
     await flushPromises()
-    const hero = wrapper.get('.story-hero')
-    expect(hero.findAll('img')).toHaveLength(1)
-    expect(hero.get('img').attributes('src')).toContain('community-scene')
-    expect(hero.find('a,button').exists()).toBe(false)
-    const tools = wrapper.get('#latest-stories .story-search-controls')
-    expect(tools.get('button + label input').attributes('type')).toBe('search')
-    await tools.get('button').trigger('click')
+    expect(wrapper.find('.story-hero').exists()).toBe(false)
+    expect(wrapper.get('#latest-stories .story-search-controls input').attributes('type')).toBe('search')
+    await wrapper.get('.story-search-controls .story-compose').trigger('click')
     expect(mocks.push).toHaveBeenCalledWith({ name: 'Login', query: { redirect: '/community' } })
     wrapper.unmount()
   })
@@ -89,21 +85,21 @@ describe('최근 여행기 보기 전환', () => {
     wrapper.unmount()
   })
 
-  it('기본 그리드에서 리스트로 전환해도 현재 검색 결과와 데이터 요청을 유지한다', async () => {
+  it('그리드에서 서버 재요청 없이 검색 결과를 표시한다', async () => {
     const wrapper = mount(CommunityPage, { global: { stubs } })
     await flushPromises()
-    expect(wrapper.get('[aria-label="그리드 보기"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('.story-view-toggle').exists()).toBe(false)
     await wrapper.get('[aria-label="여행기 검색"]').setValue('부산')
-    await wrapper.get('[aria-label="리스트 보기"]').trigger('click')
-    expect(wrapper.get('[data-stories-list]').attributes('data-view')).toBe('list')
+
+
     expect(wrapper.findAll('[data-stories-list] .story-tile')).toHaveLength(1)
     expect(wrapper.get('[data-stories-list]').text()).toContain('부산의 파도')
     expect(mocks.getPosts).toHaveBeenCalledTimes(1)
-    await wrapper.get('[aria-label="그리드 보기"]').trigger('click')
-    expect(wrapper.get('[data-stories-list]').attributes('data-view')).toBe('grid')
+
+
     wrapper.unmount()
   })
-  it('keeps eight posts per page at every breakpoint and in list mode', async () => {
+  it('keeps eight posts per page at every breakpoint', async () => {
     mocks.getPosts.mockResolvedValue({items:Array.from({length:12},(_,i)=>({id:String(i),title:'여행 '+i,hashtags:[],likeCount:0,commentCount:0,publishedAt:'2026-09-17T00:00:00Z'}))})
     const oldWidth=window.innerWidth
     Object.defineProperty(window,'innerWidth',{value:1440,writable:true,configurable:true})
@@ -114,7 +110,7 @@ describe('최근 여행기 보기 전환', () => {
     expect(wrapper.findAll('[data-stories-list] .story-tile')).toHaveLength(8)
     window.innerWidth=390;window.dispatchEvent(new Event('resize'));await flushPromises()
     expect(wrapper.findAll('[data-stories-list] .story-tile')).toHaveLength(8)
-    await wrapper.get('[aria-label="리스트 보기"]').trigger('click')
+
     expect(wrapper.findAll('[data-stories-list] .story-tile')).toHaveLength(8)
     wrapper.unmount();window.innerWidth=oldWidth
   })

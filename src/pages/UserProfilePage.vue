@@ -234,7 +234,7 @@ function openCommunityStory(storyId: string) { myStoriesModal.close(); selectedS
               {{ followButtonLabel }}
             </button>
             <button @click="shareProfile"><span class="material-symbols-rounded" aria-hidden="true">share</span>공유하기</button>
-            <button aria-label="돌아가기" @click="router.back()"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span></button>
+            <button class="profile-back" aria-label="돌아가기" @click="router.back()"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span></button>
           </div>
           <nav v-if="canViewProfileDetails" aria-label="여행자 활동">
             <button v-for="stat in profileStats" :key="stat.label" @click="onStatClick(stat.label)">
@@ -336,8 +336,9 @@ function openCommunityStory(storyId: string) { myStoriesModal.close(); selectedS
 .visitor .photo-button { display:grid; place-items:center; background:#f6f2ff; color:#55448c; font-size:32px; font-weight:800 }
 .visitor .photo-button img { min-height:0; min-width:0 }
 .visitor .actions button { display:flex; justify-content:center; align-items:center; gap:6px; padding:0 6px }
-.visitor .actions .follow { background:#196bdb; color:white }
-.visitor .actions .follow:hover { background:#105abf }
+.visitor .actions .profile-back { flex:0 0 44px; padding:0 }
+.visitor .actions .follow { background:var(--action-blue); color:white }
+.visitor .actions .follow:hover { background:var(--action-blue-hover) }
 .visitor .profile-pass nav { grid-template-columns:repeat(3,minmax(0,1fr)) }
 .visitor .signature p { display:block }
 .visitor .photos img[hidden] { display:none }

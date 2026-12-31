@@ -109,6 +109,7 @@ watch(inviteCode, () => {
   <div class="app-shell invite-shell">
     <main class="invite-page">
       <section class="invite-status" :class="`is-${state}`" aria-live="polite">
+        <img class="arrival-cover" src="@/assets/backgrounds/arrival-invite.jpg" alt="">
         <div v-if="state === 'loading'" class="invite-loading">
           <LoadingState />
           <p>{{ tr('여행 초대를 확인하고 있어요', 'Checking your invitation') }}</p>
@@ -160,7 +161,7 @@ watch(inviteCode, () => {
 <style scoped>
 .invite-shell {
   background: transparent;
-  min-height: 100vh;
+  min-height: 76svh;
   overflow: hidden;
 }
 
@@ -168,7 +169,7 @@ watch(inviteCode, () => {
   align-items: center;
   display: flex;
   justify-content: center;
-  min-height: 100vh;
+  min-height: 76svh;
   padding: 48px 20px;
   position: relative;
 }
@@ -189,14 +190,14 @@ watch(inviteCode, () => {
 
 .invite-loading { color: #6d8497; padding: 42px 0 64px; }
 .invite-loading p { font-size: 14px; margin: 20px 0 0; }
-.invite-status h1 { color: #30465a; font-size: clamp(30px, 5vw, 42px); letter-spacing: -.05em; line-height: 1.18; margin: 8px 0 12px; overflow-wrap: anywhere; }
+.invite-status h1 { color: #30465a; font-size: clamp(24px, 4vw, 32px); letter-spacing: -.05em; line-height: 1.18; margin: 8px 0 12px; overflow-wrap: anywhere; }
 .invite-lead { color: #6e8295; font-size: 14px; line-height: 1.7; margin: 0 auto; max-width: 440px; }
 .invite-trip-card { align-items: center; background: linear-gradient(135deg, #f2f8fd, #f7fbf8); border: 1px solid #dae8f2; border-radius: 20px; display: grid; gap: 14px; grid-template-columns: auto 1fr auto; margin: 26px 0 0; padding: 17px 18px; text-align: left; }
 .invite-trip-card__pin { align-items: center; background: #fff; border-radius: 14px; box-shadow: 0 6px 16px rgb(61 110 147 / 10%); color: #4e91c5; display: flex; height: 46px; justify-content: center; width: 46px; }
 .invite-trip-card div { display: grid; gap: 3px; min-width: 0; }
-.invite-trip-card small { color: #8497a8; font-size: 10px; font-weight: 800; }
+.invite-trip-card small { color: #506275; font-size: 13px; font-weight: 800; }
 .invite-trip-card strong { color: #354d62; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.invite-trip-card p { color: #75899a; display: flex; flex-wrap: wrap; font-size: 11px; gap: 12px; margin: 0; }
+.invite-trip-card p { color: #506275; display: flex; flex-wrap: wrap; font-size: 14px; gap: 12px; margin: 0; }
 .invite-trip-card__check { color: #56a276; font-size: 23px; }
 
 .invite-actions {
@@ -209,19 +210,26 @@ watch(inviteCode, () => {
 
 .invite-button { align-items: center; border: 0; border-radius: 14px; cursor: pointer; display: inline-flex; font-size: 14px; font-weight: 800; gap: 7px; justify-content: center; min-height: 48px; padding: 0 21px; transition: box-shadow .18s ease, transform .18s ease; }
 .invite-button:hover { transform: translateY(-2px); }
-.invite-button.primary { background: #3f8dc8; box-shadow: 0 10px 24px rgb(63 141 200 / 24%); color: #fff; }
+.invite-button.primary { background: var(--album-ink); box-shadow:none; color: #fff; }
 .invite-button.secondary { background: #eef5fa; color: #5e778d; }
 .invite-button .material-symbols-rounded { font-size: 18px; }
-.invite-footer { align-items: center; border-top: 1px solid #e7eef3; color: #98a6b2; display: flex; font-size: 10px; gap: 5px; justify-content: center; margin-top: 26px; padding-top: 17px; }
+.invite-footer { align-items: center; border-top: 1px solid #e7eef3; color: #586977; display: flex; font-size: 13px; gap: 5px; justify-content: center; margin-top: 26px; padding-top: 17px; }
 .invite-footer .material-symbols-rounded { font-size: 13px; }
 
 @media (max-width: 480px) {
-  .invite-page { align-items: stretch; padding: 18px 12px; }
+  .invite-page { align-items: center; padding: var(--page-space) 4%; }
   .invite-status { border-radius: 24px; display: flex; flex-direction: column; justify-content: center; padding: 24px 20px 20px; }
   .invite-trip-card { grid-template-columns: auto 1fr; }
   .invite-trip-card__check { display: none; }
   .invite-actions { align-items: stretch; flex-direction: column; }
   .invite-button { width: 100%; }
+  .invite-status.is-success .invite-button.primary { order:-1 }
 }
+
+.invite-page .invite-status { border-radius:20px; box-shadow:var(--album-shadow); padding:10px 10px 22px }
+.arrival-cover { display:block; border-radius:12px; width:100%; height:clamp(136px,26svh,236px); object-fit:cover; object-position:center 40%; margin-bottom:24px }
+.invite-status > :not(.arrival-cover) { margin-inline:4% }
+.invite-status h1 { font-family:var(--album-serif); word-break:keep-all }
+.invite-status .invite-button.primary { background:var(--album-ink); color:white }
 </style>
 

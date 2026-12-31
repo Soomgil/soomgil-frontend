@@ -63,6 +63,8 @@ const props = withDefaults(defineProps<{
   cardDisplay?: 'full' | 'min' | 'hidden'
   nearbyPlaces?: ItineraryMapNearbyPlace[]
   tastePlaces?: ItineraryMapNearbyPlace[]
+  /** 지도 위를 덮는 좌우 패널의 폭(px). */
+  panelInsets?: { left: number; right: number }
   previewPlace?: ItineraryMapNearbyPlace | null
   highlightPlace?: ItineraryMapNearbyPlace | null
   drawings?: MapDrawingStroke[]
@@ -89,6 +91,7 @@ const props = withDefaults(defineProps<{
   routes: () => [],
   nearbyPlaces: () => [],
   tastePlaces: () => [],
+  panelInsets: () => ({ left: 0, right: 0 }),
   previewPlace: null,
   highlightPlace: null,
   routeDisplay: 'route',
@@ -142,7 +145,10 @@ const canRetry = ref(false)
 const projectionRevision = ref(0)
 let mapboxgl: typeof import('mapbox-gl').default | null = null
 let map: MapboxMap | null = null
-let markers: MapboxMarker[] = []
+let markers = new Map<string, MapboxMarker>()
+let lastRouteStopsKey = ''
+let lastPointerType = ''
+let lastPreviewKey = ''
 let routeModeMarkers: MapboxMarker[] = []
 let resizeObserver: ResizeObserver | null = null
 let lineLayerIds: string[] = []
@@ -222,7 +228,8 @@ function focusBounds(bounds: { minLng: number; minLat: number; maxLng: number; m
   }
 }
 
-defineExpose({ resetOrientation, preserveCameraOnNextStopsChange, focusBounds })
+defineExpose({
+  closeTasteSelection, resetOrientation, preserveCameraOnNextStopsChange, focusBounds })
 
 function dayClass(dayIndex: number) {
   return dayIndex <= 0 ? `day-color-${DAY_ROUTE_COLORS.length}` : `day-color-${((dayIndex - 1) % DAY_ROUTE_COLORS.length) + 1}`
@@ -343,27 +350,49 @@ function createMarkerElement(stop: ItineraryMapStop) {
   return marker
 }
 
-function createNearbyMarkerElement(place: ItineraryMapNearbyPlace): HTMLElement {
+/** 한 곳이든 여러 곳이 겹쳤든 같은 별·하트 모양을 쓴다. 겹친 마커는 뒤에 장소 수만 붙인다. */
+function createMarkerIcons(taste: ItineraryMapNearbyPlace['taste']): HTMLElement[] {
+  const symbols = taste === 'both' ? ['star', 'favorite'] : [taste ?? 'explore']
+  return symbols.map((symbol, index) => {
+    const icon = document.createElement('span')
+    icon.className = `material-symbols-rounded${index ? ' map-taste-secondary-icon' : ''}`
+    icon.textContent = symbol
+    icon.setAttribute('aria-hidden', 'true')
+    return icon
+  })
+}
+
+/** 주변 여행지 이름 아래에 종류와 접근성을 한 줄로 보여 준다. */
+function createNearbyMetaElement(place: ItineraryMapNearbyPlace): HTMLElement {
+  const meta = document.createElement('span')
+  meta.className = 'map-nearby-meta'
+  const category = document.createElement('span')
+  category.textContent = place.category || '주변 여행지'
+  meta.appendChild(category)
+  const accessibility = createAccessibilityElement(place.accessibility)
+  if (accessibility) meta.appendChild(accessibility)
+  return meta
+}
+
+/** 펼친 카드의 한 줄. 한 곳짜리 마커와 여러 곳이 겹친 마커가 같은 항목을 쓴다. */
+function createPlaceItemElement(place: ItineraryMapNearbyPlace): HTMLElement {
   const el = document.createElement('button')
   el.type = 'button'
-  el.className = place.taste ? `map-taste-marker is-${place.taste}` : `map-nearby-place-marker ${dayClass(place.dayIndex ?? 1)}`
-  el.setAttribute('aria-label', place.taste ? `${place.title} 취향 장소 자세히 보기` : `${place.title} 주변 관광지`)
-
-  const icon = document.createElement('span')
-  icon.className = 'material-symbols-rounded'
-  icon.textContent = place.taste === 'star' || place.taste === 'both' ? 'star' : place.taste ?? 'explore'
-  el.appendChild(icon)
-  if (place.taste === 'both') {
-    const likeIcon = document.createElement('span')
-    likeIcon.className = 'material-symbols-rounded map-taste-secondary-icon'
-    likeIcon.textContent = 'favorite'
-    likeIcon.setAttribute('aria-hidden', 'true')
-    el.appendChild(likeIcon)
-  }
+  el.className = 'map-place-item'
+  const reactionSummary = ([['SUPER_LIKE', '슈퍼라이크'], ['LIKE', '좋아요']] as const).flatMap(([reaction, label]) => {
+    const total = place.reactions?.filter(member => member.reaction === reaction).length ?? 0
+    return total ? [`${label} ${total}명`] : []
+  }).join(', ')
+  el.setAttribute('aria-label', place.taste ? `${place.title}${reactionSummary && `, ${reactionSummary}`}, 취향 장소 자세히 보기` : `${place.title} 주변 관광지`)
 
   const label = document.createElement('span')
   label.className = 'map-nearby-place-label'
   label.textContent = place.title
+  const info = document.createElement('span')
+  info.className = 'map-place-info'
+  info.append(label, place.taste ? createTasteReactionsElement(place) : createNearbyMetaElement(place))
+  el.appendChild(info)
+  // 사진은 오른쪽에 두어, 사진이 없는 곳도 글의 위치와 높이가 같게 한다.
   if (place.image) {
     const thumbnail = document.createElement('img')
     thumbnail.className = 'nearby-thumbnail'
@@ -373,65 +402,46 @@ function createNearbyMarkerElement(place: ItineraryMapNearbyPlace): HTMLElement 
     thumbnail.onerror = () => thumbnail.remove()
     el.appendChild(thumbnail)
   }
-  el.appendChild(label)
-  const accessibility = createAccessibilityElement(place.accessibility)
-  if (accessibility) {
-    el.appendChild(accessibility)
-  }
   if (place.taste) {
-    const preview = createTastePreviewElement(place)
     const key = `${place.provider}:${place.externalPlaceId}`
     el.setAttribute('aria-expanded', String(activeTastePlaceKey === key))
-    preview.hidden = activeTastePlaceKey !== key
-    el.appendChild(preview)
-    tastePreviewElements.push({ key, marker: el, preview })
+    tasteMarkerElements.push({ key, marker: el })
   }
 
   el.addEventListener('click', (event) => {
     event.stopPropagation()
     if (place.taste) {
-      const key = `${place.provider}:${place.externalPlaceId}`
-      activeTastePlaceKey = activeTastePlaceKey === key ? null : key
-      syncTastePreviews()
+      activeTastePlaceKey = `${place.provider}:${place.externalPlaceId}`
+      syncTasteSelection()
     }
+    collapseOtherClusters(el.closest('details'))
     emit('selectNearbyPlace', place.provider, place.externalPlaceId)
   })
 
   return el
 }
 
-let tasteMarkers: MapboxMarker[] = []
+let tasteMarkers = new Map<string, { marker: MapboxMarker; elements: TasteMarkerElement[] }>()
 let activeTastePlaceKey: string | null = null
-let tastePreviewElements: Array<{ key: string; marker: HTMLElement; preview: HTMLElement }> = []
-function syncTastePreviews() {
-  tastePreviewElements.forEach(({ key, marker, preview }) => {
-    const open = key === activeTastePlaceKey
-    preview.hidden = !open
-    marker.setAttribute('aria-expanded', String(open))
+type TasteMarkerElement = { key: string; marker: HTMLElement }
+let tasteMarkerElements: TasteMarkerElement[] = []
+function syncTasteSelection() {
+  tasteMarkerElements.forEach(({ key, marker }) => marker.setAttribute('aria-expanded', String(key === activeTastePlaceKey)))
+}
+/** 펼친 카드를 마커로 접는다. 줌처럼 마커가 바로 움직일 때는 애니메이션 없이 닫는다. */
+function closeTasteSelection(animate = true) {
+  activeTastePlaceKey = null
+  syncTasteSelection()
+  container.value?.querySelectorAll<HTMLDetailsElement>('.map-taste-cluster[open]').forEach(details => {
+    if (animate) collapseCluster.get(details)?.()
+    else details.open = false
   })
 }
-function closeTastePreviews() { activeTastePlaceKey = null; syncTastePreviews() }
-function clearTasteMarkers() { tasteMarkers.forEach(marker => marker.remove()); tasteMarkers = []; tastePreviewElements = [] }
-function createTastePreviewElement(place: ItineraryMapNearbyPlace): HTMLElement {
-  const preview = document.createElement('span')
-  preview.className = 'map-taste-preview'
-  const photo = document.createElement('span')
-  photo.className = 'map-taste-preview-photo'
-  if (place.image) {
-    const image = document.createElement('img')
-    image.src = place.image
-    image.alt = `${place.title} 사진`
-    photo.appendChild(image)
-  } else {
-    const placeholder = document.createElement('span')
-    placeholder.className = 'material-symbols-rounded'
-    placeholder.textContent = 'photo_camera'
-    photo.appendChild(placeholder)
-  }
-  const title = document.createElement('strong')
-  title.className = 'map-taste-preview-title'
-  title.textContent = place.title
-  preview.append(photo, title)
+function clearTasteMarkers() { tasteMarkers.forEach(({ marker }) => marker.remove()); tasteMarkers = new Map(); tasteMarkerElements = [] }
+/** 이름 아래 한 줄에 반응 아이콘·인원·프로필을 보여 준다. 호버한 카드와 겹침 목록이 같은 모양을 쓴다. */
+function createTasteReactionsElement(place: ItineraryMapNearbyPlace): HTMLElement {
+  const reactions = document.createElement('span')
+  reactions.className = 'map-taste-reactions'
   for (const [reaction, iconName, label] of [
     ['SUPER_LIKE', 'star', '슈퍼라이크'],
     ['LIKE', 'favorite', '좋아요'],
@@ -439,23 +449,25 @@ function createTastePreviewElement(place: ItineraryMapNearbyPlace): HTMLElement 
     const members = place.reactions?.filter(member => member.reaction === reaction) ?? []
     if (!members.length) continue
     const row = document.createElement('span')
-    row.className = `map-taste-preview-reaction is-${reaction.toLowerCase()}`
+    row.className = `map-taste-reaction is-${reaction.toLowerCase()}`
     const icon = document.createElement('span')
     icon.className = 'material-symbols-rounded'
     icon.textContent = iconName
     icon.setAttribute('aria-hidden', 'true')
     const text = document.createElement('span')
-    text.textContent = `${label} ${members.length}명`
+    text.textContent = String(members.length)
+    row.title = `${label} ${members.length}명`
     const avatars = document.createElement('span')
-    avatars.className = 'map-taste-preview-avatars'
-    for (const member of members) {
+    avatars.className = 'map-taste-avatars'
+    for (const member of members.slice(0, 3)) {
       const avatar = document.createElement('span')
-      avatar.className = 'map-taste-preview-avatar'
+      avatar.className = 'map-taste-avatar'
       avatar.title = `${member.displayName} · ${label}`
       if (member.profileImageUrl) {
         const image = document.createElement('img')
         image.src = member.profileImageUrl
         image.alt = member.displayName
+        image.onerror = () => { avatar.textContent = member.displayName.slice(0, 1) || '?' }
         avatar.appendChild(image)
       } else {
         avatar.textContent = member.displayName.slice(0, 1) || '?'
@@ -464,13 +476,170 @@ function createTastePreviewElement(place: ItineraryMapNearbyPlace): HTMLElement 
       avatars.appendChild(avatar)
     }
     row.append(icon, text, avatars)
-    preview.appendChild(row)
+    reactions.appendChild(row)
   }
-  return preview
+  return reactions
+}
+/** 패널 가장자리의 접기 손잡이까지 피하는 간격(px). */
+const CLUSTER_EDGE_GAP = 38
+/** 겹친 마커의 목록이 양쪽 패널이나 아래 도구 모음에 가려지지 않게 놓는다. */
+function placeTasteList(details: HTMLElement) {
+  const list = details.querySelector<HTMLElement>('.map-taste-cluster-list')
+  const marker = details.querySelector('summary')?.getBoundingClientRect()
+  const bounds = container.value?.getBoundingClientRect()
+  // 커지거나 줄어드는 도중에는 실제 카드 크기를 잴 수 없다.
+  if (!list || !marker || !bounds || list.getAnimations?.().length) return
+  // 마커 자리에서 아래로 커지고, 아래 도구 모음에 가려질 때만 위로 커진다.
+  const below = bounds.bottom - marker.top - 90
+  details.classList.toggle('opens-up', below < list.offsetHeight && marker.bottom - bounds.top - 72 > below)
+  const min = bounds.left + props.panelInsets.left + CLUSTER_EDGE_GAP + list.offsetWidth / 2
+  const max = bounds.right - props.panelInsets.right - CLUSTER_EDGE_GAP - list.offsetWidth / 2
+  const center = marker.left + marker.width / 2
+  const shift = Math.max(min, Math.min(max, center)) - center
+  list.style.setProperty('--cluster-shift', `${Math.round(shift)}px`)
+}
+const CLUSTER_MORPH_MS = 240
+const collapseCluster = new WeakMap<Element, () => void>()
+/** 선택한 장소가 없는데 펼쳐져 있는 다른 카드를 접는다. */
+function collapseOtherClusters(current: Element | null) {
+  container.value?.querySelectorAll('.map-taste-cluster[open]').forEach(details => {
+    if (details !== current && !details.querySelector('[aria-expanded=true]')) collapseCluster.get(details)?.()
+  })
+}
+/** 장소 마커는 한 곳이든 여러 곳이든 마우스를 올리면 카드로 커지고, 누르면 다시 누를 때까지 열어 둔다. */
+function bindTasteClusterHover(details: HTMLDetailsElement, summary: HTMLElement, list: HTMLElement) {
+  const items = list.firstElementChild as HTMLElement
+  const onlyItem = items.childElementCount === 1 ? items.firstElementChild as HTMLElement : null
+  let pinned = false
+  let expanded = false
+  let morph: Animation[] = []
+  const settle = () => {
+    morph.forEach(animation => animation.cancel())
+    morph = []
+    items.style.width = ''
+  }
+  /** 지금 보이는 크기에서 카드(또는 마커) 크기로 바꾼다. 열 때와 닫을 때의 속도가 같다. */
+  const play = (toCard: boolean) => {
+    if (typeof list.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false
+    const running = morph.length > 0
+    const style = getComputedStyle(list)
+    const now = { width: style.width, height: style.height, borderRadius: style.borderRadius, transform: style.transform }
+    const nowOpacity = style.opacity
+    const nowItemsOpacity = getComputedStyle(items).opacity
+    settle()
+    const shift = parseFloat(list.style.getPropertyValue('--cluster-shift')) || 0
+    // offsetWidth는 소수점을 버려 이름이 잠깐 말줄임되므로 실제 폭을 쓴다.
+    const frame = (el: HTMLElement, radius: string, x: number) => {
+      const { width, height } = el.getBoundingClientRect()
+      return { width: `${width}px`, height: `${height}px`, borderRadius: radius, transform: `translateX(${x - width / 2}px)` }
+    }
+    const card = frame(list, '16px', shift)
+    const marker = frame(summary, '19px', 0)
+    // 크기가 바뀌는 동안 글과 사진이 다시 배치되지 않게 항목 폭을 최종 크기로 고정한다.
+    items.style.width = `${items.getBoundingClientRect().width}px`
+    const options: KeyframeAnimationOptions = { duration: CLUSTER_MORPH_MS, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }
+    const from = running ? now : toCard ? marker : card
+    morph = [
+      list.animate([{ ...from, overflow: 'hidden' }, { ...(toCard ? card : marker), overflow: 'hidden' }], options),
+      list.animate(toCard
+        ? [{ opacity: running ? nowOpacity : 0 }, { opacity: 1, offset: .3 }, { opacity: 1 }]
+        : [{ opacity: running ? nowOpacity : 1 }, { opacity: running ? nowOpacity : 1, offset: .7 }, { opacity: 0 }], options),
+      items.animate(toCard
+        ? [{ opacity: running ? nowItemsOpacity : 0 }, { opacity: 1 }]
+        : [{ opacity: running ? nowItemsOpacity : 1 }, { opacity: 0, offset: .7 }, { opacity: 0 }], options),
+    ]
+    morph[0].onfinish = () => {
+      if (!toCard) details.open = false
+      settle()
+    }
+    return true
+  }
+  const open = (animate = true) => {
+    if (expanded && details.open) return
+    expanded = true
+    if (!details.open) {
+      settle()
+      details.open = true
+      placeTasteList(details)
+    }
+    if (animate) play(true)
+    else settle()
+  }
+  const close = () => {
+    if (!expanded) return
+    expanded = false
+    if (!play(false)) details.open = false
+  }
+  collapseCluster.set(details, () => { pinned = false; close() })
+  // 줌하는 동안 커서 아래로 들어온 묶음은 마우스를 다시 움직일 때 펼친다.
+  let waiting = false
+  const openOnHover = () => {
+    waiting = Boolean(container.value?.hasAttribute('data-zooming'))
+    if (!waiting) open()
+  }
+  // 터치는 탭 한 번에 열리므로 뒤따르는 가상 마우스 이벤트로 먼저 열지 않는다.
+  details.addEventListener('mouseenter', () => { if (lastPointerType !== 'touch') openOnHover() })
+  details.addEventListener('mousemove', () => { if (waiting) openOnHover() })
+  details.addEventListener('toggle', () => {
+    if (details.open) return
+    pinned = false
+    expanded = false
+    settle()
+  })
+  details.addEventListener('mouseleave', () => {
+    if (!pinned && !list.querySelector('[aria-expanded=true]')) close()
+  })
+  summary.addEventListener('click', (event) => {
+    event.preventDefault()
+    if (onlyItem) {
+      // 한 곳뿐이면 고를 것이 없으므로 펼치면서 바로 상세를 연다.
+      pinned = true
+      open()
+      onlyItem.click()
+      return
+    }
+    pinned = !pinned
+    if (pinned) {
+      open()
+      collapseOtherClusters(details)
+    } else close()
+  })
+  return open
+}
+/** 장소 마커: 접힌 아이콘(summary)과 펼친 카드(list)로 이루어진다. */
+function createPlaceMarkerElement(places: ItineraryMapNearbyPlace[]) {
+  const [first] = places
+  const stars = places.filter(place => place.taste === 'star' || place.taste === 'both').length
+  const favorites = places.filter(place => place.taste === 'favorite' || place.taste === 'both').length
+  const taste = stars && favorites ? 'both' : stars ? 'star' : favorites ? 'favorite' : undefined
+  const details = document.createElement('details')
+  details.className = `map-taste-cluster ${taste ? `is-${taste}` : `is-nearby ${dayClass(first.dayIndex ?? 1)}`}`
+  details.classList.toggle('is-single', places.length === 1)
+  const summary = document.createElement('summary')
+  summary.append(...createMarkerIcons(taste))
+  const list = document.createElement('div')
+  list.className = 'map-taste-cluster-list'
+  const items = document.createElement('div')
+  items.className = 'map-taste-cluster-items'
+  items.append(...places.map(createPlaceItemElement))
+  list.appendChild(items)
+  if (places.length > 1) {
+    const count = document.createElement('span')
+    count.className = 'map-taste-cluster-count'
+    count.textContent = String(places.length)
+    summary.appendChild(count)
+    summary.setAttribute('aria-label', `장소 ${places.length}곳 펼치기: 좋아요 ${favorites}곳, 슈퍼라이크 ${stars}곳`)
+    // 목록 위의 휠과 끌기는 목록만 움직이고 지도로 넘기지 않는다.
+    for (const type of ['wheel', 'mousedown', 'touchstart', 'touchmove', 'dblclick']) {
+      list.addEventListener(type, event => event.stopPropagation(), { passive: true })
+    }
+  } else summary.setAttribute('aria-label', items.firstElementChild!.getAttribute('aria-label')!)
+  details.append(summary, list)
+  details.addEventListener('click', event => event.stopPropagation())
+  return { element: details, list, open: bindTasteClusterHover(details, summary, list) }
 }
 function renderTasteMarkers() {
-  clearTasteMarkers()
-  if (!map || !mapboxgl || !styleReady) return
+  if (!map || !mapboxgl || !styleReady) { clearTasteMarkers(); return }
   if (activeTastePlaceKey && !props.tastePlaces.some(place => `${place.provider}:${place.externalPlaceId}` === activeTastePlaceKey)) activeTastePlaceKey = null
   const groups: { x: number; y: number; places: ItineraryMapNearbyPlace[] }[] = []
   for (const place of props.tastePlaces) {
@@ -479,40 +648,35 @@ function renderTasteMarkers() {
     if (group) group.places.push(place)
     else groups.push({ x: point.x, y: point.y, places: [place] })
   }
-  for (const group of groups) {
+  const hadOpenPlace = activeTastePlaceKey
+  const listScroll = container.value?.querySelector('.map-taste-cluster[open] .map-taste-cluster-list')?.scrollTop ?? 0
+  // 묶음이 그대로인 마커는 남겨 두어 지도를 움직여도 깜빡이거나 펼친 카드가 닫히지 않게 한다.
+  // 상세 사진으로 바뀌는 image 값은 이미 사진이 있으면 다시 그릴 이유가 아니다.
+  const wanted = new Map(groups.map(group => [
+    JSON.stringify(group.places.map(place => ({ ...place, image: Boolean(place.image) }))), group,
+  ]))
+  tasteMarkers.forEach(({ marker }, key) => {
+    if (wanted.has(key)) return
+    marker.remove()
+    tasteMarkers.delete(key)
+  })
+  for (const [groupKey, group] of wanted) {
+    if (tasteMarkers.has(groupKey)) continue
+    tasteMarkerElements = []
     const first = group.places[0]
-    let element: HTMLElement
-    if (group.places.length === 1) element = createNearbyMarkerElement(first)
-    else {
-      const details = document.createElement('details')
-      details.className = 'map-taste-cluster'
-      const summary = document.createElement('summary')
-      const stars = group.places.filter(place => place.taste === 'star' || place.taste === 'both').length
-      const favorites = group.places.filter(place => place.taste === 'favorite' || place.taste === 'both').length
-      for (const [symbol, total] of [['favorite', favorites], ['star', stars]] as const) {
-        if (!total) continue
-        const badge = document.createElement('span')
-        badge.className = `map-taste-cluster-count is-${symbol}`
-        const icon = document.createElement('span')
-        icon.className = 'material-symbols-rounded'
-        icon.textContent = symbol
-        icon.setAttribute('aria-hidden', 'true')
-        const count = document.createElement('span')
-        count.textContent = String(total)
-        badge.append(icon, count)
-        summary.appendChild(badge)
-      }
-      summary.setAttribute('aria-label', `좋아요 ${favorites}개, 슈퍼라이크 ${stars}개 장소`)
-      const list = document.createElement('div')
-      list.className = 'map-taste-cluster-list'
-      group.places.forEach(place => list.appendChild(createNearbyMarkerElement(place)))
-      details.append(summary, list)
-      details.addEventListener('click', e => e.stopPropagation())
-      element = details
+    const { element, list, open } = createPlaceMarkerElement(group.places)
+    tasteMarkers.set(groupKey, {
+      marker: new mapboxgl.Marker({ element, anchor: 'bottom', offset: [0, -6] })
+        .setLngLat([first.lng, first.lat]).addTo(map),
+      elements: tasteMarkerElements,
+    })
+    if (hadOpenPlace && group.places.some(place => `${place.provider}:${place.externalPlaceId}` === hadOpenPlace)) {
+      open(false)
+      list.scrollTop = listScroll
     }
-    tasteMarkers.push(new mapboxgl.Marker({ element, anchor: 'bottom', offset: [0, -6] })
-      .setLngLat([first.lng, first.lat]).addTo(map))
   }
+  tasteMarkerElements = [...tasteMarkers.values()].flatMap(({ elements }) => elements)
+  syncTasteSelection()
 }
 
 function createPreviewPlaceMarkerElement(place: ItineraryMapNearbyPlace, selected = false): HTMLElement {
@@ -562,7 +726,9 @@ function createPreviewPlaceMarkerElement(place: ItineraryMapNearbyPlace, selecte
 
 function clearMapContent() {
   markers.forEach((marker) => marker.remove())
-  markers = []
+  markers = new Map()
+  lastRouteStopsKey = ''
+  lastPreviewKey = ''
 }
 
 function clearRouteLayers() {
@@ -711,58 +877,66 @@ function renderRoutes() {
   })
 }
 
+/** 내용이 그대로인 마커는 남겨 두고 달라진 것만 바꾼다. 전부 다시 만들면 지도를 움직일 때마다 깜빡인다. */
 function renderStops() {
   if (!map || !mapboxgl || !styleReady) return
   const mapbox = mapboxgl
-  clearMapContent()
+  const currentMap = map
+  const previous = markers
+  const next = new Map<string, MapboxMarker>()
+  const place = (key: string, point: { lng: number; lat: number }, offsetY: number, create: () => HTMLElement) => {
+    if (next.has(key)) return
+    next.set(key, previous.get(key) ?? new mapbox.Marker({ element: create(), anchor: 'bottom', offset: [0, offsetY] })
+      .setLngLat([point.lng, point.lat])
+      .addTo(currentMap))
+  }
 
   if (props.cardDisplay !== 'hidden') {
     props.stops.forEach((stop) => {
-      markers.push(new mapbox.Marker({ element: createMarkerElement(stop), anchor: 'bottom', offset: [0, -10] })
-        .setLngLat([stop.lng, stop.lat])
-        .addTo(map!))
+      place(`stop:${props.cardDisplay}:${JSON.stringify(stop)}`, stop, -10, () => createMarkerElement(stop))
     })
   }
 
   // 추천 마커가 서로 겹치지 않도록, 이미 놓인 마커와 화면상 가까우면(라벨 pill 폭 고려) 건너뛴다.
   const placedNearbyPoints: { x: number; y: number }[] = []
-  props.nearbyPlaces.forEach((place) => {
-    if (!Number.isFinite(place.lng) || !Number.isFinite(place.lat)) return
-    const point = map!.project([place.lng, place.lat])
+  props.nearbyPlaces.forEach((nearby) => {
+    if (!Number.isFinite(nearby.lng) || !Number.isFinite(nearby.lat)) return
+    const point = currentMap.project([nearby.lng, nearby.lat])
     if (placedNearbyPoints.some((placed) => Math.hypot(placed.x - point.x, placed.y - point.y) < 104)) return
     placedNearbyPoints.push({ x: point.x, y: point.y })
-    markers.push(new mapbox.Marker({ element: createNearbyMarkerElement(place), anchor: 'bottom', offset: [0, -6] })
-      .setLngLat([place.lng, place.lat])
-      .addTo(map!))
+    place(`nearby:${JSON.stringify(nearby)}`, nearby, -6, () => createPlaceMarkerElement([nearby]).element)
   })
 
-  if (props.previewPlace) {
-    markers.push(new mapbox.Marker({
-      element: createPreviewPlaceMarkerElement(props.previewPlace, true),
-      anchor: 'bottom',
-      offset: [0, -18],
-    })
-      .setLngLat([props.previewPlace.lng, props.previewPlace.lat])
-      .addTo(map!))
+  const preview = props.previewPlace
+  if (preview) {
+    place(`preview:${JSON.stringify(preview)}`, preview, -18, () => createPreviewPlaceMarkerElement(preview, true))
   }
 
   // 리스트에서 마우스를 올린 추천 장소를 지도에서 강조한다. 지도를 이동시키지 않는다(hover마다 튀지 않도록).
-  const samePlace = props.previewPlace && props.highlightPlace
-    && props.previewPlace.provider === props.highlightPlace.provider
-    && props.previewPlace.externalPlaceId === props.highlightPlace.externalPlaceId
-  if (!samePlace && props.highlightPlace && Number.isFinite(props.highlightPlace.lng) && Number.isFinite(props.highlightPlace.lat)) {
-    markers.push(new mapbox.Marker({
-      element: createPreviewPlaceMarkerElement(props.highlightPlace),
-      anchor: 'bottom',
-      offset: [0, -18],
-    })
-      .setLngLat([props.highlightPlace.lng, props.highlightPlace.lat])
-      .addTo(map!))
+  const highlight = props.highlightPlace
+  const samePlace = preview && highlight
+    && preview.provider === highlight.provider
+    && preview.externalPlaceId === highlight.externalPlaceId
+  if (!samePlace && highlight && Number.isFinite(highlight.lng) && Number.isFinite(highlight.lat)) {
+    place(`highlight:${JSON.stringify(highlight)}`, highlight, -18, () => createPreviewPlaceMarkerElement(highlight))
   }
 
-  renderRoutes()
+  previous.forEach((marker, key) => { if (!next.has(key)) marker.remove() })
+  markers = next
+
+  // 경로 선은 일정이 바뀐 때만 다시 그린다. 경로 자체의 변경은 별도 watch가 처리한다.
+  const routeStopsKey = JSON.stringify([props.navigationMode, props.stops])
+  if (routeStopsKey !== lastRouteStopsKey) {
+    lastRouteStopsKey = routeStopsKey
+    renderRoutes()
+  }
   fitToStopsIfNeeded(mapbox)
-  focusPreviewPlace()
+  // 고른 장소로는 처음 한 번만 이동한다. 줌한 뒤 주변 장소가 갱신돼도 지도를 되돌리지 않는다.
+  const previewKey = preview ? `${preview.provider}:${preview.externalPlaceId}:${preview.lng}:${preview.lat}` : ''
+  if (previewKey !== lastPreviewKey) {
+    lastPreviewKey = previewKey
+    focusPreviewPlace()
+  }
 }
 
 function fitToStopsIfNeeded(mapbox: typeof import('mapbox-gl').default) {
@@ -914,6 +1088,7 @@ async function initializeMap() {
       canRetry.value = false
       applyMapLanguage(createdMap)
       lineLayerIds = []
+      lastRouteStopsKey = ''
       renderStops()
       renderTasteMarkers()
       updateDrawingProjection()
@@ -926,13 +1101,34 @@ async function initializeMap() {
       canRetry.value = true
     })
     createdMap.on('moveend', () => { emitViewport(); emitOrientation(); renderTasteMarkers() })
+    // 확대·축소하면 묶음이 달라지므로 지도 위 카드는 닫는다. 우측 상세는 그대로 둔다.
+    createdMap.on('zoomstart', () => closeTasteSelection(false))
+    // 휠로 줌하는 동안 커서 아래를 지나는 마커가 펼쳐지지 않게 하고, 마우스를 다시 움직이면 푼다.
+    let wheelPoint = { x: 0, y: 0 }
+    container.value.addEventListener('wheel', (event) => {
+      if ((event.target as Element).closest('.map-taste-cluster-list')) return
+      wheelPoint = { x: event.clientX, y: event.clientY }
+      container.value?.setAttribute('data-zooming', '')
+      // 눌러서 포커스가 남은 마커도 펼쳐진 채로 두지 않는다.
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && focused.closest('.mapboxgl-marker') && container.value?.contains(focused)) focused.blur()
+    }, { capture: true, passive: true })
+    container.value.addEventListener('pointerdown', (event) => {
+      lastPointerType = event.pointerType
+      container.value?.removeAttribute('data-zooming')
+    }, { capture: true })
+    container.value.addEventListener('pointermove', (event) => {
+      lastPointerType = event.pointerType
+      // 화면이 바뀌며 브라우저가 보내는 제자리 이동은 무시한다.
+      if (Math.hypot(event.clientX - wheelPoint.x, event.clientY - wheelPoint.y) > 4) container.value?.removeAttribute('data-zooming')
+    })
     createdMap.on('move', updateDrawingProjection)
     createdMap.on('dragstart', () => emit('mapDragStart'))
     createdMap.on('resize', updateDrawingProjection)
     createdMap.on('mousemove', (event) => emit('cursorMove', { lng: event.lngLat.lng, lat: event.lngLat.lat }))
     createdMap.on('mouseleave', () => emit('cursorLeave'))
     createdMap.on('click', () => {
-      closeTastePreviews()
+      closeTasteSelection()
       if (!props.mapObjectPlacement) emit('mapObjectSelect', null)
     })
     if (typeof ResizeObserver !== 'undefined') {
@@ -956,6 +1152,9 @@ function retry() {
 watch(() => [props.stops, props.nearbyPlaces, props.previewPlace, props.highlightPlace, props.cardDisplay, props.navigationMode], renderStops, { deep: true })
 watch(() => [props.routes, props.routeDisplay], renderRoutes, { deep: true })
 watch(() => props.tastePlaces, renderTasteMarkers, { deep: true })
+watch([() => props.panelInsets.left, () => props.panelInsets.right], () => {
+  container.value?.querySelectorAll<HTMLElement>('.map-taste-cluster[open]').forEach(placeTasteList)
+}, { flush: 'post' })
 onMounted(initializeMap)
 onBeforeUnmount(() => {
   initializationSequence++
@@ -1033,8 +1232,6 @@ onBeforeUnmount(() => {
   position: relative;
 }
 
-/* Keep selected artwork and its controls above nearby photo pins. */
-.itinerary-map :deep(.map-pin-card:hover) { z-index: 21 !important; }
 .itinerary-map :deep(.map-object-overlay:has(.map-object.is-selected)),
 .itinerary-map :deep(.map-drawing-overlay:has(.map-drawing-stroke.selected)) {
   z-index: 25;
@@ -1051,7 +1248,12 @@ onBeforeUnmount(() => {
 
 .itinerary-map :deep(.mapboxgl-marker.map-taste-marker),
 .itinerary-map :deep(.mapboxgl-marker.map-taste-cluster) { z-index:8; }
-.itinerary-map :deep(.mapboxgl-marker.map-taste-cluster[open]) { z-index:9; }
+/* Keep the active marker above selected drawings (25) and their delete control (30). */
+.itinerary-map :deep(.mapboxgl-marker.map-taste-cluster[open]),
+.itinerary-map :deep(.mapboxgl-marker.map-pin-card:is(:hover,:focus-visible,.is-previewed)),
+.itinerary-map :deep(.mapboxgl-marker.map-preview-place-card:is(:hover,:focus-visible)) {
+  z-index:31;
+}
 
 .itinerary-map :deep(.map-route-mode-marker) {
   display: inline-flex;

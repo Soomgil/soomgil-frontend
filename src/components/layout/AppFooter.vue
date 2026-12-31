@@ -23,7 +23,7 @@ const router = useRouter()
   z-index: 1;
   width: 100%;
   max-width: 100vw;
-  padding: 0 clamp(16px, 4vw, 32px);
+  padding-inline: 4%;
   overflow: hidden;
   color: #7b8e9d;
   background: #fff;
@@ -31,7 +31,7 @@ const router = useRouter()
 
 .app-footer-inner {
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-max);
   min-width: 0;
   margin: 0 auto;
   display: grid;
@@ -68,7 +68,7 @@ const router = useRouter()
 
 @media (max-width: 900px) {
   .app-footer {
-    padding: 0 24px;
+    padding-inline: 4%;
   }
 
   .app-footer-inner {
@@ -86,6 +86,6 @@ const router = useRouter()
 }
 
 @media (max-width: 560px) {
-  .app-footer { padding-inline: 16px; }
+
 }
 </style>

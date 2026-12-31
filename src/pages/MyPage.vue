@@ -445,8 +445,8 @@ const companionName = computed(() => travelCode.value
           </div>
           <div class="actions">
             <button @click="openProfileEdit">프로필 수정</button>
-            <button @click="shareProfile">공유하기</button>
-            <RouterLink to="/settings" aria-label="환경 설정"><span class="material-symbols-rounded">settings</span></RouterLink>
+            <button class="glass" aria-label="공유하기" title="공유하기" @click="shareProfile"><span class="material-symbols-rounded" aria-hidden="true">ios_share</span></button>
+            <RouterLink class="glass" to="/settings" title="환경 설정" aria-label="환경 설정"><span class="material-symbols-rounded">settings</span></RouterLink>
           </div>
           <nav aria-label="나의 활동">
             <button v-for="stat in profileStats" :key="stat.label" @click="onStatClick(stat.label)">
