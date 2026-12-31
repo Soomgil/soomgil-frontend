@@ -63,11 +63,7 @@ async function handleReset() {
 <template>
   <main class="guest reset">
       <section class="ticket">
-        <div class="illustration">
-          <small>WELCOME BACK</small>
-          <h1>{{ tr('다시 여행을 이어가세요', 'Continue your journey') }}</h1>
-          <p>{{ tr('이메일로 본인 확인을 마치면 새 비밀번호를 설정할 수 있어요.', 'Verify your email to set a new password.') }}</p>
-        </div>
+        <img class="travel-print" src="@/assets/backgrounds/arrival-reset.jpg" alt="">
         <form class="guest-form" aria-label="비밀번호 재설정" @submit.prevent="step === 'request' ? handleRequest() : handleReset()">
           <button class="auth-back-to-login" type="button" @click="router.push('/login')">
             <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
@@ -75,9 +71,9 @@ async function handleReset() {
           </button>
 
           <div class="reset-progress" aria-label="비밀번호 재설정 진행 단계">
-            <span :class="{ active: step === 'request' }">1</span>
+            <span :class="{ active: step === 'request' }">1 · {{ tr('메일 요청', 'Email') }}</span>
             <i aria-hidden="true"></i>
-            <span :class="{ active: step === 'confirm' }">2</span>
+            <span :class="{ active: step === 'confirm' }">2 · {{ tr('새 비밀번호', 'New password') }}</span>
           </div>
 
           <div class="auth-form-head">
@@ -144,20 +140,14 @@ async function handleReset() {
 
 <style scoped src="@/styles/guest.css"></style>
 <style scoped>
-.reset{--sky:#e7faf4;--paper:#cef5e5;--accent:#116857}
-.reset .illustration{min-height:min(56vw,610px)}
-.reset .illustration:before{background-image:url('@/assets/backgrounds/reset-passport.webp');background-size:100% auto}
 .reset-password-visibility{display:grid;place-items:center;color:#425676;width:36px;height:36px;flex:none}
 .reset-password-hint,.reset-request-again{font-size:13px;color:#456481}
 .reset-request-again{font-weight:750}
 .reset-password-hint.invalid{color:#be344f}
-@media(max-width:840px){
-.reset .illustration{background-image:none;min-height:130px}
-.reset .illustration:before{background:url('@/assets/backgrounds/reset-passport.webp') center 64%/100% auto no-repeat}
-}
-.reset-progress { display:flex; align-items:center; width:92px; gap:8px; }
-.reset-progress span { display:grid; width:24px; height:24px; place-items:center; border:1px solid #d4e1ea; border-radius:50%; color:#8296a6; background:#f5f9fc; font-size:11px; font-weight:800; }
-.reset-progress span.active { border-color:#75a4c5; color:#fff; background:#487db5; }
+.reset-progress { display:flex; align-items:center; width:min(100%,260px); gap:8px; }
+.reset-progress span { display:grid; padding:6px 10px; place-items:center; border:1px solid #d4e1ea; border-radius:18px; color:#51677a; background:#f5f9fc; font-size:13px; font-weight:650; }
+.reset-progress span.active { border-color:#75a4c5; color:#fff; background:var(--album-ink); }
 .reset-progress i { flex:1; height:1px; background:#dbe6ed; }
-.reset-request-message { display:flex; align-items:flex-start; gap:8px; margin:0; padding:11px 13px; border:1px solid #cfe2ef; border-radius:12px; color:#416b88; background:#f1f8fc; font-size:12px; line-height:1.55; }
+.reset-request-message { display:flex; align-items:flex-start; gap:8px; margin:0; padding:11px 13px; border:1px solid #cfe2ef; border-radius:12px; color:#416b88; background:#f1f8fc; font-size:14px; line-height:1.55; }
 </style>
+<style scoped src="@/styles/arrival.css"></style>

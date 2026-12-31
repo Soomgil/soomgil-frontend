@@ -36,7 +36,7 @@ onMounted(async () => {
   }
   if (!code || !state) {
     status.value = 'error'
-    errorMessage.value = tr('authorization code 또는 state가 없습니다.', 'The authorization code or state is missing.')
+    errorMessage.value = tr('로그인 정보를 확인할 수 없어요. 로그인 화면에서 다시 시도해 주세요.', 'Please return to the login page and try again.')
     return
   }
 
@@ -55,21 +55,21 @@ onMounted(async () => {
 
 <template>
   <div class="app-shell">
-    <main class="auth-page auth-modern-page">
-      <section class="auth-card auth-modern-card" style="grid-template-columns: 1fr;">
-        <div class="auth-form auth-modern-form">
+    <main class="arrival-page">
+      <section class="arrival-card">
+        <img class="travel-print" src="@/assets/backgrounds/arrival-oauth.jpg" alt="">
+        <div class="arrival-form">
           <!-- 처리 중 -->
           <div v-if="status === 'processing'" class="oauth-callback-state">
             <div class="oauth-spinner" :aria-label="tr('로그인 처리 중', 'Processing login')"></div>
-            <h2>{{ tr('로그인 처리 중...', 'Processing login...') }}</h2>
+            <h1>{{ tr('로그인 처리 중...', 'Processing login...') }}</h1>
             <p class="small muted">{{ tr('잠시만 기다려주세요.', 'Please wait a moment.') }}</p>
           </div>
 
           <!-- 실패 -->
           <div v-else class="oauth-callback-state">
-            <span class="material-symbols-rounded oauth-error-icon" aria-hidden="true">error</span>
-            <h2>{{ tr('로그인 실패', 'Login failed') }}</h2>
-            <p class="small" style="color: var(--rose); margin-bottom: 16px;">{{ errorMessage }}</p>
+            <h1>{{ tr('로그인 실패', 'Login failed') }}</h1>
+            <p class="small" style="color:#9a3548; margin-bottom:16px; font-size:15px; line-height:1.6; word-break:keep-all;">{{ errorMessage }}</p>
             <button class="btn primary auth-main-action" type="button" @click="router.push('/login')">
               <span class="material-symbols-rounded">login</span>{{ tr('로그인 페이지로', 'Go to login') }}
             </button>
@@ -83,14 +83,9 @@ onMounted(async () => {
 <style scoped>
 .oauth-callback-state {
   text-align: center;
-  padding: 24px 0;
+  padding: 0;
 }
-.oauth-callback-state h2 {
-  font-size: 20px;
-  font-weight: 800;
-  color: var(--ink);
-  margin: 16px 0 8px;
-}
+
 .oauth-spinner {
   width: 36px;
   height: 36px;
@@ -103,8 +98,6 @@ onMounted(async () => {
 @keyframes oauth-spin {
   to { transform: rotate(360deg); }
 }
-.oauth-error-icon {
-  font-size: 48px;
-  color: var(--rose);
-}
+
 </style>
+<style scoped src="@/styles/arrival.css"></style>

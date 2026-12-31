@@ -52,7 +52,6 @@ async function handleOAuthLogin(provider: 'kakao' | 'google') {
   <main class="guest login">
       <section class="ticket">
         <div class="illustration">
-          <small>{{ t('login.eyebrow') }}</small>
           <h1>{{ t('login.hero') }}</h1>
           <p>{{ t('login.heroDesc') }}</p>
         </div>

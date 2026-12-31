@@ -114,20 +114,13 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell">
-    <main class="auth-page auth-modern-page">
-      <section class="auth-card auth-modern-card email-verification-card">
-        <aside class="auth-visual-panel email-verification-visual" aria-hidden="true">
-          <div class="email-verification-visual__wash"></div>
-          <div class="auth-visual-content email-verification-visual__content">
-            <p class="eyebrow">WELCOME TO SOOMGIL</p>
-            <h1>{{ tr('여행을 시작하기 전,\n마지막 한 걸음', 'One last step\nbefore your journey') }}</h1>
-            <p>{{ tr('이메일 인증으로 소중한 여행 기록과 계정을 안전하게 지켜드려요.', 'Email verification helps keep your account and travel memories safe.') }}</p>
-          </div>
-        </aside>
+    <main class="arrival-page">
+      <section class="arrival-card email-verification-card">
+        <img class="travel-print" src="@/assets/backgrounds/arrival-verify.jpg" alt="">
 
-        <form class="auth-form auth-modern-form email-verification-form" :aria-label="tr('이메일 인증', 'Email verification')" @submit.prevent="handleVerify">
+        <form class="arrival-form email-verification-form" :aria-label="tr('이메일 인증', 'Email verification')" @submit.prevent="handleVerify">
           <div v-if="verificationSucceeded" class="oauth-callback-state" role="status">
-            <h2>{{ tr('이메일 인증이 완료됐어요', 'Email verified') }}</h2>
+            <h1>{{ tr('이메일 인증이 완료됐어요', 'Email verified') }}</h1>
             <p class="email-verification-description">{{ tr('계정이 활성화되었습니다. 이제 가입한 이메일로 로그인하고 첫 여행을 만들어보세요.', 'Your account is active. Log in and start planning your first journey.') }}</p>
             <button data-testid="go-login" class="btn primary auth-main-action" type="button" @click="goToLogin">
               {{ tr('로그인하기', 'Log in') }}
@@ -137,7 +130,7 @@ onUnmounted(() => {
           <template v-else>
           <div class="auth-form-head">
             <p class="email-verification-kicker">CHECK YOUR INBOX</p>
-            <h2>{{ submitting ? tr('이메일 인증 중…', 'Verifying email…') : tr('인증 메일을 확인해주세요', 'Check your verification email') }}</h2>
+            <h1>{{ submitting ? tr('이메일 인증 중…', 'Verifying email…') : tr('인증 메일을 확인해주세요', 'Check your verification email') }}</h1>
             <p v-if="token">{{ tr('인증 링크를 확인하고 있습니다. 잠시만 기다려주세요.', 'Checking the verification link. Please wait.') }}</p>
             <p v-else>{{ tr('메일에 있는 인증 버튼을 누르면 가입이 완료됩니다.', 'Select the verification button in the email to finish signing up.') }}</p>
           </div>
@@ -187,43 +180,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.email-verification-card {
-  grid-template-columns: minmax(300px, .82fr) minmax(420px, 1.18fr);
-  overflow: hidden;
-}
-
-.email-verification-visual {
-  position: relative;
-  overflow: hidden;
-  background:
-    linear-gradient(180deg, rgb(31 64 91 / 10%), rgb(20 47 70 / 78%)),
-    url('/images/랜딩페이지/jeju.png') center / cover;
-}
-
-.email-verification-visual__wash {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(145deg, rgb(83 145 184 / 12%), rgb(10 34 51 / 18%));
-}
-
-.email-verification-visual__content {
-  position: relative;
-  z-index: 1;
-  justify-content: flex-end;
-}
-
-.email-verification-visual__content h1 {
-  white-space: pre-line;
-}
-
-.email-verification-form {
-  gap: 16px;
-}
-
 .email-verification-kicker {
   margin: 0 0 8px !important;
-  color: #6f96b2 !important;
-  font-size: 10px !important;
+  color: #506d82 !important;
+  font-size: 12px !important;
   font-weight: 800;
   letter-spacing: .14em;
 }
@@ -325,31 +285,11 @@ onUnmounted(() => {
   text-align: center;
 }
 
-.oauth-callback-state h2 {
-  margin: 0 0 10px;
-  color: #35465a;
-  font-family: inherit;
-  font-size: 30px;
-}
 
-@media (max-width: 900px) {
-  .email-verification-card {
-    grid-template-columns: 1fr;
-  }
 
-  .email-verification-visual {
-    display: none;
-  }
-}
-
-@media (max-width: 560px) {
-  .email-verification-form {
-    justify-content: center;
-  }
-
-  .email-verification-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-}
+.email-verification-form .verification-note { color:var(--text-secondary); font-size:14px; line-height:1.65; word-break:keep-all }
+.email-verification-form .email-resend-button,.email-verification-form .email-login-link,.verification-token-fallback summary { min-height:44px; font-size:14px; color:var(--album-ink) }
+.verification-token-fallback summary { line-height:36px }
+.email-verification-form .email-verification-actions { margin-top:0; gap:6px }
 </style>
+<style scoped src="@/styles/arrival.css"></style>

@@ -105,7 +105,6 @@ async function handleRegister() {
   <main class="guest register">
       <section class="ticket">
         <div class="illustration">
-          <small>{{ t('register.eyebrow') }}</small>
           <h1>{{ t('register.hero') }}</h1>
           <p>{{ t('register.heroDesc') }}</p>
         </div>
