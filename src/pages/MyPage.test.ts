@@ -149,7 +149,7 @@ describe('MyPage super likes', () => {
     const wrapper = mountPage()
     await flushPromises()
 
-    const shareButton = wrapper.findAll('button').find((button) => button.text().includes('공유하기'))
+    const shareButton = wrapper.findAll('button').find((button) => button.attributes('aria-label') === '공유하기')
     expect(shareButton).toBeDefined()
     await shareButton!.trigger('click')
     await flushPromises()

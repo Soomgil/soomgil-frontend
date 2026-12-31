@@ -443,7 +443,7 @@
   box-shadow: 0 3px 7px #2069d938;
 }
 .map-tools-viewport .map-tools .tool-btn:focus-visible { outline: 2px solid var(--action-blue); outline-offset: 1px; }
-.map-tools-viewport .tool-btn .tool-tip { background: #193655; border-radius: 9px; font-size: 12px; }
+.map-tools-viewport .tool-btn .tool-tip { background: #193655; border-radius: 9px; font-size: 13px; }
 .map-tools-viewport .tool-btn .tool-tip::after { border-top-color: #193655; }
 .map-tools-viewport .tool-btn:focus-visible .tool-tip { opacity: 1; transform: translateX(-50%); }
 @media (min-width: 1024px) {
@@ -500,7 +500,7 @@
     min-width:0;
   }
   .map-tools-viewport .map-tools .tool-divider { display:none }
-  .map-tools-viewport .map-tools .tool-btn { width:100%; height:40px }
+  .map-tools-viewport .map-tools .tool-btn { width:100%; height:44px }
 }
 @media (max-width: 1023px) {
   .map-shell .trip-map-actions { top: 62px; max-width: calc(100% - 96px); flex-wrap: wrap; justify-content: flex-end; }
@@ -1209,4 +1209,9 @@
 .place-toolbar .detailbar-close { flex:none }
 @media (max-height:680px) {
   #route-utility-sidebar .workspace-heading { padding-block:8px }
+}
+
+@media(max-width:767px) {
+  .map-shell .trip-map-actions :is(.nearby-toggle,.map-theme-button,.trip-vote-button,.trip-settings-button) { min-height:44px }
+  .map-shell .map-tools-viewport { margin-bottom:env(safe-area-inset-bottom,0px) }
 }

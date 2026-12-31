@@ -13,6 +13,11 @@ import { useLocale } from '@/i18n'
 
 const { t } = useLocale()
 const route = useRoute()
+const enteringService = ref(false)
+const entryRoutes = new Set(['/', '/login', '/register', '/onboarding/preferences'])
+watch(() => route.path, (to, from) => {
+  enteringService.value = entryRoutes.has(from) && !entryRoutes.has(to) && !route.meta.hideLayout
+})
 const farewell = ref(false)
 let farewellTimer: ReturnType<typeof setTimeout> | undefined
 function dismissFarewell() {
@@ -47,7 +52,7 @@ watch(
 </script>
 
 <template>
- <div class="app-layout" :data-page="route.name">
+ <div class="app-layout" :class="{ 'service-entry': enteringService }" :data-page="route.name">
   <AppHeader @logged-out="showFarewell" v-show="!route.meta.hideLayout && route.path !== '/' && !isPreferenceOnboarding" />
   <OnboardingHeader v-if="isPreferenceOnboarding" />
   <RouterView />
@@ -78,33 +83,73 @@ watch(
 body:has(> #app) { padding-top:0; }
 .app-layout { position:relative; isolation:isolate; display:flow-root; min-height:100svh; background:white; --header-tint:#ecf6ff; --header-accent:#1766ae }
 .app-layout[data-page=Settings] { --header-tint:#e6f5ff; --header-accent:#14648f }
-.app-layout[data-page=Search] { --header-tint:#c3f1f6; --header-accent:#086776 }
-.app-layout[data-page=Home] { --header-tint:#f3f9ff; --header-accent:#1766ae }
-.app-layout[data-page=Swipe] { --header-tint:#f3faf6; --header-accent:#286947 }
-.app-layout[data-page=Community] { --header-tint:#f4f7fc; --header-accent:#425b99 }
-.app-layout[data-page=MyTrips] { --header-tint:#fcf8f3; --header-accent:#85512b }
-.app-layout[data-page=Login] { --header-tint:#d9efff }
-.app-layout[data-page=Register] { --header-tint:#e3dbff }
-.app-layout[data-page=ResetPassword] { --header-tint:#cef5e5 }
-.app-layout:has([data-mypage-hero][data-type=DEFAULT]) { --header-tint:#e7dffd; --header-accent:#67469c }
-.app-layout:has([data-mypage-hero][data-type=REST]) { --header-tint:#e0f0ff; --header-accent:#216499 }
-.app-layout:has([data-mypage-hero][data-type=SNAP]) { --header-tint:#ffebdc; --header-accent:#944625 }
-.app-layout:has([data-mypage-hero][data-type=TREK]) { --header-tint:#e9f7e0; --header-accent:#42662c }
-.app-layout:has([data-mypage-hero][data-type=BITE]) { --header-tint:#ffe8ea; --header-accent:#9d425a }
+.app-layout[data-page=Home] { --header-tint:#edf3f8; --header-accent:#245577 }
+.app-layout[data-page=MyTrips] { --cover-paper:#efdecd; --header-accent:#70472e }
+.app-layout[data-page=Swipe] { --cover-paper:#e1e6d4; --header-accent:#345744 }
+.app-layout[data-page=Community] { --cover-paper:#dae5ed; --header-accent:#284d69 }
+.app-layout[data-page=Search] { --cover-paper:#dde7ec; --header-accent:#305761 }
+.app-layout:has(.album-cover) { --header-tint:color-mix(in srgb,var(--cover-paper) 42%,white) }
+.app-layout[data-page=Login] { --header-tint:#f1e7dd }
+.app-layout[data-page=Register] { --header-tint:#e5edf1 }
+.app-layout[data-page=ResetPassword] { --header-tint:#e4eeef }
+.app-layout:has([data-mypage-hero][data-type=DEFAULT]) { --profile-header:#f1eff5; --header-tint:#e7dffd; --header-accent:#67469c }
+.app-layout:has([data-mypage-hero][data-type=REST]) { --profile-header:#edf2f4; --header-tint:#e0f0ff; --header-accent:#216499 }
+.app-layout:has([data-mypage-hero][data-type=SNAP]) { --profile-header:#f7f0ea; --header-tint:#ffebdc; --header-accent:#944625 }
+.app-layout:has([data-mypage-hero][data-type=TREK]) { --profile-header:#ebf0ed; --header-tint:#e9f7e0; --header-accent:#42662c }
+.app-layout:has([data-mypage-hero][data-type=BITE]) { --profile-header:#f5efea; --header-tint:#ffe8ea; --header-accent:#9d425a }
 .app-layout > .topbar.paper-header {
+  --nav-ink:var(--header-accent,#245577);
   position:sticky; top:0;
-  background:linear-gradient(115deg,#ffffffdb,color-mix(in srgb,var(--header-tint) 55%,#ffffffcc),#ffffffd9);
-  backdrop-filter:blur(18px) saturate(115%);
-  border-bottom-color:color-mix(in srgb,var(--header-tint) 75%,white);
-}
-.app-layout:is([data-page=Home],[data-page=Swipe],[data-page=Community],[data-page=MyTrips],[data-page=MyPage],[data-page=UserProfile]) > .topbar.paper-header {
-  background:var(--header-tint);
-  transition:background-color .25s ease;
-}
-.app-layout:is([data-page=Home],[data-page=Swipe],[data-page=Community],[data-page=MyTrips],[data-page=MyPage],[data-page=UserProfile]) > .topbar.paper-header.header-scrolled { background:#fff }
-.app-layout > .paper-header .nav .nav-indicator {
   background:color-mix(in srgb,var(--header-tint) 72%,white);
-  border-color:color-mix(in srgb,var(--header-tint) 88%,#7c899f);
+  border-bottom:1px solid color-mix(in srgb,var(--nav-ink) 14%,white);
+  box-shadow:none;
 }
-.app-layout > .service-footer { margin-top: clamp(72px, 8vw, 112px); }
+.app-layout > .topbar.paper-header:not(.route-workspace-header) {
+  padding-inline:calc((100% - var(--page-width)) / 2);
+}
+.app-layout:has([data-mypage-hero]) > .topbar.paper-header {
+  background-color:var(--profile-header, #f1eff5);
+  background-image:linear-gradient(to bottom, rgb(255 255 255 / 72%), transparent);
+  border-bottom-color:color-mix(in srgb,var(--profile-header, #f1eff5) 92%,#344653);
+}
+.app-layout > .paper-header .nav a { color:#495661 }
+@media(max-width:840px) {
+  .app-layout:is([data-page=Login],[data-page=Register],[data-page=ResetPassword],[data-page=VerifyEmail],[data-page=OAuthCallback]) > .topbar.paper-header {
+    min-height:64px;
+    padding-block:10px;
+  }
+  .app-layout:is([data-page=Login],[data-page=Register],[data-page=ResetPassword],[data-page=VerifyEmail],[data-page=OAuthCallback]) > .paper-header .nav,
+  .app-layout[data-page=Login] > .paper-header .header-actions > .btn.ghost,
+  .app-layout[data-page=Register] > .paper-header .header-actions > .btn.primary { display:none }
+}
+.app-layout > .paper-header .nav a:is(.active,:hover,:focus-visible) { color:var(--nav-ink) }
+@media(prefers-reduced-motion:no-preference) {
+  .app-layout > .topbar.paper-header { transition:background-color .36s ease,border-color .36s ease }
+}
+.app-layout > .paper-header .header-actions .inbox-trigger { color:#293f4e; background:transparent }
+.app-layout > .paper-header .header-actions .inbox-trigger:hover { background:#f2f5f7 }
+.app-layout > .paper-header .nav .nav-indicator {
+  background:color-mix(in srgb,var(--nav-ink) 18%,var(--header-tint));
+  border:1px solid color-mix(in srgb,var(--nav-ink) 12%,transparent);
+  border-radius:999px; box-shadow:none;
+}
+.app-layout > .paper-header .nav a {
+  position:relative; z-index:1; border-radius:999px;
+}
+.app-layout > .paper-header .nav a.active {
+  background:transparent;
+  font-weight:700;
+}
+.app-layout > .paper-header .nav a:focus-visible {
+  outline:2px solid var(--nav-ink); outline-offset:-2px;
+}
+.app-layout > .service-footer { margin-top:var(--footer-space); }
+@media(prefers-reduced-motion:no-preference) {
+  .service-entry { animation:service-develop .55s ease-out }
+  @keyframes service-develop { from { opacity:.3 } to { opacity:1 } }
+}
+
+@media(max-width:360px) {
+  .app-layout:is([data-page=ResetPassword],[data-page=VerifyEmail],[data-page=OAuthCallback],[data-page=NotFound]) > .paper-header .header-actions > .btn.primary { display:none }
+}
 </style>

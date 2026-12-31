@@ -28,10 +28,8 @@ vi.mock('@/composables/useToast', () => ({ useToast: () => mocks.toast }))
 vi.mock('@/stores/auth.store', () => ({ useAuthStore: () => ({ user: null }) }))
 
 import CommunityPage from './CommunityPage.vue'
-import StoriesPage from './StoriesPage.vue'
 vi.mock('@/api/http', () => ({ default: { get: async () => ({ data: await mocks.tripApi.getTrips() }) } }))
 import StoryWriteModal from '@/components/community/StoryWriteModal.vue'
-import StoryWritePage from './StoryWritePage.vue'
 
 const page = {
   items: [{
@@ -77,11 +75,8 @@ describe('커뮤니티 API 화면 연동', () => {
     mocks.communityApi.unlikePost.mockResolvedValue({ postId: 'post-1', liked: false, likeCount: 3 })
   })
 
-  it.each([
-    ['CommunityPage', CommunityPage],
-    ['StoriesPage', StoriesPage],
-  ])('%s가 실제 목록 client 응답을 렌더링한다', async (_name, component) => {
-    const wrapper = mount(component, { global: { stubs } })
+  it('renders community posts from the API', async () => {
+    const wrapper = mount(CommunityPage, { global: { stubs } })
     await flushPromises()
 
     expect(mocks.communityApi.getPosts).toHaveBeenCalledWith({ page: 0, size: 100 })
@@ -180,33 +175,4 @@ describe('커뮤니티 API 화면 연동', () => {
     } finally { wrapper.unmount() }
   })
 
-  it('작성 화면에 더미 본문을 채우지 않고 직접 올린 사진으로 게시물을 등록한다', async () => {
-    const wrapper = mount(StoryWritePage, { global: { stubs } })
-    await flushPromises()
-
-    expect((wrapper.get('#story-title').element as HTMLInputElement).value).toBe('')
-    expect((wrapper.get('#story-content').element as HTMLTextAreaElement).value).toBe('')
-
-    await wrapper.get('#story-title').setValue('서울의 하루')
-    await wrapper.get('#story-content').setValue('골목을 천천히 걸었다.')
-    await wrapper.get('#story-tags').setValue('#서울 #골목')
-    await wrapper.get('#story-trip-select').setValue('trip-1')
-    await flushPromises()
-    expect(mocks.mediaApi.getRecordPhotos).not.toHaveBeenCalled()
-    const file = new File(['photo'], 'trip.jpg', { type: 'image/jpeg' })
-    mocks.mediaApi.uploadFile.mockResolvedValue({ id: 'media-1', servingUrl: 'https://cdn.example/photo.jpg' })
-    const input = wrapper.get('input[type="file"]')
-    Object.defineProperty(input.element, 'files', { value: [file] })
-    await input.trigger('change')
-    await flushPromises()
-    expect(mocks.mediaApi.uploadFile).toHaveBeenCalledWith(file, 'COMMUNITY_POST')
-    await wrapper.findAll('button').find((button) => button.text().includes('게시하기'))!.trigger('click')
-    await flushPromises()
-
-    expect(mocks.communityApi.createPost).toHaveBeenCalledWith(expect.objectContaining({
-      sourceTripId: 'trip-1', baseVersion: 7, title: '서울의 하루',
-      mediaFileIds: ['media-1'], coverMediaFileId: 'media-1', hashtags: ['서울', '골목'],
-    }))
-    expect(mocks.push).toHaveBeenCalledWith('/community')
-  })
 })

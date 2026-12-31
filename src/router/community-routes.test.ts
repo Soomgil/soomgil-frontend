@@ -16,13 +16,11 @@ describe('기존 여행기 커뮤니티 라우트', () => {
     expect(route?.components?.default?.toString()).toContain('CommunityPage.vue')
   })
 
-  it('여행기 목록과 작성 화면으로 직접 이동할 수 있다', () => {
-    for (const path of ['/community/stories', '/community/story-write']) {
-      const route = router.getRoutes().find((item) => item.path === path)
-      expect(route?.redirect).toBeUndefined()
-      expect(route?.components?.default).toBeDefined()
+  it('removes standalone stories and journey preview routes', () => {
+    for (const path of ['/community/stories', '/community/story-write', '/preview/journey']) {
+      expect(router.resolve(path).name).toBe('NotFound')
     }
-    expect(router.resolve('/community/story-write').meta.requiresAuth).toBe(true)
+    expect(router.resolve('/preview/mbti').matched[0]?.redirect).toEqual({ name: 'Landing' })
   })
 
   it('스레드 화면은 더 이상 등록하지 않는다', () => {

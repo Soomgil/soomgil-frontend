@@ -99,23 +99,32 @@ async function openCreateModalFromRoute() {
 
 const filters: { label: string; value: TripFilter }[] = [
   { label: '전체', value: 'all' },
-  { label: '진행 중', value: 'upcoming' },
+  { label: '예정·진행 중', value: 'upcoming' },
   { label: '지난 여행', value: 'past' },
   { label: '미정', value: 'undecided' },
 ]
 
+function calendarDay(date: Date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+}
+
+function daysUntil(date: string) {
+  return Date.parse(date.slice(0, 10)) / 86400000 - calendarDay(new Date())
+}
+
 function isAutoArchived(trip: TripSummary): boolean {
   if (trip.status !== 'ACTIVE') return false
   if (!trip.endDate) return false
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const end = new Date(trip.endDate)
-  end.setHours(0, 0, 0, 0)
-  return end < today
+  return daysUntil(trip.endDate) < 0
 }
 
 function effectiveStatus(trip: TripSummary): TripSummary['status'] {
   return isAutoArchived(trip) ? 'ARCHIVED' : trip.status
+}
+
+function tripRank(trip: TripSummary) {
+  if (effectiveStatus(trip) !== 'ACTIVE') return 2
+  return trip.startDate && trip.endDate ? 0 : 1
 }
 
 const filteredTrips = computed(() => {
@@ -134,6 +143,8 @@ const filteredTrips = computed(() => {
       trip.displayDestination?.toLowerCase().includes(query)
 
     return matchesStatus && matchesQuery
+  }).sort((a, b) => {
+    return tripRank(a) - tripRank(b) || (tripRank(a) === 0 ? a.startDate!.localeCompare(b.startDate!) : 0)
   })
 })
 
@@ -161,20 +172,11 @@ watch(() => paginatedTrips.value.map(trip => trip.id), async (ids) => {
 
 const emptyMessage = computed(() => {
   if (searchQuery.value.trim()) return '검색 조건에 맞는 여행이 없습니다.'
-  if (activeFilter.value === 'upcoming') return '진행 중인 여행이 없습니다.'
+  if (activeFilter.value === 'upcoming') return '예정되거나 진행 중인 여행이 없습니다.'
   if (activeFilter.value === 'past') return '지난 여행이 없습니다.'
   if (activeFilter.value === 'undecided') return '일정이 미정인 여행이 없습니다.'
-  return '아직 만든 여행이 없습니다.'
+  return '아직 만든 여행이 없습니다. 새 여행을 만들고 함께 떠날 일정을 짜보세요.'
 })
-
-function statusLabel(trip: TripSummary) {
-  const status = effectiveStatus(trip)
-  if (status === 'ARCHIVED') return '지난 여행'
-  if (!trip.startDate || !trip.endDate) return '미정'
-  if (status === 'DELETED') return '삭제됨'
-  if (!trip.startDate || !trip.endDate) return '미정'
-  return '진행 중'
-}
 
 function goTripDetail(tripId: string) {
   router.push({ name: 'Route', params: { tripId } })
@@ -190,7 +192,8 @@ function getTripStatus(trip: TripSummary): string {
   if (status === 'ARCHIVED') return '지난 여행'
   if (status === 'DELETED') return '삭제됨'
   if (!trip.startDate || !trip.endDate) return '미정'
-  return '진행 중'
+  const days = daysUntil(trip.startDate)
+  return days > 0 ? 'D-' + days : days === 0 ? 'D-Day' : '진행 중'
 }
 
 function getDestinationLabel(trip: TripSummary): string {
@@ -346,23 +349,19 @@ watch(activeFilter, loadTrips)
   <div class="app-shell travel-paper">
 
     <main>
-      <section class="journey-cover editorial-banner" aria-labelledby="journey-title">
-        <img src="@/assets/backgrounds/trips-scene-journal.jpg" alt="" fetchpriority="high" />
-        <div class="journey-intro">
-          <h1 id="journey-title">내 여행</h1>
-          <p>가고 싶은 곳을 모으고, 함께 떠날 일정을 짜보세요.</p>
+      <section class="my-trips-dashboard" aria-labelledby="journey-title">
+        <div class="album-cover album-trips">
+          <div>
+            <h1 id="journey-title">내 여행</h1>
+            <p>함께 떠날 여행을 만들고 일정을 계획해 보세요.</p>
+          </div>
         </div>
-      </section>
-      <section class="my-trips-dashboard">
         <p v-if="intentMessage" class="trip-intent-guide" role="status"><span class="material-symbols-rounded">info</span>{{ intentMessage }}</p>
 
         <div class="trip-dashboard-layout">
           <div class="trip-dashboard-main">
-            <section class="trip-list-section">
+            <section class="trip-list-section" aria-label="여행 목록">
               <div class="trip-list-head">
-                <div>
-                  <h2>여행 목록</h2>
-                </div>
                 <div class="trip-toolbar">
                   <div class="trip-tabs" aria-label="여행 필터">
                     <button

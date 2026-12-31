@@ -307,15 +307,15 @@ async function saveSettings() {
 
 <style scoped>
 .settings-page {
-  --blue:var(--action-blue); --line:#e1eaf3; --muted:#60748c;
-  width:min(800px,92%); margin:0 auto; padding:28px 0 64px;
+  --blue:var(--action-blue); --line:#e1eaf3; --muted:var(--text-secondary);
+  width:min(800px,92%); margin:0 auto; padding:var(--page-space) 0 0;
   color:#162c4a; letter-spacing:-.025em; word-break:keep-all; overflow-wrap:anywhere;
 }
 .settings-page :is(h1,h2,p) { margin:0 }
 .preferences { background:white }
 .pref-heading {
   position:relative; isolation:isolate; overflow:hidden; border-radius:23px;
-  padding:26px 50% 26px 28px; margin-bottom:22px; min-height:158px;
+  padding:26px 50% 26px var(--banner-inset); margin-bottom:var(--page-space); min-height:158px;
   display:flex; flex-direction:column; justify-content:center; background:linear-gradient(105deg,#e6f5ff 28%,#c7ecff 48%);
 }
 .pref-heading::before {
@@ -335,7 +335,7 @@ async function saveSettings() {
 .settings-loading-card { padding:56px; text-align:center }
 .pref-head-title-group,.danger-bullet-item,.visibility-segment-btn { display:flex; align-items:center; gap:6px }
 .bullet-icon,.visibility-segment-btn span:first-child { font-size:16px }
-.settings-cards-group { display:grid; gap:18px; min-width:0 }
+.settings-cards-group { display:grid; gap:var(--toolbar-gap); min-width:0 }
 .pref-panel { padding:22px 26px }
 .pref-head-title-group { gap:9px }
 .pref-head-title-group h2 { font-size:20px; font-weight:800 }
@@ -346,8 +346,8 @@ async function saveSettings() {
 .settings-item__icon-wrap { border-radius:13px; background:#edf6ff; height:40px }
 .settings-item__icon-wrap span { font-size:21px }
 .settings-item__title { font-weight:750; font-size:16px }
-.settings-item__title small { color:#2467aa; background:#edf6ff; border-radius:7px; padding:3px 6px; font-size:11px; white-space:nowrap }
-.settings-item__desc,.settings-actions-status,.settings-danger-row { color:var(--muted); font-size:13px; line-height:1.6 }
+.settings-item__title small { color:#2467aa; background:#edf6ff; border-radius:7px; padding:3px 6px; font-size:12px; white-space:nowrap }
+.settings-item__desc,.settings-actions-status,.settings-danger-row { color:var(--muted); font-size:14px; line-height:1.6 }
 .settings-item__info .settings-item__desc { margin-top:4px }
 .settings-select-wrap,.visibility-segmented-control { display:grid; grid-template-columns:1fr 1fr; padding:4px; gap:3px; background:#eef3f8; border-radius:13px; min-width:184px }
 .settings-language-btn,.visibility-segment-btn { display:flex; align-items:center; justify-content:center; padding:0 9px; min-height:36px; color:#53657b; font-size:14px; border-radius:10px; font-weight:650 }
@@ -373,8 +373,7 @@ async function saveSettings() {
 .settings-page .danger-action-btn { color:#ad3044; background:#ffedf0; border:1px solid #f6cdd4 }
 .settings-page .danger-action-btn:hover:not(:disabled) { background:#ffdee4 }
 @media(max-width:620px) {
-  .settings-page { padding:18px 0 38px }
-  .pref-heading { padding:18px 55% 18px 16px; min-height:132px; margin-bottom:16px }
+  .pref-heading { padding:18px 55% 18px var(--banner-inset); min-height:132px }
   .pref-heading::before { width:54% }
   .pref-heading h1 { font-size:24px }
   .pref-heading p { font-size:13px }

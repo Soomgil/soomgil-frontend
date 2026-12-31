@@ -5,8 +5,17 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: '/preview/travel-pass',
+      redirect: { name: 'Landing' },
+    },
+    {
+      path: '/preview/mbti',
+      redirect: { name: 'Landing' },
+    },
+    {
       path: '/',
       name: 'Landing',
+      meta: { hideLayout: true },
       component: () => import('@/pages/LandingPage.vue'),
     },
     {
@@ -102,17 +111,6 @@ const router = createRouter({
       path: '/community/feed',
       name: 'Feed',
       redirect: { name: 'Community' },
-    },
-    {
-      path: '/community/stories',
-      name: 'Stories',
-      component: () => import('@/pages/StoriesPage.vue'),
-    },
-    {
-      path: '/community/story-write',
-      name: 'StoryWrite',
-      component: () => import('@/pages/StoryWritePage.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/mypage',

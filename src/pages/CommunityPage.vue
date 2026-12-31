@@ -43,7 +43,6 @@ const loadError = ref("");
 const searchQuery = ref("");
 const currentPage = ref(1);
 const sortBy = ref<'latest' | 'likes' | 'comments'>('latest');
-const latestView = ref<"grid" | "list">("grid");
 const brokenStoryImages = ref(new Set<string>());
 function markStoryImageBroken(id: string) { brokenStoryImages.value = new Set(brokenStoryImages.value).add(id); }
 const storyWriteModal = useModal();
@@ -79,7 +78,7 @@ const filteredStories = computed(() => {
 });
 
 const popularStories = computed(() =>
-  [...stories.value].sort((a, b) => b.likes - a.likes).slice(0, 3),
+  [...stories.value].sort((a, b) => b.likes - a.likes).slice(0, 4),
 );
 
 function openPopularStory(id: string) {
@@ -203,16 +202,18 @@ watch(
 <template>
   <AppShell paper>
     <main class="community-paper">
-      <section class="story-hero editorial-banner" aria-labelledby="stories-title">
-        <img class="story-scene" src="@/assets/backgrounds/community-scene-journal.jpg" alt="" fetchpriority="high" />
-        <div class="story-intro">
-          <div class="story-copy">
-            <h1 id="stories-title">{{ tr('여행 이야기', 'Travel stories') }}</h1>
-            <p>{{ tr('다녀온 곳의 추억을 나누고, 다음 여행의 힌트를 찾아보세요.', 'Share your memories and find ideas for your next trip.') }}</p>
+      <section class="section community-page">
+        <div class="album-cover album-stories">
+          <div>
+            <div class="story-title-row">
+              <h1>{{ tr('여행 이야기', 'Travel stories') }}</h1>
+              <button v-if="stories.length && !loadError && !loading" type="button" class="mobile-compose" @click="openWriter">
+                <span class="material-symbols-rounded" aria-hidden="true">edit</span>{{ tr('여행기 쓰기', 'Write a story') }}
+              </button>
+            </div>
+            <p>{{ tr('다른 여행자의 기록을 읽고 내 이야기도 들려주세요.', 'Read other travelers’ stories and share your own.') }}</p>
           </div>
         </div>
-      </section>
-      <section class="section community-page">
         <LoadingState v-if="loading" />
         <ErrorState v-else-if="loadError" :message="loadError" @retry="loadPosts" />
         <EmptyState
@@ -234,7 +235,14 @@ watch(
               <div class="latest-stories-title">
                 <h2>{{ tr('여행기 둘러보기', 'Explore stories') }}</h2>
               </div>
-              <div class="story-results">
+            </div>
+            <div class="story-toolbar">
+              <div v-if="topics.length" class="story-topics" role="group" aria-label="여행기 태그">
+                <button type="button" :aria-pressed="!topic" @click="topic = ''">{{ tr('전체', 'All') }}</button>
+                <button v-for="tag in topics" :key="tag" type="button" :aria-pressed="topic === tag"
+                  @click="topic = topic === tag ? '' : tag" data-no-translate>#{{ tag }}</button>
+              </div>
+              <div class="story-search-controls">
                 <label class="story-sort">
                   <span class="material-symbols-rounded" aria-hidden="true">sort</span>
                   <select v-model="sortBy" aria-label="여행기 정렬">
@@ -244,19 +252,6 @@ watch(
                   </select>
                   <span class="material-symbols-rounded" aria-hidden="true">expand_more</span>
                 </label>
-                <div class="story-view-toggle" role="group" aria-label="최근 게시물 보기 방식">
-                  <button type="button" aria-label="그리드 보기" :aria-pressed="latestView === 'grid'" @click="latestView = 'grid'"><span class="material-symbols-rounded" aria-hidden="true">grid_view</span><span>그리드</span></button>
-                  <button type="button" aria-label="리스트 보기" :aria-pressed="latestView === 'list'" @click="latestView = 'list'"><span class="material-symbols-rounded" aria-hidden="true">view_agenda</span><span>리스트</span></button>
-                </div>
-              </div>
-            </div>
-            <div class="story-toolbar">
-              <div v-if="topics.length" class="story-topics" role="group" aria-label="여행기 태그">
-                <button type="button" :aria-pressed="!topic" @click="topic = ''">{{ tr('전체', 'All') }}</button>
-                <button v-for="tag in topics" :key="tag" type="button" :aria-pressed="topic === tag"
-                  @click="topic = topic === tag ? '' : tag" data-no-translate>#{{ tag }}</button>
-              </div>
-              <div class="story-search-controls">
                 <button type="button" class="story-compose" @click="openWriter">
                   <span class="material-symbols-rounded" aria-hidden="true">edit</span>
                   {{ tr('여행기 쓰기', 'Write a story') }}
@@ -277,7 +272,7 @@ watch(
               {{ tr('조건에 맞는 여행기가 없어요.', 'No matching stories.') }}
               <button type="button" @click="topic = ''; searchQuery = ''">{{ tr('모든 여행기 보기', 'Show all stories') }}</button>
             </div>
-            <div class="story-card-grid" :class="{ 'story-card-grid--list': latestView === 'list' }" :data-view="latestView" data-stories-list>
+            <div class="story-card-grid" data-stories-list>
               <article
                 v-for="story in pagedStories"
                 :key="story.id"
@@ -1289,12 +1284,6 @@ watch(
 @media(prefers-reduced-motion:reduce) { .community-paper .polaroid-card { transition: none; } }
 
 /* 최근 여행기: 사진을 담은 흰 종이 카드와 빠르게 훑는 목록 보기 */
-.story-view-toggle { display:flex; gap:3px; padding:4px; border:1px solid #dfeaf5; border-radius:13px; background:#f0f6fc; flex-shrink:0; }
-.story-view-toggle button { display:flex; align-items:center; justify-content:center; gap:5px; min-height:34px; padding:6px 10px; border:1px solid transparent; border-radius:9px; background:transparent; color:#71869a; font-size:11px; font-weight:650; cursor:pointer; transition:background .18s, color .18s; }
-.story-view-toggle button[aria-pressed=true] { background:#fff; color:#427ead; border-color:#e3edf6; box-shadow:0 2px 6px #35465a0a; }
-.story-view-toggle button:hover { color:#427ead; }
-.story-view-toggle button:focus-visible { outline:2px solid #427ead; outline-offset:2px; }
-.story-view-toggle .material-symbols-rounded { font-size:17px; }
 .community-paper .latest-stories-tools { flex-wrap:wrap; justify-content:flex-end; }
 .community-paper .story-card-grid { gap:32px 26px; align-items:stretch; padding:6px 3px 12px; }
 .community-paper .story-tile { align-self:stretch; padding:11px 11px 0; border:1px solid #e3eaf0; border-radius:3px; background:white; box-shadow:0 3px 7px #35465a08,0 12px 26px #35465a09; transform:rotate(-.45deg); transition:transform .2s ease,box-shadow .2s ease; }
@@ -1316,34 +1305,15 @@ watch(
 .community-paper .story-tile-author-name .small { display:none; }
 .community-paper .story-tile-footer { order:4; }
 .community-paper .story-tile-like { width:32px; height:32px; top:10px; right:10px; box-shadow:0 2px 8px #35465a14; }
-.community-paper .story-card-grid--list { grid-template-columns:1fr; gap:16px; padding:0; }
-.community-paper .story-card-grid--list .story-tile { display:grid; grid-template-columns:180px minmax(0,1fr); padding:10px; transform:none; border-radius:4px; box-shadow:0 4px 16px #35465a08; }
-.community-paper .story-card-grid--list .story-tile:hover { transform:translateY(-2px); }
-.community-paper .story-card-grid--list .story-tile-image-wrap { width:100%; height:100%; min-height:176px; aspect-ratio:1; }
-.community-paper .story-card-grid--list .story-tile-body { padding:8px 16px; gap:8px; }
-.community-paper .story-card-grid--list .story-tile-title { font-size:19px; }
-.community-paper .story-card-grid--list .story-tile-tags { display:flex; }
-.community-paper .story-card-grid--list .story-tile-author { padding-top:2px; }
-@media(max-width:1000px) { .community-paper .story-card-grid--list { grid-template-columns:1fr; } }
 @media(max-width:600px) {
   .community-paper .latest-stories-tools { justify-content:flex-start; gap:10px; }
-  .community-paper .story-view-toggle { order:2; }
   .community-paper .story-write-pill { order:3; margin-left:auto; }
   .community-paper .community-story-search { order:0; flex:1 0 100%; width:100%; }
   .community-paper .story-card-grid { gap:24px; padding-inline:1px; }
   .community-paper .story-tile,.community-paper .story-tile:nth-child(2n) { transform:none; }
-  .community-paper .story-card-grid--list { gap:12px; }
-  .community-paper .story-card-grid--list .story-tile { grid-template-columns:104px minmax(0,1fr); gap:12px; padding:8px; }
-  .community-paper .story-card-grid--list .story-tile-image-wrap { min-height:138px; aspect-ratio:auto; }
-  .community-paper .story-card-grid--list .story-tile-body { padding:3px 2px 3px 0; gap:8px; }
-  .community-paper .story-card-grid--list .story-tile-title { font-size:15px; }
-  .community-paper .story-card-grid--list .story-tile-summary { display:none; }
-  .community-paper .story-card-grid--list .story-photo-placeholder { font-size:9px; text-align:center; padding:6px; }
-  .community-paper .story-card-grid--list .story-tile-like { top:6px; right:6px; width:28px; height:28px; }
 }
 @media(prefers-reduced-motion:reduce) {
   .community-paper .story-tile,
-  .story-view-toggle button { transition:none; }
   .story-tile-like.heart-animate .reaction-icon { animation:none; }
   .story-tile-like.heart-animate::after { display:none; }
 }
@@ -1362,33 +1332,16 @@ watch(
 .community-paper .story-tile-title { font-size:16px; line-height:1.45; }
 .community-paper .story-tile-summary { -webkit-line-clamp:1; }
 
-.community-paper .story-card-grid--list { grid-template-columns:1fr; max-width:900px; margin-inline:auto; gap:12px; }
-.community-paper .story-card-grid--list .story-tile { grid-template-columns:144px minmax(0,1fr); gap:18px; padding:10px; border-radius:14px; transform:none; }
-.community-paper .story-card-grid--list .story-tile-image-wrap { height:144px; min-height:0; aspect-ratio:1; border-radius:5px; }
-.community-paper .story-card-grid--list .story-tile-body { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto auto 1fr; gap:8px 16px; padding:8px 8px 4px 0; }
-.community-paper .story-card-grid--list .story-tile-title { grid-column:1 / -1; font-size:17px; -webkit-line-clamp:1; }
-.community-paper .story-card-grid--list .story-tile-summary { grid-column:1 / -1; -webkit-line-clamp:2; }
-.community-paper .story-card-grid--list .story-tile-tags { grid-column:1 / -1; min-width:0; }
-.community-paper .story-card-grid--list .story-tile-author { align-self:end; margin:0; padding:0; }
-.community-paper .story-card-grid--list .story-tile-footer { align-self:end; flex-wrap:nowrap; }
-@media(max-width:1100px) { .community-paper .story-card-grid:not(.story-card-grid--list) { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:1100px) { .community-paper .story-card-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media(max-width:760px) {
- .community-paper .story-card-grid:not(.story-card-grid--list) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
- .community-paper .story-card-grid--list .story-tile { grid-template-columns:112px minmax(0,1fr); gap:12px; }
- .community-paper .story-card-grid--list .story-tile-image-wrap { height:126px; }
- .community-paper .story-card-grid--list .story-tile-body { display:flex; padding:2px 0; gap:5px; }
- .community-paper .story-card-grid--list .story-tile-title { font-size:15px; -webkit-line-clamp:2; }
- .community-paper .story-card-grid--list .story-tile-author { align-self:start; margin-top:auto; }
- .community-paper .story-card-grid--list .story-tile-footer { align-self:stretch; }
+ .community-paper .story-card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 }
 @media(max-width:480px) {
- .community-paper .story-card-grid:not(.story-card-grid--list) { gap:14px 10px; }
+ .community-paper .story-card-grid { gap:14px 10px; }
  .community-paper .story-tile { padding:6px 6px 0; }
  .community-paper .story-tile-body { padding:10px 3px; gap:6px; }
  .community-paper .story-tile-title { font-size:14px; }
- .community-paper .story-card-grid:not(.story-card-grid--list) .story-tile-summary { display:none; }
- .community-paper .story-card-grid--list .story-tile { grid-template-columns:96px minmax(0,1fr); padding:8px; gap:10px; }
- .community-paper .story-card-grid--list .story-tile-image-wrap { height:118px; }
+ .community-paper .story-card-grid .story-tile-summary { display:none; }
 }
 </style>
 

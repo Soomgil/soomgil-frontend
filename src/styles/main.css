@@ -7,12 +7,12 @@
 @import "./editorial-banner.css";
 
 /*
- * 버튼 기준: 주요 버튼은 --action-blue 바탕에 모서리 14px(작은 버튼 12px).
+ * 버튼 기준: 주요 버튼은 --action-blue 바탕에 모서리 12px.
  * 알약형(999px)은 검색창 안의 버튼, 필터 칩, 탭에만 쓴다.
  */
 :root {
-  --action-blue: #156ed8;
-  --action-blue-hover: #105ab1;
+  --action-blue: #19364b;
+  --action-blue-hover: #28516a;
   --page-hero-top-space: 56px;
   --page-hero-bottom-space: 48px;
 }
@@ -115,7 +115,7 @@
   border-radius: 0;
   background: transparent;
   color: #647c92;
-  font-family: Inter, 'Pretendard Variable', Pretendard, sans-serif;
+  font-family: var(--album-body);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.4;
@@ -142,7 +142,7 @@
   max-width: 760px;
   margin: 0;
   color: #647c92;
-  font-family: Inter, 'Pretendard Variable', Pretendard, sans-serif;
+  font-family: var(--album-body);
   font-size: 14px !important;
   font-weight: 400;
   line-height: 1.8;

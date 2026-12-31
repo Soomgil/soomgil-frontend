@@ -516,7 +516,7 @@ watch(
               <article v-if="adjacentDragStory" class="feed-drag-preview" aria-hidden="true"
                 :style="{ transform: `translateY(calc(${feedDragY < 0 ? '100%' : '-100%'} + ${feedDragY}px))` }">
                 <div class="story-post-head"><strong>{{ adjacentDragStory.author }}</strong><span>{{ adjacentDragStory.location }}</span></div>
-                <div class="story-post-photo-frame"><img class="story-post-photo-img" :src="adjacentDragStory.image" alt="" /></div>
+                <div v-if="adjacentDragStory.image && adjacentDragStory.image !== FALLBACK_IMAGE" class="story-post-photo-frame"><img class="story-post-photo-img" :src="adjacentDragStory.image" alt="" /></div>
                 <div class="story-body"><h3>{{ adjacentDragStory.title }}</h3><p>{{ adjacentDragStory.summary }}</p></div>
               </article>
               <Transition :name="transitionName" @after-enter="finishFeedTransition">
