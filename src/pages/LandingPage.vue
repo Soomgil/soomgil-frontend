@@ -7,12 +7,12 @@ const test=ref<InstanceType<typeof TravelTest>>()
 
 <template>
   <div class="passport-preview immersive">
-    <FilmIntro><button class="try-quiz" @click="test?.open()">여행 MBTI 검사하기 →</button></FilmIntro>
+    <FilmIntro><button class="try-quiz album-action" @click="test?.open()"><span>여행 MBTI <br>검사하기 →</span></button></FilmIntro>
     <TravelTest ref="test" landing />
   </div>
 </template>
 
 <style scoped>
 .passport-preview{color:#102b4d;background:white;font-size:16px;letter-spacing:-.035em;line-height:1.5;--blue:#146de0}
-.try-quiz{font:inherit;color:inherit;padding:8px;cursor:pointer}
+.try-quiz{--art:url('@/assets/backgrounds/album-quiz.jpg');background:#e0edf6}
 </style>

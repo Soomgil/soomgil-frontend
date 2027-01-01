@@ -14,6 +14,7 @@ it('opens the film album as the guest landing screen', () => {
     global: { stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
   })
   expect(wrapper.find('.film').exists()).toBe(true)
-  expect(wrapper.get('.exit-album').attributes('href')).toBe('/login')
+  expect(wrapper.get('.start-trip').text()).toContain('숨길 시작하기')
+  expect(wrapper.get('.start-trip').attributes('href')).toBe('/login')
   wrapper.unmount()
 })
