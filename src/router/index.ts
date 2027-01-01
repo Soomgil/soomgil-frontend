@@ -143,7 +143,8 @@ const router = createRouter({
     },
   ],
   scrollBehavior(to) {
-    if (to.hash) return { el: to.hash, top: 72, behavior: 'smooth' }
+    if (to.name === 'Landing' && /^#(friend|name)=/.test(to.hash)) return { top: 0 }
+      if (to.hash) return { el: to.hash, top: 72, behavior: 'smooth' }
     return { top: 0 }
   },
 })

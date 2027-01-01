@@ -8,6 +8,7 @@ import AppShell from '@/components/layout/AppShell.vue'
 import { useModal } from '@/composables/useModal'
 import { useAuthStore } from '@/stores/auth.store'
 import TravelCompanion from '@/components/layout/TravelCompanion.vue'
+import { cards } from '@/components/home/travelQuiz'
 import { companionNames, useTravelType } from '@/composables/useTravelType'
 import { userApi } from '@/api/user.api'
 import { mediaApi } from '@/api/media.api'
@@ -32,7 +33,7 @@ const toast = useToast()
 
 // store.user가 있으면 우선
 const displayUser = computed(() => auth.user ?? {} as any)
-const { code: travelCode } = useTravelType()
+const { code: travelCode, quiz: myQuiz } = useTravelType()
 const failedPhotoUrl = ref<string>()
 const profilePhoto = computed(() => {
   const url = auth.user?.profileImageUrl
@@ -421,7 +422,7 @@ function handleUserClick(userId: string) {
   followingModal.close()
   router.push(`/mypage/${userId}`)
 }
-const companionName = computed(() => travelCode.value
+const companionName = computed(() => myQuiz.value ? cards.get(myQuiz.value.mbti+'-'+myQuiz.value.primary)?.name : travelCode.value
   ? companionNames[travelCode.value]
   : '여행 MBTI 미검사')
 </script>

@@ -358,6 +358,7 @@ onMounted(()=>{
           <path d="M1 8h23m-7-6 7 6-7 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </RouterLink>
+      <slot />
     </div>
   </div>
   <div v-if="!ready" class="chapter" aria-live="polite">
@@ -407,7 +408,7 @@ onMounted(()=>{
 .film-frame{width:var(--frame);height:calc(var(--frame)*.77);position:relative;overflow:hidden;margin:0 4px}
 .film-frame span{position:absolute;top:50%;left:50%;translate:-50% -50%;min-width:100%;height:100%}
 .film-frame:not(.landscape) span{height:auto;width:100%}
-.next-actions{display:flex;align-items:center;justify-content:center;margin-top:clamp(18px,3.4vh,34px)}
+.next-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;margin-top:clamp(18px,3.4vh,34px)}
 .copy .start-trip{
   display:inline-flex;align-items:center;gap:26px;min-height:46px;padding:16px 26px;
   font-size:16px;font-weight:600;line-height:1.4;letter-spacing:-.025em;
