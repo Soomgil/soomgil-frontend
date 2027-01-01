@@ -24,7 +24,8 @@ for (const width of [390, 1440]) {
       await loginAs()
       mock.get('/trips/nearest',()=>({status:204}))
       mock.get('/award-photos',()=>({json:[]}))
-      let saved: unknown = {code:null}
+      // A legacy type alone cannot restore a v5 ticket.
+      let saved: unknown = {code:width===390 ? null : 'BITE'}
       mock.get('/me/travel-type',()=>({json:saved}))
       mock.patch('/me/travel-type',({body})=>{
         const {code,quiz}=body as {code:string;quiz:object}
@@ -229,5 +230,32 @@ for(const width of [390,1440]){
     const hash=(await import('node:crypto')).createHash('sha256').update(png).digest()
     await expect(page.locator('body')).toHaveAttribute('data-shared',hash.join(','))
     expect(await overflow()).toBe(false)
+  })
+}
+
+for (const action of ['save','keep','defer']) {
+  test('guest quiz ' + action, async ({ page, loginAs, mock }) => {
+    await page.setViewportSize({width:action==='save'?390:1440,height:844})
+    await loginAs()
+    const key = 'soomgil.travel.v5.pending'
+    const result = {version:spec.version,primary:'SNAP',mbti:'INTJ',answers:Array(12).fill('c')}
+    await page.addInitScript(({key,result})=>sessionStorage.setItem(key,JSON.stringify(result)),{key,result})
+    mock.get('/me/travel-type',()=>({json:{code:action==='save'?null:'REST'}}))
+    const writes:unknown[] = []
+    mock.patch('/me/travel-type',({body})=>{ writes.push(body); return {status:204} })
+    await page.goto('/home')
+    const prompt = page.locator('.guest-quiz')
+    await expect(prompt).toBeVisible()
+    await expect(prompt.locator('p')).toHaveCount(action==='save'?0:1)
+    if(action==='defer') await page.mouse.click(5,5)
+    else await prompt.getByText(action==='save'?'새 결과 저장하기':'기존 결과 유지').click()
+    await expect(prompt).toBeHidden()
+    expect(writes).toHaveLength(action==='save'?1:0)
+    expect(await page.evaluate(key=>sessionStorage.getItem(key),key)).toBe(action==='defer'?JSON.stringify(result):null)
+    if(action==='save'){
+      await page.locator('.travel-test .invite').click()
+      await expect(page.locator('.quiz-v5 .print')).toHaveAttribute('src',/INTJ-SNAP.webp/)
+      await expect(page.locator('.quiz-v5')).not.toContainText('로그인 전')
+    }
   })
 }

@@ -49,5 +49,6 @@ export function useTravelType() {
       if (version === revision) saving = false
     }
   }
-  return { code, quiz, owner, save, refresh }
+  const loaded = computed(() => !!owner.value && current.value?.owner === owner.value)
+  return { code, quiz, owner, save, refresh, loaded }
 }

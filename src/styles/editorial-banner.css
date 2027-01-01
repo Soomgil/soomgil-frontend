@@ -18,7 +18,7 @@
   --page-space:24px;
   --banner-inset:32px;
   --section-space:32px;
-  --footer-space:56px;
+  --footer-space:32px;
   --toolbar-gap:16px;
   --card-radius:16px;
   --image-radius:12px;
@@ -30,9 +30,7 @@
 :is(.paper-shell,.travel-paper,.travel-paper > main,.swipe-discovery,.community-paper,.service-footer) {
   background:var(--album-paper);
 }
-.app-layout:is([data-page=Home],[data-page=MyTrips],[data-page=Swipe],[data-page=Community]) > .service-footer {
-  border-top:var(--album-edge);
-}
+.app-layout > .service-footer { border-top:0 }
 .app-layout :is(.travel-paper,.community-paper,.swipe-discovery.boarding) {
   --action-blue:var(--album-ink,#19364b);
   --action-blue-hover:#28516a;
@@ -121,10 +119,10 @@
   .app-layout :is(.travel-paper .my-trips-timeline,.community-paper .story-card-grid) { gap:var(--grid-space) }
 }
 @media(max-width:980px) {
-  :root { --page-space:20px; --banner-inset:24px; --section-space:28px; --footer-space:44px }
+  :root { --page-space:20px; --banner-inset:24px; --section-space:28px; --footer-space:24px }
 }
 @media(max-width:700px) {
-  :root { --page-space:16px; --banner-inset:16px; --section-space:24px; --footer-space:32px; --toolbar-gap:12px }
+  :root { --page-space:16px; --banner-inset:16px; --section-space:24px; --footer-space:20px; --toolbar-gap:12px }
 }
 @media(max-width:600px) {
   :root { --card-heading:700 15px/1.4 var(--album-body) }

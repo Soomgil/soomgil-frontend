@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { readGuestQuiz, storeGuestQuiz } from './guestQuiz'
 import TicketIcon from './TicketIcon.vue'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { companionNames, useTravelType, type TravelCode } from '@/composables/useTravelType'
 import { analyze, cards, cardUrl, cleanName, interests, inviteHash, mbtis, nameLimit, questions, readFriend, score, shuffle,
-  tieBreaker, validQuiz, version, type Quiz } from './travelQuiz'
+  tieBreaker, version, type Quiz } from './travelQuiz'
 import { useAuthStore } from '@/stores/auth.store'
 import { barNames, compatibility, loadMatchups, matchup, named, type Matchups } from './matchup'
 import personalityFriends from '@/assets/backgrounds/film-pass-friends.jpg'
@@ -22,14 +23,7 @@ const invitationCard=computed(()=>step.value==='name'?card.value:friendCard.valu
 const friendName=invited?.name??'친구'
 const current=ref<Quiz>()
 const pending=ref(false), failed=ref(false), message=ref('')
-const guestKey='soomgil.travel.v5.pending'
-function guest():Quiz|undefined {
-  try {
-    const stored=JSON.parse(sessionStorage.getItem(guestKey)??'null')
-    if(validQuiz(stored))return stored
-  } catch { /* 저장소가 차단되어도 검사는 가능하다. */ }
-}
-const draft=ref(guest())
+const draft=ref(readGuestQuiz())
 const mine=computed(()=>quiz.value??(!owner.value?draft.value:undefined))
 const myCard=computed(()=>mine.value && cards.get(mine.value.mbti+'-'+mine.value.primary))
 const answers=ref<string[]>([])
@@ -198,7 +192,7 @@ function open(){
   if(pending.value || failed.value){show('pass');return}
   current.value=mine.value
   friend.value=invited?.code
-  show(current.value||code.value?'pass':'intro')
+  show(current.value?'pass':'intro')
 }
 function compare(){
   current.value=mine.value
@@ -248,13 +242,9 @@ async function persist(){
   failed.value=false
   try {
     await save(q.primary,q)
-    if(draft.value===q)discard()
+    if(current.value===q)storeGuestQuiz()
   }catch{if(current.value===q)failed.value=true}
   finally{pending.value=false}
-}
-function discard(){
-  draft.value=undefined
-  try{sessionStorage.removeItem(guestKey)}catch{}
 }
 function finish(mbti:string){
   current.value={version,mbti,primary:analyze(answers.value,tie.value).primary,answers:[...answers.value]}
@@ -262,7 +252,7 @@ function finish(mbti:string){
   if(owner.value)void persist()
   else {
     draft.value=current.value
-    try{sessionStorage.setItem(guestKey,JSON.stringify(current.value))}catch{}
+    storeGuestQuiz(current.value)
   }
 }
 function axis(value:string){
@@ -288,7 +278,6 @@ function dismiss(e:MouseEvent){
       <img :src="personalityFriends" alt="" loading="lazy">
       <span class="album-action">여행 MBTI <br>검사하기 <span aria-hidden="true">→</span></span>
     </button>
-    <button v-if="owner && draft && !landing && !pending" class="quiz-link" @click="failed=false;current=draft;show('pass')">로그인 전 결과 확인하기 →</button>
     <dialog ref="dialog" class="quiz-v5" :class="{journey:['intro','question','tie','mbti','axis'].includes(step),invitation:step==='invite', pairing:step==='match', composing:step==='name', ticket:step==='pass' && card && info}" :data-type="primary" aria-labelledby="quiz-title" @click.self="dismiss" @keydown.stop @wheel.stop>
       <header class="top">
         <button class="close" aria-label="닫기" @click="dialog?.close()"><TicketIcon name="close"/></button>
@@ -395,11 +384,6 @@ function dismiss(e:MouseEvent){
                 </li>
               </ul>
             </section>
-            </div>
-            <div v-if="owner && draft===current && !pending && !failed" class="notice">
-              <p>로그인 전에 검사한 결과예요. 계정에 저장할까요?</p>
-              <button class="save" @click="persist">저장하고 기존 결과 교체</button>
-              <button @click="discard();dialog?.close()">이 결과 지우기</button>
             </div>
             <p v-if="pending" class="notice" role="status">계정에 저장 중…</p>
             <div v-if="failed" class="notice" role="alert"><p>결과를 저장하지 못했어요.</p><button class="save" @click="persist">다시 저장하기</button></div>
@@ -582,8 +566,6 @@ aside h3{font-size:17px;font-weight:800}
 h2+.result-lead{margin-top:-8px}
 .notice{margin:4px 0 18px;padding:12px 14px;border-radius:14px;background:#fff6e2;font-size:14px}
 .quiz-v5 .notice p{margin:0;font-size:14px}
-.quiz-v5 .notice button{margin-top:8px;padding:10px 12px;font-size:14px}
-.quiz-v5 .notice .save{background:white;border:1px solid #d9c391}
 .more{margin-top:22px;border-top:1px solid #e7edf3}
 .more>*{border-bottom:1px solid #e7edf3}
 .quiz-v5 .more>:is(button,a){display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:12px 4px;border-radius:0;text-align:left;font-size:15px;font-weight:600;color:#2b4a66}
@@ -592,7 +574,7 @@ h2+.result-lead{margin-top:-8px}
 .more .material-symbols-rounded{font-size:20px;color:#56789a}
 .samples{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .quiz-v5 .samples button{padding:6px 6px 9px;border:1px solid #d7e1eb;font-size:14px}
-.samples .legacy{display:block;aspect-ratio:2;margin-bottom:6px;border-radius:8px}
+.samples .legacy{display:block;aspect-ratio:3/2;margin-bottom:6px;border-radius:8px}
 .quiz-v5 :is(.types,.samples) button[aria-pressed=true]{box-shadow:0 0 0 2px #2972c2}
 .ask{margin:20px 0 10px;text-align:left;font-size:15px;font-weight:750}
 .ask small{margin-left:6px;font-size:13px;font-weight:500;color:#566d82}
