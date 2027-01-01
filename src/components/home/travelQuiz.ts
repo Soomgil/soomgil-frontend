@@ -1,6 +1,5 @@
 import spec from './questions.json'
 import results from './results.json'
-import chemistry from './compatibility.json'
 import reasons from './reasons.json'
 import type { TravelCode } from '@/composables/useTravelType'
 
@@ -72,13 +71,6 @@ export function analyze(answers:readonly string[],choice?:TravelCode) {
     .sort((a,b)=>rank(a.question.id)-rank(b.question.id)).slice(0,3)
   const mode=second<=6?'solo':secondary.length>1?'mixed':gap<=3?'both':gap<=9?'also':'strong'
   return {primary,secondary,leaders,scores,counts,evidence,mode}
-}
-
-// 둘 중 하나라도 MBTI를 모를 때 쓰는, 여행 성향만의 궁합이다. 둘 다 알면 matchup.ts를 쓴다.
-export function compatibility(mine:TravelCode,friend:TravelCode) {
-  const pair=chemistry.pairs.find(({types:[a,b]})=>(a===mine&&b===friend)||(a===friend&&b===mine))
-  if(!pair) throw Error('Unknown pair')
-  return pair
 }
 
 export function validQuiz(q?:Quiz): q is Quiz {

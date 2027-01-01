@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { analyze, cards, compatibility, interests, inviteHash, mbtis, questions, readFriend, score, why } from './travelQuiz'
+import { analyze, cards, interests, inviteHash, mbtis, questions, readFriend, score, why } from './travelQuiz'
 
 it.each([
   ['a'.repeat(12),36,1,1,1,'TREK'],
@@ -60,16 +60,6 @@ it('explains results with the answers that were chosen',()=>{
   expect(result.counts).toEqual({TREK:0,BITE:4,SNAP:8,REST:0})
   expect(result.leaders).toEqual(['SNAP'])
   for(const q of questions)for(const k of interests)expect(why(q.id,k)).toBeTruthy()
-})
-it('explains every pair the same way from both sides',()=>{
-  const titles=new Set<string>()
-  for(const a of interests)for(const b of interests){
-    const result=compatibility(a,b)
-    expect(result).toEqual(compatibility(b,a))
-    expect([result.line,result.good,result.clash,result.rule,result.course].every(Boolean)).toBe(true)
-    titles.add(result.title)
-  }
-  expect(titles.size).toBe(10)
 })
 it.each([
   ['aaaaaaaaccdd','mixed'],

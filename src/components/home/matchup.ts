@@ -1,60 +1,96 @@
+import chemistry from './compatibility.json'
 import type { TravelCode } from '@/composables/useTravelType'
 
-type Four<T> = [T,T,T,T]
-type Scene = { tags:string[]; clash:string; rule:string; plan:string }
-type Voice = { clauses:string[]; says:string[]; fits:string[]; endClauses?:string[]; replies?:string[] }
-type Text = Scene & { title:string; line:string; good:string; says:string[] }
-export type Matchups = {
-  scenes:Record<string,Scene & { titles?:string[] }>
-  good:Record<string,string>
-  voices:Record<string,Partial<Record<TravelCode,Voice>>>
-  special:Record<string,Partial<Text>>
+type Seal='꿀조합'|'단짝'|'콤비'|'케미'|'찰떡궁합'|'흥부자'|'밀당'|'맞수'
+/** 궁합 화면 한 장. 막대는 웃음, 추억, 편안함, 돌발상황 순서로 1~5칸이다. */
+export type Reading={
+  seal:Seal; bars:[number,number,number,number]; title:string; line:string
+  toFriend:string; toMe:string
 }
+export type Matchups={
+  titles:Record<string,Partial<Record<Seal,string>>>
+  lines:Record<string,string[]>
+  bonds:Record<string,string[]>
+}
+export const barNames=['웃음','추억','편안함','돌발상황'] as const
 
-const traits:Four<TravelCode>=['TREK','BITE','SNAP','REST']
-const axes:Four<string>=['EI','SN','TF','JP']
-const subject={TREK:'수달은',BITE:'토끼는',SNAP:'햄스터는',REST:'물범은'}
+const traits:readonly TravelCode[]=['TREK','BITE','SNAP','REST']
+const axes=['EI','SN','TF','JP'] as const
 const trait=(id:string)=>id.slice(5) as TravelCode
 const index=(id:string)=>traits.indexOf(trait(id))*16+axes.reduce((n,axis,i)=>n*2+axis.indexOf(id[i]!),0)
 const pick=<T>(items:readonly T[],n:number)=>items[n%items.length]!
+const limit=(n:number,low:number)=>Math.max(low,Math.min(5,n))
+
+// 글 속 {a가}, {j는} 같은 자리에 나와 친구의 이름을 조사까지 맞춰 넣는다.
+const mine:Record<string,string>={'':'나',가:'내가',는:'나는',의:'내'}
+export function named(name:string,particle:string) {
+  const last=name.charCodeAt(name.length-1)-0xac00
+  // 한글이 아니면 받침을 알 수 없으므로 '님'을 붙여 받침을 정한다.
+  const hangul=last>=0&&last<11172
+  const batchim=!hangul||last%28>0
+  const fitted={가:batchim?'이':'가',는:batchim?'은':'는'}[particle]??particle
+  return name+(hangul?'':' 님')+fitted
+}
+function fill(text:string,isMe:(role:string)=>boolean,name:string) {
+  return text.replace(/\{([a-z])([가-힣]*)\}/g,(_,role:string,particle:string)=>
+    isMe(role)?mine[particle]!:named(name,particle))
+}
 
 // 문구 데이터가 커서 궁합을 볼 사람에게만 내려받는다.
 export const loadMatchups=async()=>(await import('./matchups.json')).default as unknown as Matchups
 
-// 두 결과 ID로만 글을 고르므로 같은 조합은 언제나, 누가 보든 같은 내용이다.
-export function matchup(data:Matchups,me:string,friend:string) {
+/** 두 결과 ID만으로 정하므로 같은 조합은 언제나, 누가 보든 같은 도장과 막대가 나온다. */
+function rule(a:string,b:string) {
+  const ta=trait(a), tb=trait(b), pair=ta+'-'+tb
+  const same=(i:number)=>a[i]===b[i]
+  const count=(letter:string)=>Number(a.slice(0,4).includes(letter))+Number(b.slice(0,4).includes(letter))
+  const has=(t:TravelCode)=>Number(ta===t||tb===t)
+  // 걷기와 눕기가 제일 크게 부딪히고, 찍는 사람은 걷거나 먹는 사람을 기다리게 한다.
+  const friction=pair==='TREK-REST'?2:pair==='TREK-SNAP'||pair==='BITE-SNAP'?1:0
+  const blunt=count('T')===2
+
+  // 둘이 얼마나 다른지는 도장에만 쓴다. 막대는 얼마나 즉흥적인지를 보여 준다.
+  const clash=limit(1+Number(!same(0))+Number(!same(3))+Number(blunt)+friction,1)
+  const surprise=limit(1+[0,1,3][count('P')]!+has('TREK')+Number(friction>0),1)
+  const laugh=limit(1+count('E')+count('N')+has('BITE'),2)
+  const ease=limit(1+Number(same(0))+Number(same(3))+has('REST')+Number(ta===tb)-Number(friction>0),2)
+  let memory=limit(3+Number(count('F')>0)+has('SNAP')+has('TREK'),1)
+  // 어떤 조합이든 자랑할 막대가 하나는 있게 한다.
+  if(Math.max(laugh,memory,ease)<4)memory=4
+
+  const alike=[0,1,2,3].filter(same).length
+  const seal:Seal=ta===tb&&alike>=3?'찰떡궁합':clash>=4?(blunt?'맞수':'밀당'):ease>=4&&laugh>=4?'꿀조합'
+    :laugh===5?'흥부자':ease>=4?'단짝':!same(3)?'콤비':'케미'
+
+  const seed=index(a)*7+index(b)*3
+  // 한 줄 풀이에 쓸 MBTI 글자와 글 번호. seed를 그대로 쓰면 홀짝이 J/P와 맞물려 안 나오는 글이 생긴다.
+  const axis=Math.floor(seed/8)%4, turn=Math.floor(seed/32)
+  return {pair,seal,turn,axis,bars:[laugh,memory,ease,surprise] as Reading['bars']}
+}
+
+export function matchup(data:Matchups,me:string,friend:string,name:string):Reading {
   const [a,b]=index(me)<=index(friend)?[me,friend]:[friend,me]
-  const ia=index(a), ib=index(b), ta=trait(a), tb=trait(b)
-  const first=data.voices[a]![tb]!, second=data.voices[b]![ta]!
-  const cell=(i:number)=>{
-    const letters=[a[i]!,b[i]!]
-    if(ta===tb)letters.sort((x,y)=>axes[i]!.indexOf(x)-axes[i]!.indexOf(y))
-    return ta+'-'+tb+':'+letters.join('')
+  const {pair,seal,turn,axis,bars}=rule(a,b)
+  const letters=[a[axis]!,b[axis]!].sort((x,y)=>axes[axis]!.indexOf(x)-axes[axis]!.indexOf(y)).join('')
+  return {
+    seal,bars,
+    title:data.titles[pair]![seal]!,
+    // {e}나 {j} 같은 자리는 그 MBTI 글자를 가진 사람이다.
+    line:fill(pick(data.lines[letters]!,turn),role=>role===me[axis]!.toLowerCase(),name),
+    toFriend:data.bonds[me]![traits.indexOf(trait(friend))]!,
+    // 같은 캐릭터끼리는 같은 말이 두 번 나오지 않게 다섯째 글을 쓴다.
+    toMe:data.bonds[friend]![me===friend?4:traits.indexOf(trait(me))]!,
   }
+}
 
-  // 요약에 나올 두 행동이 장면의 MBTI 글자를 실제로 보여 주는 조합을 먼저 고른다.
-  const options=[0,1,2,3].flatMap(i=>[0,1].flatMap(va=>[0,1].map(vb=>({i,va,vb,
-    score:(Number(first.fits[va]!.includes(a[i]!))+Number(second.fits[vb]!.includes(b[i]!)))*2+Number(a[i]!==b[i]),
-  }))))
-  const top=Math.max(...options.map(o=>o.score))
-  const best=options.filter(o=>o.score===top)
-  const main=pick([...new Set(best.map(o=>o.i))],ia*7+ib*3+Math.floor(ia/16)*5)
-  const {va,vb}=pick(best.filter(o=>o.i===main),Math.floor(ia/2)+ib*3+ia)
-
-  // 잘 맞는 순간은 남은 글자 중 두 사람이 같은 글자에서 먼저 고른다.
-  const others=[0,1,2,3].filter(i=>i!==main)
-  const same=others.filter(i=>a[i]===b[i])
-  const good=data.good[cell(pick(same.length?same:others,Math.floor((ia*7+ib*3)/3)))]!
-
-  const {titles=[],...scene}=data.scenes[cell(main)]!
-  const who=(t:TravelCode)=>ta===tb?'한 명은':subject[t]
-  const text:Text={
-    ...scene,good,
-    title:titles.length?pick(titles,ia*5+ib*11):'',
-    line:who(ta)+' '+first.clauses[va]+', '+who(tb)+' '+(second.endClauses??second.clauses)[vb]+'.',
-    says:[first.says[va]!,(second.replies??second.says)[vb]!],
-    ...data.special[a+'|'+b],
+/** 둘 중 하나라도 MBTI를 모를 때 쓰는, 여행 성향만의 궁합이다. */
+export function compatibility(me:TravelCode,friend:TravelCode,name:string):Reading {
+  const found=chemistry.pairs.find(({types:[a,b]})=>(a===me&&b===friend)||(a===friend&&b===me))
+  if(!found)throw Error('Unknown pair')
+  const bonds=chemistry.bonds as Record<TravelCode,Record<TravelCode,string>>
+  return {
+    seal:found.seal as Seal,bars:found.bars as Reading['bars'],title:found.title,
+    line:fill(found.line,role=>found.types[role==='a'?0:1]===me,name),
+    toFriend:bonds[me][friend],toMe:bonds[friend][me],
   }
-  // 대사는 제안 다음 대답 순서를 지키고, 누가 한 말인지만 바꿔 붙인다.
-  return {...text,says:text.says.map((line,i)=>({id:i?b:a,mine:i===(a===me?0:1),line}))}
 }
