@@ -10,7 +10,7 @@ import type {
 import AppShell from "@/components/layout/AppShell.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import ErrorState from "@/components/common/ErrorState.vue";
-import LoadingState from "@/components/common/LoadingState.vue";
+import ListSkeleton from "@/components/common/ListSkeleton.vue";
 import StoryReactionIcon from "@/components/community/StoryReactionIcon.vue";
 import PopularStoryCarousel from "@/components/community/PopularStoryCarousel.vue";
 import StoryWriteModal from "@/components/community/StoryWriteModal.vue";
@@ -105,8 +105,8 @@ async function loadPosts() {
   loadError.value = "";
   try {
     const response = await communityApi.getPosts({ page: 0, size: 100 });
-    await enrichPostAuthors(response.items);
     posts.value = response.items;
+    void enrichPostAuthors(posts.value);
   } catch {
     loadError.value = "커뮤니티 게시글을 불러오지 못했습니다.";
   } finally {
@@ -216,7 +216,7 @@ watch(
             <p>{{ tr('다른 여행자의 기록을 읽고 내 이야기도 들려주세요.', 'Read other travelers’ stories and share your own.') }}</p>
           </div>
         </div>
-        <LoadingState v-if="loading" />
+        <ListSkeleton layout="stories" v-if="loading && !stories.length" />
         <ErrorState v-else-if="loadError" :message="loadError" @retry="loadPosts" />
         <EmptyState
           v-else-if="stories.length === 0"
@@ -227,7 +227,7 @@ watch(
           @action="openWriter"
         />
 
-        <div v-if="!loading && !loadError && stories.length" class="community-content-container">
+        <div v-if="!loadError && stories.length" class="community-content-container">
           <section v-if="popularStories.length" class="today-pick-section" aria-label="인기 여행기">
             <PopularStoryCarousel :stories="popularStories" :fallback-image="FALLBACK_IMAGE" @open="openPopularStory" />
           </section>

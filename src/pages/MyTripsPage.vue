@@ -4,7 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
+import ListSkeleton from '@/components/common/ListSkeleton.vue'
 import LegalRegionCombobox from '@/components/trip/LegalRegionCombobox.vue'
 import TripPeriodPicker from '@/components/trip/TripPeriodPicker.vue'
 import TripSettingsModal from '@/components/trip/TripSettingsModal.vue'
@@ -12,6 +12,7 @@ import { useModal } from '@/composables/useModal'
 import { useTripStore } from '@/stores/trip.store'
 import { geoApi } from '@/api/geo.api'
 import { itineraryApi } from '@/api/itinerary.api'
+import { readOnce } from '@/api/readCache'
 import { tripApi } from '@/api/trip.api'
 import type { TripDetailMember, TripSummary } from '@/types/trip'
 import type { LegalRegion } from '@/types/geo'
@@ -156,14 +157,14 @@ const pageNumbers = computed(() => {
 })
 watch(searchQuery, () => { currentPage.value = 1 })
 watch(totalPages, count => { currentPage.value = Math.min(currentPage.value, count) })
-watch(() => paginatedTrips.value.map(trip => trip.id), async (ids) => {
+watch(() => collectingTrips.value ? [] : paginatedTrips.value.map(trip => trip.id), async (ids) => {
   const queue = ids.filter(id => !(id in membersByTrip.value) && !pendingMembers.has(id))
   queue.forEach(id => pendingMembers.add(id))
   // 목록의 멤버 조회는 최대 4개씩 실행한다.
   await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
     while (queue.length) {
       const id = queue.shift()!
-      try { membersByTrip.value[id] = (await tripApi.getMembers(id)).filter(member => member.status === 'ACTIVE') }
+      try { membersByTrip.value[id] = (await readOnce('trips', ['members', id], 30, () => tripApi.getMembers(id))).filter(member => member.status === 'ACTIVE') }
       catch { /* 조회 실패를 동행자 0명으로 표시하지 않는다. */ }
       finally { pendingMembers.delete(id) }
     }
@@ -233,7 +234,7 @@ async function loadTrips() {
   const status = undefined
 
   try {
-    await tripStore.fetchTrips({ page: 0, size: 20, status, sort: ['createdAt,desc'] })
+    await tripStore.fetchTrips({ page: 0, size: 100, status, sort: ['createdAt,desc'] })
     // 서버 검색이 없는 목록 API이므로 모든 페이지를 모아 검색한 뒤 9개씩 표시한다.
     while (sequence === tripLoadSequence && tripStore.hasMoreTrips && tripStore.page) {
       const previousPage = tripStore.page.page
@@ -348,7 +349,7 @@ watch(() => route.query.create, value => {
   const { create: _create, title: _title, destination: _destination, ...query } = route.query
   void router.replace({ query })
 }, { immediate: true })
-watch(activeFilter, loadTrips)
+watch(activeFilter, () => { currentPage.value = 1 })
 </script>
 
 <template>
@@ -391,7 +392,7 @@ watch(activeFilter, loadTrips)
                 </div>
               </div>
 
-              <LoadingState v-if="tripStore.loading || collectingTrips" />
+              <ListSkeleton layout="trips" v-if="tripStore.loading || collectingTrips" />
               <ErrorState
                 v-else-if="tripStore.error"
                 :message="tripStore.error"
@@ -429,6 +430,7 @@ watch(activeFilter, loadTrips)
                         >
                           <img
                             v-if="hasUsableCover(trip)"
+                            loading="lazy" decoding="async"
                             :src="trip.coverImageUrl!"
                             alt=""
                             @error="handleCoverError(trip.id)"

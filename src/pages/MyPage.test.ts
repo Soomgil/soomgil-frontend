@@ -19,6 +19,7 @@ const auth = vi.hoisted(() => ({
 }))
 const userApi = vi.hoisted(() => ({
   getSavedPlaces: vi.fn(),
+  getFollowCount: vi.fn().mockResolvedValue(0),
   getFollowers: vi.fn(),
   getFollowing: vi.fn(),
   getPreferences: vi.fn(),
@@ -131,6 +132,10 @@ describe('MyPage super likes', () => {
     })
     const wrapper = mountPage()
     await flushPromises()
+    expect(communityApi.getPosts).toHaveBeenCalledWith(expect.objectContaining({ size: 2 }))
+    expect(userApi.getSavedPlaces).toHaveBeenCalledWith(4)
+    expect(userApi.getFollowCount).toHaveBeenCalledTimes(2)
+    expect(userApi.getFollowers).not.toHaveBeenCalled()
     expect(wrapper.findAll('button.mypage-story-magazine-item')).toHaveLength(2)
     expect(wrapper.find('.story-magazine-title').attributes('data-no-translate')).toBeDefined()
     await wrapper.find('.profile-bottom-col .mypage-more-link').trigger('click')

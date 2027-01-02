@@ -1,0 +1,16 @@
+import {test,expect} from './fixtures/test'
+for(const width of [390,1440]) test('photos '+width, async ({page,loginAs,mock})=>{
+ await loginAs()
+ await page.setViewportSize({width,height:900})
+ const images=['friends','solo','couple','family','petals','leaves','ordinary','anniversary','breakfast','linen'].map((name,i)=>({imageUrl:'/src/assets/film/'+name+'.jpg?benchmark='+i,title:name}))
+ mock.get('/award-photos',()=>({json:images}))
+ mock.get('/trips',()=>({json:{items:[],page:{totalElements:0}}}))
+ await page.goto('/home')
+ await page.locator('.gallery-grid img').first().waitFor()
+ await page.waitForTimeout(1400)
+ const sizes=await page.evaluate(()=>performance.getEntriesByType('resource').filter(i=>i.name.includes('?benchmark=')).map(i=>(i as PerformanceResourceTiming).encodedBodySize))
+ expect(sizes.length).toBeGreaterThan(0)
+ console.log('PERF photos',width,sizes.length,sizes.reduce((a,b)=>a+b,0))
+ await page.locator('.gallery-grid').evaluate(async el=>{for(let i=0;i<el.scrollWidth/2;i+=el.clientWidth/2){el.scrollLeft=i;await new Promise(r=>setTimeout(r,80))}})
+ await expect.poll(()=>page.evaluate(()=>performance.getEntriesByType('resource').filter(i=>i.name.includes('?benchmark=')).length)).toBe(10)
+})

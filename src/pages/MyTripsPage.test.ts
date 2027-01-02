@@ -283,7 +283,7 @@ describe('MyTripsPage', () => {
 
     expect(store.fetchTrips).toHaveBeenCalledWith({
       page: 0,
-      size: 20,
+      size: 100,
       status: undefined,
       sort: ['createdAt,desc'],
     })
@@ -302,7 +302,7 @@ describe('MyTripsPage', () => {
     await retryButton!.trigger('click')
     expect(store.fetchTrips).toHaveBeenCalledWith({
       page: 0,
-      size: 20,
+      size: 100,
       status: undefined,
       sort: ['createdAt,desc'],
     })
@@ -314,7 +314,7 @@ describe('MyTripsPage', () => {
       global: { stubs: { AppHeader: true, TripAccessModal: true, TripSettingsModal: true } },
     })
 
-    expect(wrapper.find('.animate-spin').exists()).toBe(true)
+    expect(wrapper.find('.loading-cards[role=status]').exists()).toBe(true)
   })
 
   it('카드 본문은 지도로 이동하고 투표와 설정 클릭은 전파하지 않는다', async () => {

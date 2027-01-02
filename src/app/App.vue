@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import GuestQuizPrompt from '@/components/home/GuestQuizPrompt.vue'
+import { setReadAccount } from '@/api/readCache'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AppFooter from '@/components/layout/AppFooter.vue'
 import VoteResultMapOverlay from '@/components/voting/VoteResultMapOverlay.vue'
@@ -37,6 +38,7 @@ const showServiceFooter = computed(() => {
   return !/^\/(login|register|verify-email|reset-password|auth\/oauth)(\/|$)/.test(route.path)
 })
 const auth = useAuthStore()
+watch(() => auth.isAuthenticated ? auth.user?.id : undefined, setReadAccount, { immediate:true, flush:'sync' })
 const swipe = useSwipeStore()
 useUiLocalizer()
 

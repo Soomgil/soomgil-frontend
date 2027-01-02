@@ -16,6 +16,7 @@ import { resolveWebSocketUrl, StompTransport } from '@/realtime/stompTransport'
 import HeaderIcon from './HeaderIcon.vue'
 
 import TravelCompanion from './TravelCompanion.vue'
+import { invalidateReads } from '@/api/readCache'
 import { useTravelType } from '@/composables/useTravelType'
 
 const { code, refresh: refreshType } = useTravelType()
@@ -169,7 +170,10 @@ async function toggleBriefing() {
   const next = !showBriefing.value
   closeAllDropdowns()
   showBriefing.value = next
-  if (next) await loadNextTrip()
+  if (next) {
+    invalidateReads('trips')
+    await loadNextTrip()
+  }
 }
 
 function openFromBriefing(destination: string) {

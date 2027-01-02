@@ -1,3 +1,4 @@
+import { afterWrite } from './readCache'
 import axios from 'axios'
 import type { AxiosRequestConfig } from 'axios'
 import type { ApiResponse, ProblemDetail } from '@/types/api'
@@ -59,7 +60,11 @@ function clearAuthAndRedirect() {
 
 /* ── Response: 에러 처리 (RFC 7807) + 401 refresh 재시도 ── */
 http.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const { method, url } = response.config
+    if (method && method !== 'get' && url) afterWrite(url)
+    return response
+  },
   async (error) => {
     const status = error.response?.status
     const original = error.config as RetryableConfig | undefined

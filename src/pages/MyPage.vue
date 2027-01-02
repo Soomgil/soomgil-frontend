@@ -66,8 +66,9 @@ onMounted(async () => {
     return
   }
   try {
-    if (!auth.user?.id) await auth.fetchUser()
-    await Promise.allSettled([auth.fetchUser(), loadFollowData(), loadMyStories(), loadLikedPlaces(), loadMyTripCount(), loadPreferences()])
+    const hadProfile = !!auth.user?.id
+    if (!hadProfile) await auth.fetchUser()
+    await Promise.allSettled([hadProfile && auth.fetchUser(), loadFollowCounts(), loadMyStories(), loadLikedPlaces(), loadMyTripCount(), loadPreferences()])
   } catch {
     // fetch 실패해도 페이지는 노출
   } finally {
@@ -129,7 +130,7 @@ async function toggleSuperLikedPlace(place: Place) {
 async function loadLikedPlaces() {
   if (!auth.user?.id) return
   try {
-    likedPlacesSource.value = await userApi.getSavedPlaces()
+    likedPlacesSource.value = await userApi.getSavedPlaces(4)
   } catch (err) {
     console.error('Failed to load super-liked places', err)
   }
@@ -139,10 +140,43 @@ const likedPlaces = computed(() => likedPlacesSource.value)
 
 const myStories = ref<Story[]>([])
 
+const storyCount = ref(0)
+const expanding = ref(false)
+async function openCollection(kind: 'places' | 'stories' | 'followers' | 'following') {
+  if (expanding.value || !auth.user?.id) return
+  expanding.value = true
+  try {
+    if (kind === 'stories') {
+      if (myStories.value.length < storyCount.value) {
+        const response = await communityApi.getPosts({ page: 0, size: 100, authorId: auth.user.id })
+        myStories.value = response.items.map(communityPostToStory)
+      }
+      myStoriesModal.open()
+    } else if (kind === 'places') {
+      if (likedPlacesSource.value.length >= 4) {
+        const all = await userApi.getSavedPlaces()
+        const ids = new Set(all.map(placeKey))
+        const unsaved = likedPlacesSource.value.filter(p => locallyUnsuperLikedKeys.value.has(placeKey(p)) && !ids.has(placeKey(p)))
+        likedPlacesSource.value = [...all, ...unsaved]
+      }
+      likedPlacesModal.open()
+    } else {
+      await loadFollowData()
+      const modal = kind === 'followers' ? followersModal : followingModal
+      modal.open()
+    }
+  } catch {
+    toast.error('목록을 불러오지 못했어요. 다시 시도해 주세요.')
+  } finally {
+    expanding.value = false
+  }
+}
+
 async function loadMyStories() {
   if (!auth.user?.id) return
   try {
-    const response = await communityApi.getPosts({ page: 0, size: 100, authorId: auth.user.id })
+    const response = await communityApi.getPosts({ page: 0, size: 2, authorId: auth.user.id })
+    storyCount.value = response.page?.totalElements ?? response.items.length
     myStories.value = response.items.map(communityPostToStory)
   } catch (err) {
     console.error('Failed to load my stories', err)
@@ -165,19 +199,25 @@ const followers = ref<UserSummary[]>([])
 const following = ref<UserSummary[]>([])
 const followingIds = ref<Set<string>>(new Set())
 
+const followerCount = ref(0)
+const followingCount = ref(0)
+async function loadFollowCounts() {
+  const id = auth.user?.id
+  if (!id) return
+  const counts = await Promise.all([userApi.getFollowCount(id, 'followers'), userApi.getFollowCount(id, 'following')])
+  followerCount.value = counts[0]
+  followingCount.value = counts[1]
+}
+
 async function loadFollowData() {
   if (!auth.user?.id) return
-  try {
-    const [followerList, followingList] = await Promise.all([
-      userApi.getFollowers(auth.user.id),
-      userApi.getFollowing(auth.user.id),
-    ])
-    followers.value = followerList
-    following.value = followingList
-    followingIds.value = new Set(followingList.map(f => f.id))
-  } catch (err) {
-    console.error('Failed to load follow lists:', err)
-  }
+  const [followerList, followingList] = await Promise.all([
+    userApi.getFollowers(auth.user.id),
+    userApi.getFollowing(auth.user.id),
+  ])
+  followers.value = followerList
+  following.value = followingList
+  followingIds.value = new Set(followingList.map(f => f.id))
 }
 
 async function toggleFollow(userId: string) {
@@ -189,7 +229,7 @@ async function toggleFollow(userId: string) {
       await userApi.follow(userId)
       followingIds.value.add(userId)
     }
-    await loadFollowData()
+    await Promise.all([loadFollowData(), loadFollowCounts()])
   } catch (err) {
     console.error('Failed to toggle follow status:', err)
   }
@@ -353,14 +393,14 @@ async function shareProfile() {
 // Stats for profile card
 const profileStats = computed(() => [
   { icon: 'luggage', value: String(myTripCount.value), label: '내 여행' },
-  { icon: 'auto_stories', value: String(myStories.value.length), label: '여행기' },
-  { icon: 'group', value: String(followers.value.length), label: '팔로워' },
-  { icon: 'person_add', value: String(following.value.length), label: '팔로잉' },
+  { icon: 'auto_stories', value: String(storyCount.value), label: '여행기' },
+  { icon: 'group', value: String(followerCount.value), label: '팔로워' },
+  { icon: 'person_add', value: String(followingCount.value), label: '팔로잉' },
 ])
 
 function onStatClick(label: string) {
-  if (label === '팔로워') followersModal.open()
-  else if (label === '팔로잉') followingModal.open()
+  if (label === '팔로워') void openCollection('followers')
+  else if (label === '팔로잉') void openCollection('following')
   else if (label === '여행기') {
     document.getElementById('section-my-stories-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } else if (label === '내 여행') {
@@ -486,11 +526,11 @@ const companionName = computed(() => myQuiz.value ? cards.get(myQuiz.value.mbti+
         </section>
         <section>
           <div class="heading"><h2 id="section-liked-places-title">꼭 가고 싶은 장소</h2>
-            <button v-if="likedPlaces.length" @click="likedPlacesModal.open()">모두 보기 ›</button>
+            <button v-if="likedPlaces.length" :disabled="expanding" @click="openCollection('places')">모두 보기 ›</button>
           </div>
           <div v-if="likedPlaces.length" class="photos">
             <article v-for="place in likedPlaces.slice(0,4)" :key="placeKey(place)">
-              <img v-if="place.thumbnailUrl && !failedPlaceImages.has(placeKey(place))" :src="place.thumbnailUrl" alt="" @error="markPlaceImageFailed(place)">
+              <img loading="lazy" decoding="async" v-if="place.thumbnailUrl && !failedPlaceImages.has(placeKey(place))" :src="place.thumbnailUrl" alt="" @error="markPlaceImageFailed(place)">
               <button class="star material-symbols-rounded" :class="{'is-unsaved':locallyUnsuperLikedKeys.has(placeKey(place))}"
                 :disabled="removingPlaceKeys.has(placeKey(place))" :aria-label="locallyUnsuperLikedKeys.has(placeKey(place))?'슈퍼라이크 다시 추가':'슈퍼라이크 취소'" @click="toggleSuperLikedPlace(place)">star</button>
               <div><h3>{{ place.placeName }}</h3><span>{{ place.address }}</span></div>
@@ -500,7 +540,7 @@ const companionName = computed(() => myQuiz.value ? cards.get(myQuiz.value.mbti+
         </section>
         <section class="profile-bottom-col">
           <div class="heading"><h2 id="section-my-stories-title">내 여행기</h2>
-            <button v-if="myStories.length" class="mypage-more-link" @click="myStoriesModal.open()">모두 보기 ›</button>
+            <button v-if="myStories.length" class="mypage-more-link" :disabled="expanding" @click="openCollection('stories')">모두 보기 ›</button>
           </div>
           <div v-if="myStories.length" class="stories" data-mypage-stories-list>
             <button v-for="story in myStories.slice(0,2)" :key="story.id" class="mypage-story-magazine-item" @click="openCommunityStory(story.id)">

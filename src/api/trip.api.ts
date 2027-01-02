@@ -1,3 +1,4 @@
+import { readOnce } from './readCache'
 import http from './http'
 import type {
   CreateTripInviteRequest,
@@ -13,11 +14,13 @@ import type {
 
 export const tripApi = {
   getTrips: async (params?: TripListParams): Promise<PagedTripSummary> => {
-    const response = await http.get<PagedTripSummary>('/trips', {
-      params,
-      paramsSerializer: { indexes: null },
+    return readOnce('trips', params, 60, async () => {
+      const response = await http.get<PagedTripSummary>('/trips', {
+        params,
+        paramsSerializer: { indexes: null },
+      })
+      return response.data
     })
-    return response.data
   },
 
   getTrip: async (tripId: string): Promise<TripDetail> => {

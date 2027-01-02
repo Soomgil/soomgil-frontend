@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { untilMidnight } from './dailyDestination'
+import { koreaToday } from '@/utils/nextTripStep'
 import { awardApi } from '@/api/award.api'
 import type { AwardPhoto } from '@/types/award'
 
@@ -16,6 +18,34 @@ const strip = ref<HTMLElement>()
 const looping = computed(() => photos.value.length > 5)
 const frames = computed(() => looping.value ? photos.value.concat(photos.value) : photos.value)
 let animation = 0
+let day = ''
+let midnight: ReturnType<typeof setTimeout>
+let disposed = false
+let observer: IntersectionObserver | undefined
+// Observe the moving strip itself so offscreen duplicate frames don't start downloads.
+const vFrame = {
+  mounted(img: HTMLImageElement) {
+    if (typeof IntersectionObserver === 'undefined') {
+      img.src = img.dataset.src!
+      return
+    }
+    observer ??= new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        const frame = entry.target as HTMLImageElement
+        frame.src = frame.dataset.src!
+        observer?.unobserve(frame)
+      }
+    }, { root: img.closest('.gallery-grid'), rootMargin:'0px 12%' })
+    observer.observe(img)
+  },
+  unmounted(img: HTMLImageElement) { observer?.unobserve(img) },
+}
+function refreshDay() {
+  clearTimeout(midnight)
+  if (!document.hidden && !viewing.value && day !== koreaToday()) void loadPhotos()
+  midnight = setTimeout(refreshDay, untilMidnight(Date.now()) + 100)
+}
 const hovering = ref(false)
 const touching = ref(false)
 const focused = ref(false)
@@ -85,10 +115,11 @@ function toggleAutoPlay() {
 }
 function handleVisibilityChange() {
   if (document.hidden) stopAutoPlay()
-  else scheduleAutoPlay()
+  else { refreshDay(); scheduleAutoPlay() }
 }
 function closeViewer() {
   viewing.value = false
+  refreshDay()
   hovering.value = !!window.matchMedia?.('(hover:hover)').matches && !!strip.value?.matches(':hover')
   scheduleAutoPlay()
 }
@@ -101,6 +132,8 @@ function handleImageError(photo: AwardPhoto) {
     : viewerIndex.value % (photos.value.length || 1)
   scheduleAutoPlay()
   if (!photos.value.length) {
+    observer?.disconnect()
+    observer = undefined
     failed.value = true
     if (viewer.value?.open) viewer.value.close()
   }
@@ -110,7 +143,11 @@ async function loadPhotos() {
   loading.value = true
   failed.value = false
   try {
+    const requestedDay = koreaToday()
     const awards = await awardApi.getAwardPhotos({ limit: 10 })
+    if (disposed) return
+    day = requestedDay
+    viewerIndex.value = 0
     photos.value = awards.filter(photo => photo.imageUrl?.trim()).slice(0, 10)
     scheduleAutoPlay()
   } catch { failed.value = true } finally { loading.value = false }
@@ -119,9 +156,12 @@ async function loadPhotos() {
 onMounted(() => {
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) autoPlaying.value = false
   document.addEventListener('visibilitychange', handleVisibilityChange)
-  void loadPhotos()
+  refreshDay()
 })
 onUnmounted(() => {
+  disposed = true
+  observer?.disconnect()
+  clearTimeout(midnight)
   stopAutoPlay()
   document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
@@ -140,7 +180,7 @@ onUnmounted(() => {
             :tabindex="i >= photos.length ? -1 : undefined" :aria-hidden="i >= photos.length || undefined"
             :class="{ 'home-backdrop': i === 0 }" :data-frame="String(i % photos.length + 1).padStart(2,'0')"
             @click="openViewer(photo, $event)">
-            <img :src="photo.imageUrl" alt="" decoding="async" @error="handleImageError(photo)" />
+            <img v-frame :data-src="photo.imageUrl" alt="" decoding="async" @error="handleImageError(photo)" />
             <span class="caption" data-no-translate>
               <strong class="home-artwork-title">{{ caption(photo) }}</strong>
               <small v-if="locationLabel(photo)">{{ locationLabel(photo) }}</small>
