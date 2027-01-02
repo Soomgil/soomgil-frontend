@@ -6,13 +6,15 @@
   background:white; border-radius:26px; border:1px solid white; overflow:hidden;
 }
 .reader-bar,.reader-bar nav,.reader-author,.note-by,.notes h3,.note-field,.replying { display:flex; align-items:center; gap:9px }
-.reader-bar { flex:none; padding:12px 20px; background:white; border-bottom:1px solid var(--edge); font-size:18px }
+.reader-bar { flex:none; box-sizing:border-box; height:64px; padding:0 12px 0 20px; background:white; border-bottom:1px solid var(--edge); font-size:18px }
 .reader-bar > span { color:#2376d5 }
 .notes h3 b { color:#3472b7; font-size:15px }
+.reader-bar > button { margin-left:auto }
+.reader-bar nav + button { margin-left:0 }
 .reader-bar nav { margin-left:auto; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums }
-.reader-bar button,.report-link { width:36px; height:36px; display:grid; place-items:center; background:white; border-radius:50%; color:#475569; border:1px solid var(--edge) }
+.reader-bar button,.report-link { width:40px; height:40px; display:grid; place-items:center; background:none; border-radius:50%; color:#506275; border:0 }
 .reader-bar button:disabled { opacity:.4; cursor:default }
-.reader-bar button:enabled:hover,.report-link:hover { color:var(--sky); border-color:#93c8ff }
+.reader-bar button:enabled:hover,.report-link:hover { color:#182f45; background:#eef3f8 }
 .story-detail-panel button:focus-visible { outline:2px solid #419aff; outline-offset:2px }
 .story-overlay .story-detail-panel .feed-layout { grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr); flex:1; min-height:0; gap:0; overflow:hidden }
 .story-detail-panel .feed-layout .story-feed-window { touch-action:auto; cursor:auto; user-select:text; grid-template-rows:minmax(0,1fr) }
@@ -47,9 +49,9 @@
 .reader-tags { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 }
 .story-detail-panel .feed-layout .story-post .story-body > p { display:block; white-space:pre-wrap; color:#39495c; font-size:15px !important; line-height:1.85; margin:14px 0; overflow:visible; max-height:none }
 .story-detail-panel .story-post .story-action-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0; padding:14px 0; border-top:1px solid var(--edge) }
-.story-detail-panel .story-post .story-action-bar .story-like-button { display:inline-flex; align-items:center; gap:5px; background:#f5f7fa; color:#35465a; border:none; font-size:14px; font-weight:700; padding:9px 14px }
+.story-detail-panel .story-post .story-action-bar .story-like-button { display:inline-flex; align-items:center; gap:5px; background:#f5f7fa; color:#35465a; box-sizing:border-box; height:40px; border:none; border-radius:var(--dialog-control-radius); font-size:14px; font-weight:700; padding:0 14px }
 .story-detail-panel .story-action-bar .story-like-button .material-symbols-rounded { color:inherit }
-.story-detail-panel .story-post .story-action-bar .story-like-button:nth-child(2) { background:var(--sky); color:white; margin-left:auto }
+.story-detail-panel .story-post .story-action-bar .story-like-button:nth-child(2) { background:var(--action-blue); color:white; margin-left:auto }
 .story-detail-panel .story-post .story-action-bar .story-heart-button.active { background:#fff0f5; color:#cd3263 }
 .notes { min-height:0; display:flex; flex-direction:column; background:white; border-left:1px solid var(--edge) }
 .notes h3 { margin:0; padding:21px; font-size:18px; border-bottom:1px solid var(--edge) }
@@ -91,20 +93,20 @@
   max-height:min(20dvh,126px); overflow-y:auto; overflow-wrap:anywhere; background:transparent; border:0;
   outline:0; box-shadow:none; padding:8px 0; resize:none; font:inherit; font-size:14px; line-height:22px; color:var(--reader-ink)
 }
-.note-field button { display:flex; flex:none; align-items:center; justify-content:center; gap:4px; border-radius:12px; background:var(--sky); color:white; height:38px; padding:0 12px; font-weight:750; font-size:13px; white-space:nowrap }
-.note-field button:hover:enabled { background:#1556ba }
+.note-field button { display:flex; flex:none; align-items:center; justify-content:center; gap:4px; border-radius:12px; background:var(--action-blue); color:white; height:40px; padding:0 12px; font-weight:750; font-size:13px; white-space:nowrap }
+.note-field button:hover:enabled { background:var(--action-blue-hover) }
 .note-field button span { font-size:16px; font-variation-settings:"FILL" 1 }
 .note-field button:disabled { background:#eef1f5; color:#657384; cursor:default }
 @media(max-width:760px) {
   .story-overlay .story-detail-panel:has(.feed-layout) { width:100vw; height:100dvh; max-height:100dvh; border:none; border-radius:0 }
-  .reader-bar { padding:10px 12px; font-size:15px; gap:5px }
+  .reader-bar { height:56px; padding:0 8px 0 16px; font-size:16px; gap:5px }
   .reader-bar nav { gap:5px }
   .story-overlay .story-detail-panel .feed-layout { display:block; overflow:auto; overscroll-behavior:contain }
   .story-detail-panel .feed-layout .story-feed,.story-detail-panel .feed-layout .story-feed-window { height:auto; min-height:0; overflow:hidden; grid-template-rows:auto }
   .story-detail-panel #overlay-feed-stories .story-post { display:block; padding:0 16px; height:auto; overflow:visible }
   .story-detail-panel .feed-layout .story-post .story-post-photo-frame { height:clamp(190px,70vw,380px); touch-action:auto }
   .story-detail-panel .feed-layout .story-post .story-body { max-height:40dvh; overscroll-behavior:auto; padding-right:4px }
-  .story-detail-panel .story-post .story-action-bar .story-like-button { font-size:12px; padding:8px 10px }
+  .story-detail-panel .story-post .story-action-bar .story-like-button { font-size:13px; padding:0 12px }
   .notes { border:0; border-top:1px solid var(--edge); min-height:42dvh }
   .notes h3 { padding:16px }
   .note-list { flex:auto; overflow:visible; padding:0 16px }

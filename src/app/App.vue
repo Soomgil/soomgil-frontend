@@ -3,7 +3,6 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import GuestQuizPrompt from '@/components/home/GuestQuizPrompt.vue'
 import AppHeader from '@/components/layout/AppHeader.vue'
-import OnboardingHeader from '@/components/layout/OnboardingHeader.vue'
 import AppFooter from '@/components/layout/AppFooter.vue'
 import VoteResultMapOverlay from '@/components/voting/VoteResultMapOverlay.vue'
 import { useAuthStore } from '@/stores/auth.store'
@@ -15,7 +14,7 @@ import { useLocale } from '@/i18n'
 const { t } = useLocale()
 const route = useRoute()
 const enteringService = ref(false)
-const entryRoutes = new Set(['/', '/login', '/register', '/onboarding/preferences'])
+const entryRoutes = new Set(['/', '/login', '/register'])
 watch(() => route.path, (to, from) => {
   enteringService.value = entryRoutes.has(from) && !entryRoutes.has(to) && !route.meta.hideLayout
 })
@@ -33,7 +32,6 @@ function showFarewell() {
 }
 watch(() => route.path, dismissFarewell)
 onUnmounted(dismissFarewell)
-const isPreferenceOnboarding = computed(() => route.name === 'OnboardingPreferences')
 const showServiceFooter = computed(() => {
   if (route.meta.hideLayout || route.path === '/') return false
   return !/^\/(login|register|verify-email|reset-password|auth\/oauth)(\/|$)/.test(route.path)
@@ -54,8 +52,7 @@ watch(
 
 <template>
  <div class="app-layout" :class="{ 'service-entry': enteringService }" :data-page="route.name">
-  <AppHeader @logged-out="showFarewell" v-show="!route.meta.hideLayout && route.path !== '/' && !isPreferenceOnboarding" />
-  <OnboardingHeader v-if="isPreferenceOnboarding" />
+  <AppHeader @logged-out="showFarewell" v-show="!route.meta.hideLayout && route.path !== '/'" />
   <RouterView />
   <GuestQuizPrompt />
   <Transition name="farewell">

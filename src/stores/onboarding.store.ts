@@ -1,67 +1,96 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { onboardingApi } from '@/api/onboarding.api'
-import type { OnboardingPreferenceAnswer, OnboardingPreferenceSurvey } from '@/types/onboarding'
+import type { OnboardingPreferencePlace, OnboardingPreferenceSurvey, OnboardingReaction } from '@/types/onboarding'
 
+const REACTIONS = ['LIKE', 'NOPE', 'SUPER_LIKE']
+const keyOf = (place: OnboardingPreferencePlace) => `${place.provider}:${place.externalPlaceId}`
+
+/** 여행방 지도에서 이어 하는 취향 평가. 고르는 중인 답은 이 기기에 저장한다. */
 export const useOnboardingStore = defineStore('onboarding', () => {
   const survey = ref<OnboardingPreferenceSurvey | null>(null)
-  const loading = ref(false)
-  const error = ref<string | null>(null)
-  const loadedForUserId = ref<string | null>(null)
-  const answeredPlaceCount = ref(0)
+  const answers = ref<Record<string, OnboardingReaction>>({})
+  const submitting = ref(false)
+  const submitFailed = ref(false)
+  let userId: string | null = null
 
   const completed = computed(() => survey.value?.completed === true)
+  const answered = computed(() => (survey.value?.places ?? []).filter(place => answers.value[keyOf(place)]))
+  const answeredCount = computed(() => answered.value.length)
+  const currentPlace = computed(() => survey.value?.places.find(place => !answers.value[keyOf(place)]) ?? null)
 
-  async function load(userId: string, force = false) {
-    if (!force && loadedForUserId.value === userId && survey.value) return survey.value
-    loading.value = true
-    error.value = null
+  const draftKey = () => `soomgil:onboarding-preferences:${userId}:${survey.value?.surveyVersionId}`
+
+  function restoreDraft() {
     try {
-      survey.value = await onboardingApi.getPreferenceSurvey()
-      loadedForUserId.value = userId
-      return survey.value
+      const stored = JSON.parse(localStorage.getItem(draftKey()) ?? '{}') as Record<string, OnboardingReaction>
+      answers.value = Object.fromEntries(Object.entries(stored ?? {}).filter(([, reaction]) => REACTIONS.includes(reaction)))
+    } catch { answers.value = {} }
+  }
+
+  function saveDraft() {
+    try { localStorage.setItem(draftKey(), JSON.stringify(answers.value)) }
+    catch { /* 저장이 막혀 있으면 이번 방문에서만 이어진다. */ }
+  }
+
+  /** 설문을 불러온다. 선택 기능이라 실패하면 카드를 숨기고 다음 방문에 다시 시도한다. */
+  async function load(nextUserId: string) {
+    if (userId === nextUserId && survey.value) return
+    reset()
+    userId = nextUserId
+    try {
+      const loaded = await onboardingApi.getPreferenceSurvey()
+      if (userId !== nextUserId) return
+      survey.value = loaded
+      if (!loaded.completed) restoreDraft()
+    } catch { /* survey가 없으면 화면에서 권하지 않는다. */ }
+  }
+
+  async function answer(reaction: OnboardingReaction) {
+    const place = currentPlace.value
+    if (!place || submitting.value) return
+    answers.value = { ...answers.value, [keyOf(place)]: reaction }
+    saveDraft()
+    if (!currentPlace.value) await submit()
+  }
+
+  function undo() {
+    const last = answered.value.at(-1)
+    if (!last || submitting.value) return
+    const next = { ...answers.value }
+    delete next[keyOf(last)]
+    answers.value = next
+    submitFailed.value = false
+    saveDraft()
+  }
+
+  async function submit() {
+    const current = survey.value
+    if (!current || currentPlace.value || submitting.value) return
+    submitting.value = true
+    submitFailed.value = false
+    try {
+      const result = await onboardingApi.completePreferenceSurvey(current.surveyVersionId, current.places.map(place => ({
+        provider: place.provider,
+        externalPlaceId: place.externalPlaceId,
+        reaction: answers.value[keyOf(place)]!,
+      })))
+      if (survey.value !== current) return
+      localStorage.removeItem(draftKey())
+      survey.value = { ...current, completed: true, completedAt: result.completedAt }
     } catch {
-      error.value = '취향 설정을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'
-      return null
+      if (survey.value === current) submitFailed.value = true
     } finally {
-      loading.value = false
+      submitting.value = false
     }
   }
 
-  async function ensureStatus(userId: string): Promise<boolean | null> {
-    const current = await load(userId)
-    return current ? current.completed : null
-  }
-
-  async function complete(userId: string, responses: OnboardingPreferenceAnswer[]) {
-    if (!survey.value) throw new Error('활성 취향 설문이 없습니다.')
-    const result = await onboardingApi.completePreferenceSurvey(survey.value.surveyVersionId, responses)
-    survey.value = { ...survey.value, completed: true, completedAt: result.completedAt }
-    loadedForUserId.value = userId
-    return result
-  }
-
   function reset() {
+    userId = null
     survey.value = null
-    loadedForUserId.value = null
-    error.value = null
-    answeredPlaceCount.value = 0
+    answers.value = {}
+    submitFailed.value = false
   }
 
-  function setAnsweredPlaceCount(count: number) {
-    answeredPlaceCount.value = Math.max(0, count)
-  }
-
-  return {
-    survey,
-    loading,
-    error,
-    completed,
-    answeredPlaceCount,
-    load,
-    ensureStatus,
-    complete,
-    setAnsweredPlaceCount,
-    reset,
-  }
+  return { survey, completed, answeredCount, currentPlace, submitting, submitFailed, load, answer, undo, submit, reset }
 })

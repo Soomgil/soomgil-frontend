@@ -48,7 +48,8 @@
   .story-compose .material-symbols-rounded { display:none }
   .story-search-field { font-size:12px }
 }
-.story-topics { display:flex; align-items:center; min-width:0; gap:8px; overflow-x:auto; scrollbar-width:thin; padding:3px 0 }
+.story-topics { display:flex; align-items:center; min-width:0; gap:8px; overflow-x:auto; scrollbar-width:none; padding:3px 0 }
+.story-topics::-webkit-scrollbar { display:none }
 .story-topics button { flex:none; padding:8px 16px; border-radius:22px; background:#f1f7fc; color:#395878; font-weight:650; font-size:14px }
 .story-topics button:hover { background:#e0efff }
 .story-topics button[aria-pressed=true] { color:white; background:#176ed2 }

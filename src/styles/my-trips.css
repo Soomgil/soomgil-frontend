@@ -63,25 +63,16 @@
   .travel-paper .timeline-card:hover { transform:translateY(-4px); box-shadow:0 12px 26px #1c446418 }
 }
 .trip-create-modal { backdrop-filter:blur(7px); background:#27272970 }
-.trip-create-modal .trip-create-card { display:flex; flex-direction:column; width:min(530px,94vw); max-width:none; max-height:94dvh; padding:0; overflow:hidden; border-radius:24px; color:var(--ink); background:white }
-.trip-create-card .modal-header { display:flex; align-items:center; justify-content:space-between; margin:0; padding:20px 24px; border-bottom:1px solid var(--line); flex:none }
-.modal-header > div { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:4px 12px }
-.trip-stamp { grid-row:1/3; background:#edf5ff; color:var(--action-blue); border-radius:15px; padding:12px; font-size:25px }
-.trip-create-card .modal-header h3 { font:inherit; font-size:21px; font-weight:800; margin:0 }
-.trip-create-intro,.trip-create-hint { font-size:13px; color:var(--muted); margin:0; line-height:1.5; word-break:keep-all }
-.trip-create-card .icon-btn { flex:none; width:36px; height:36px; border-radius:50%; border:1px solid var(--line); background:white; color:#475569 }
+.trip-create-modal .trip-create-card { display:flex; flex-direction:column; width:min(480px,100%); max-width:none; max-height:calc(100dvh - 32px); padding:0; overflow:hidden; border-radius:var(--dialog-radius); color:var(--ink); background:white }
+.trip-create-hint { font-size:13px; color:var(--muted); margin:0; line-height:1.5; word-break:keep-all }
 .trip-create-card .trip-create-form { min-height:0; display:flex; flex-direction:column; margin:0; gap:0 }
-.trip-fields { display:grid; gap:20px; padding:24px; overflow:auto; overscroll-behavior:contain }
+.trip-fields { display:grid; gap:20px; padding:4px var(--dialog-space); overflow:auto; overscroll-behavior:contain }
 .trip-fields :deep(.legal-region-options) { max-height:136px; border:1px solid var(--line); border-radius:12px }
 .trip-fields .form-label { display:grid; gap:8px; margin:0; font-size:14px; color:var(--ink); font-weight:700 }
-.trip-fields :deep(.field) { width:100%; min-height:48px; border:1px solid #dce3eb; padding:12px 15px; background:white; color:var(--ink); font-size:15px; font-weight:500; border-radius:13px }
+.trip-fields :deep(.field) { width:100%; height:var(--dialog-control); border:1px solid #dbe4ed; padding:0 14px; background:white; color:var(--ink); font-size:15px; font-weight:500; border-radius:var(--dialog-control-radius) }
 .trip-fields :deep(.legal-region-input-wrap .field) { padding-right:42px }
 .trip-fields :deep(.field:focus) { outline:2px solid #5099f3; outline-offset:1px }
 .trip-create-hint { font-weight:400 }
-.trip-create-card .trip-create-actions { flex:none; flex-direction:row; border-top:1px solid var(--line); padding:16px 24px }
-.trip-create-actions .btn { min-height:44px; border-radius:14px; box-shadow:none; font-size:14px }
-.trip-create-actions .primary { background:var(--action-blue); color:white }
-.trip-create-actions .primary:disabled { background:#e9eef4; color:#63748a; opacity:1 }
 .trip-create-error { margin:0; color:#bb3646; font-size:13px }
 @media(max-width:980px) {
   .travel-paper .my-trips-timeline { grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
@@ -99,11 +90,7 @@
 }
 @media(max-width:620px) {
   .travel-paper .my-trips-timeline { grid-template-columns:minmax(0,1fr) }
-  .trip-fields,.trip-create-card .modal-header,.trip-create-card .trip-create-actions { padding:16px }
   .trip-fields :deep(.field) { font-size:16px }
-  .trip-create-intro { display:none }
-  .trip-create-card .modal-header h3 { font-size:18px }
-  .trip-stamp { grid-row:1; padding:8px }
 }
 @media(max-width:360px) {
   .travel-paper .trip-tabs button { padding:7px 6px }

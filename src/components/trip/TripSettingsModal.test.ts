@@ -9,6 +9,7 @@ const tripApiMock = vi.hoisted(() => ({
   getInvites: vi.fn(),
   getMembers: vi.fn().mockResolvedValue([]),
   createInvite: vi.fn(),
+  revokeInvite: vi.fn(),
 }))
 
 const store = vi.hoisted(() => ({
@@ -37,11 +38,11 @@ const expectedBaseUpdate = {
 }
 
 describe('TripSettingsModal', () => {
-  it('일반 멤버에게 사용할 수 없는 초대 입력창 대신 방장 안내를 보여준다', async () => {
+  it('일반 멤버에게 사용할 수 없는 초대 영역을 보여주지 않는다', async () => {
     const w=mount(TripSettingsModal,{props:{open:true,trip:{...trip,myRole:'MEMBER'},defaultTab:'tab-members'}})
     await flushPromises()
-    expect(w.find('.invite-link-box').exists()).toBe(false)
-    expect(w.text()).toContain('초대 링크는 방장이 공유할 수 있어요.')
+    expect(w.text()).not.toContain('초대 링크')
+    expect(w.find('[data-testid="copy-invite"]').exists()).toBe(false)
     w.unmount()
   })
   it('만료되거나 개인에게 지정된 초대는 공용 공유 링크로 재사용하지 않는다', async () => {
@@ -80,9 +81,9 @@ describe('TripSettingsModal', () => {
     const wrapper = mount(TripSettingsModal, { props: { open: true, trip, defaultTab: 'tab-members' } })
     await flushPromises()
     expect(tripApiMock.getMembers).toHaveBeenCalledWith(trip.id)
-    expect(wrapper.get('.member-avatar img').attributes('src')).toBe('/avatar.jpg')
-    await wrapper.get('.member-avatar img').trigger('error')
-    expect(wrapper.get('.member-avatar').text()).toBe('여')
+    expect(wrapper.get('.member-photo img').attributes('src')).toBe('/avatar.jpg')
+    await wrapper.get('.member-photo img').trigger('error')
+    expect(wrapper.get('.member-photo').text()).toBe('여')
   })
 
   it('상태 선택 없이 제목을 수정하고 기존 상태를 유지한다', async () => {
@@ -201,7 +202,7 @@ describe('TripSettingsModal', () => {
         {
           id: 'member-1',
           tripId: trip.id,
-          role: 'OWNER',
+          role: 'MEMBER', // 서버는 방장도 MEMBER로 내려주고 accessRole로만 구분한다.
           accessRole: 'OWNER',
           status: 'ACTIVE',
           joinedAt: '2026-06-20T00:00:00Z',
@@ -231,14 +232,14 @@ describe('TripSettingsModal', () => {
       props: { open: true, trip: detailTrip, defaultTab: 'tab-members' },
     })
 
-    const items = wrapper.findAll('.member-item')
+    const items = wrapper.findAll('.member-row')
     expect(items).toHaveLength(2)
     expect(items[0].text()).toContain('김지훈')
     expect(items[0].text()).toContain('방장')
     expect(items[0].get('img').attributes('src')).toBe('https://cdn.example.com/user-1.jpg')
     expect(items[0].get('img').attributes('alt')).toBe('김지훈 프로필 사진')
     expect(items[1].text()).toContain('박민지')
-    expect(items[1].text()).toContain('멤버')
+    expect(items[1].text()).not.toContain('방장')
     expect(items[1].text()).toContain('박')
   })
 
@@ -268,6 +269,27 @@ describe('TripSettingsModal', () => {
     expect(tripApiMock.createInvite).not.toHaveBeenCalled()
   })
 
+  it('방장이 공유한 링크를 끄고 필요할 때 새 링크를 만든다', async () => {
+    const shared = {
+      id: 'invite-existing', tripId: trip.id, inviteCode: 'OLD', inviteUrl: null, inviteeUserId: null,
+      status: 'PENDING', expiresAt: '2999-01-08T03:00:00Z', createdAt: '2026-06-20T00:00:00Z',
+    }
+    tripApiMock.getInvites.mockResolvedValue([shared])
+    tripApiMock.revokeInvite.mockResolvedValue(undefined)
+    const wrapper = mount(TripSettingsModal, { props: { open: true, trip, defaultTab: 'tab-members' } })
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="turn-off-invite"]').exists()).toBe(true))
+    expect(wrapper.text()).toContain('1월 8일까지')
+
+    await wrapper.get('[data-testid="turn-off-invite"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('초대 링크를 껐어요'))
+    expect(tripApiMock.revokeInvite).toHaveBeenCalledWith(trip.id, 'invite-existing')
+    expect(tripApiMock.createInvite).not.toHaveBeenCalled()
+
+    tripApiMock.getInvites.mockResolvedValue([{ ...shared, status: 'REVOKED' }])
+    await wrapper.get('[data-testid="new-invite"]').trigger('click')
+    await vi.waitFor(() => expect(tripApiMock.createInvite).toHaveBeenCalledWith(trip.id))
+  })
+
   it('초대 링크 복사 버튼으로 표시된 공유 링크를 복사한다', async () => {
     const wrapper = mount(TripSettingsModal, {
       props: { open: true, trip, defaultTab: 'tab-members' },
@@ -279,7 +301,7 @@ describe('TripSettingsModal', () => {
         'https://soomgil.test/invite/abc123',
       )
     })
-    await wrapper.get('.invite-action-btn--primary').trigger('click')
+    await wrapper.get('[data-testid="copy-invite"]').trigger('click')
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://soomgil.test/invite/abc123')
   })

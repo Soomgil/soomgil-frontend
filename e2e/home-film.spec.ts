@@ -22,7 +22,7 @@ for (const width of [390, 1440]) {
     test('v5 저장 및 재접속 ' + width, async ({ page, loginAs, mock }) => {
       await page.setViewportSize({width,height:844})
       await loginAs()
-      mock.get('/trips/nearest',()=>({status:204}))
+      mock.get('/trips',()=>({json:{items:[]}}))
       mock.get('/award-photos',()=>({json:[]}))
       // A legacy type alone cannot restore a v5 ticket.
       let saved: unknown = {code:width===390 ? null : 'BITE'}
@@ -77,7 +77,7 @@ for (const width of [390, 1440]) {
 
 test('닉네임이 담긴 초대장을 보내고 받기',async({page,loginAs,mock})=>{
   await loginAs()
-  mock.get('/trips/nearest',()=>({status:204}))
+  mock.get('/trips',()=>({json:{items:[]}}))
   mock.get('/award-photos',()=>({json:[]}))
   mock.get('/me/travel-type',()=>({json:{code:null}}))
   mock.patch('/me/travel-type',()=>({status:204}))
@@ -122,7 +122,7 @@ test('닉네임이 담긴 초대장을 보내고 받기',async({page,loginAs,moc
 
 test('친구 없이 궁합 미리 보기',async({page,loginAs,mock})=>{
   await loginAs()
-  mock.get('/trips/nearest',()=>({status:204}))
+  mock.get('/trips',()=>({json:{items:[]}}))
   mock.get('/award-photos',()=>({json:[]}))
   mock.get('/me/travel-type',()=>({json:{code:'REST',quiz:{version:spec.version,mbti:'ISTJ',primary:'REST',answers:Array(12).fill('d')}}}))
   await page.setViewportSize({width:390,height:844})

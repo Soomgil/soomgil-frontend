@@ -1,9 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-const mocks = vi.hoisted(() => ({ getPosts: vi.fn(), getPost: vi.fn(), getComments: vi.fn(), createComment: vi.fn(), push: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getPosts: vi.fn(), getPost: vi.fn(), getComments: vi.fn(), createComment: vi.fn(), rotateShareToken: vi.fn(), push: vi.fn(), query: {} as Record<string, string> }))
 vi.mock('@/api/community.api', () => ({ communityApi: mocks }))
 vi.mock('@/api/user.api', () => ({ userApi: { getUserProfile: vi.fn() } }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {}, fullPath: '/community' }), useRouter: () => ({ push: mocks.push }) }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ query: mocks.query, fullPath: '/community' }), useRouter: () => ({ push: mocks.push }) }))
 vi.mock('@/stores/auth.store', () => ({ useAuthStore: () => ({ user: null, isAuthenticated: false }) }))
 vi.mock('@/composables/useToast', () => ({ useToast: () => ({ error: vi.fn(), success: vi.fn() }) }))
 import CommunityPage from './CommunityPage.vue'
@@ -11,6 +11,7 @@ const stubs = { Teleport: true, AppShell: { template: '<main><slot /></main>' },
 describe('최근 여행기 보기 전환', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.query = {}
     mocks.getPosts.mockResolvedValue({ items: ['부산의 파도', '제주의 바람'].map((title, i) => ({ id: `${i}`, title, summary: '천천히 걷는 여행', publishedAt: '2026-09-17T00:00:00Z', publishedBy: null, hashtags: [], likeCount: 2, commentCount: 1 })) })
   })
   it('상세에서 답글을 등록하면 대화와 목록의 댓글 수를 함께 갱신한다', async () => {
@@ -33,6 +34,34 @@ describe('최근 여행기 보기 전환', () => {
     await wrapper.get('.reader-bar [aria-label="닫기"]').trigger('click')
     expect(wrapper.get('.story-tile-footer').text()).toContain('댓글2')
     wrapper.unmount()
+  })
+
+  it('공유받은 여행기가 최근 목록에 없어도 링크로 연다', async () => {
+    mocks.query = { story: 'old-story', share: 'raw-token' }
+    mocks.getPost.mockResolvedValueOnce({ id:'old-story', title:'오래된 여행기', visibility:'UNLISTED', commentCount:0, snapshot:{ days:[] }, media:[], hashtags:[] })
+    mocks.getComments.mockResolvedValueOnce({ items:[] })
+    const wrapper = mount(CommunityPage, { global: { stubs } })
+    await flushPromises()
+    expect(mocks.getPost).toHaveBeenCalledWith('old-story', 'raw-token')
+    expect(wrapper.get('.story-detail-panel').text()).toContain('오래된 여행기')
+    expect(wrapper.get('.story-detail-panel').text()).not.toMatch(/\d+ \/ \d+/)
+    wrapper.unmount()
+  })
+
+  it('공개 여행기는 작성자가 아니어도 바로 열리는 링크를 복사한다', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    mocks.query = { story: '0' }
+    mocks.getPost.mockResolvedValueOnce({ id:'0', title:'부산의 파도', visibility:'PUBLIC', commentCount:0, snapshot:{ days:[] }, media:[], hashtags:[] })
+    mocks.getComments.mockResolvedValueOnce({ items:[] })
+    const wrapper = mount(CommunityPage, { global: { stubs } })
+    await flushPromises()
+    await wrapper.findAll('.story-like-button').find(b => b.text().includes('공유'))!.trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/community?story=0`)
+    expect(mocks.rotateShareToken).not.toHaveBeenCalled()
+    wrapper.unmount()
+    vi.unstubAllGlobals()
   })
 
   it('검색창 왼쪽에서 여행기 작성을 시작하고 로그인 후 돌아온다', async () => {

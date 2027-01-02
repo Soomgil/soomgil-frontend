@@ -16,6 +16,8 @@ import family from '@/assets/film/family.jpg'
 import parents from '@/assets/film/parents.jpg'
 import anniversary from '@/assets/film/anniversary.jpg'
 import couple from '@/assets/film/couple.jpg'
+import roomMap from '@/assets/film/room-map.webp'
+import roomMapPhone from '@/assets/film/room-map-phone.webp'
 
 
 const auth=useAuthStore()
@@ -77,7 +79,7 @@ const layouts=[
     [[8,-29,15,-4],[30,-30,31,-3]], [[31,-23,20,7],[-32,-9,26,5]],
     [[32,15,20,-5],[31,-12,27,-4]], [[-34,10,18,6],[-27,17,30,-6]],
     [[-19,28,17,-7],[26,24,31,5]], [[11,32,18,4],[-6,33,35,-3]],
-    [[-2,4,31,-4],[2,1,56,4]]
+    [[19,20,17,5],[30,14,31,5]]
   ],[
     [[-36,-30,14,-6],[-32,-31,24,-5]], [[-15,-25,16,4],[-5,-34,28,2]],
     [[10,-32,14,-3],[28,-29,28,6]], [[29,-24,18,6],[30,-9,29,-4]],
@@ -117,15 +119,20 @@ const memories=rolls.flatMap((roll,chapter)=>roll.photos.map(([src,n,date,captio
     }
   }
 }))
+// 첫 장면의 가운데 인화 사진. 친구들이 함께 보는 실제 여행방 화면이라 필름 질감 없이 그대로 보여 준다.
+// 커버 사진(order 8) 바로 아래에 깔리고, 필름 띠(frame 0~9)에는 감기지 않는다.
+const roomScreen={chapter:0,frame:10,order:7,caption:'친구들과 지도에서 여행지를 고르는 화면',date:'',wide:false,src:roomMap,
+  screen:true,layout:[[-1,1,45,-2],[-2,-1,58,-2]] as const,style:{}}
+const prints=[...memories.map(m=>({...m,screen:false})),roomScreen]
 // Interleave the rolls without disturbing chronological navigation in the viewer.
 const reel=Array.from({length:10},(_,frame)=>memories.filter(m=>m.frame===frame)).flat()
 const viewer=ref<HTMLDialogElement>()
 const index=ref(0)
 const spreads=rolls.map((roll,id)=>({
   title:roll.title,
-  shots:memories.filter(m=>m.chapter===id).map(m=>{
+  shots:prints.filter(m=>m.chapter===id).map(m=>{
     const [[x,y,w,a],[mx,my,mw,ma]]=m.layout
-    return {...m,index:memories.indexOf(m),position:{
+    return {...m,index:prints.indexOf(m),position:{
       '--x':x+'%', '--y':y+'%', '--w':w*(m.wide?1.19:1)+'%', '--a':a+'deg',
       '--mx':mx+'%', '--my':my+'%', '--mw':mw*(m.wide?1.17:1.07)+'%', '--ma':ma+'deg',
       '--depth':(m.order%3+1)*1.4+'vh',zIndex:m.order+1,
@@ -200,9 +207,13 @@ onBeforeUnmount(()=>{
       </svg>
     </h2>
     <div class="stage">
-      <button v-for="shot in spread.shots" :key="shot.frame" class="film-print" :style="shot.position"
+      <button v-for="shot in spread.shots" :key="shot.frame" class="film-print" :class="{screen:shot.screen}" :style="shot.position"
         :aria-label="shot.caption+' 크게 보기'" @click="openPhoto(shot.index,$event.currentTarget as HTMLElement)">
-        <div :style="shot.style"></div>
+        <picture v-if="shot.screen">
+          <source media="(max-aspect-ratio: 1/1)" :srcset="roomMapPhone" width="900" height="1154">
+          <img :src="roomMap" width="1440" height="960" alt="" fetchpriority="high">
+        </picture>
+        <div v-else :style="shot.style"></div>
       </button>
     </div>
   </section>
@@ -213,8 +224,13 @@ onBeforeUnmount(()=>{
   <Teleport to="body">
     <dialog ref="viewer" class="negative" aria-label="인화 사진" @click.self="viewer?.close()">
       <figure>
-        <div :key="index" class="exposure" role="img" :aria-label="memories[index]?.caption" :class="{wide:memories[index]?.wide}" :style="memories[index]?.style">
+        <picture v-if="prints[index]?.screen" class="exposure screen">
+          <source media="(max-aspect-ratio: 1/1)" :srcset="roomMapPhone" width="900" height="1154">
+          <img :src="roomMap" width="1440" height="960" :alt="prints[index]?.caption">
+        </picture>
+        <div v-else :key="index" class="exposure" role="img" :aria-label="prints[index]?.caption" :class="{wide:prints[index]?.wide}" :style="prints[index]?.style">
         </div>
+        <figcaption v-if="prints[index]?.screen">© Mapbox © OpenStreetMap</figcaption>
       </figure>
       <button class="close-print" @click="viewer?.close()">닫기 ×</button>
     </dialog>
@@ -256,6 +272,8 @@ onBeforeUnmount(()=>{
 }
 .film .film-print:is(:hover,:focus-visible){z-index:20!important;scale:1.14;rotate:0deg;box-shadow:0 10px 30px #30251944}
 .film-print div{width:100%;background:center/cover}
+.screen img{display:block;width:100%;height:auto}
+.film-print.screen img{filter:saturate(.84) sepia(.05)}
 .chapter h2{
   position:relative;top:clamp(3px,1vh,10px);margin:0;font:500 clamp(25px,4.1dvh,40px)/1.3 'AppleMyungjo','Noto Serif KR','Batang',serif;
   letter-spacing:-.04em;color:#192f40;text-align:center;
@@ -391,6 +409,12 @@ onBeforeUnmount(()=>{
 .negative figure{margin:0;background:#fffdf6;padding:14px 14px 32px;box-shadow:0 15px 40px #0005}
 .exposure{position:relative;width:min(82vw,61dvh,540px)}
 .exposure.wide{width:min(82vw,101dvh,760px)}
+.exposure.screen{display:block;width:min(88vw,112dvh,1180px);filter:none;box-shadow:none}
+.exposure.screen::before,.exposure.screen::after{content:none}
+.negative figure:has(.screen){position:relative}
+.negative figcaption{display:none;position:absolute;right:14px;bottom:8px;font-size:11px;line-height:16px;color:#5b6770}
+/* 휴대폰 화면 사진은 지도 출처가 접혀 있어 여백에 적는다. */
+@media(max-aspect-ratio:1/1){.exposure.screen{width:min(84vw,58dvh)} .negative figcaption{display:block}}
 
 @media(max-height:540px){
 .negative figure{padding:7px}

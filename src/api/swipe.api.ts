@@ -113,6 +113,10 @@ export const swipeApi = {
     await http.delete(`/places/${provider}/${externalPlaceId}/preference-reaction`)
   },
 
+  async markViewed(provider: PlaceProvider, externalPlaceId: string): Promise<void> {
+    await http.put(`/places/${provider}/${externalPlaceId}/view`)
+  },
+
   async getTagStatuses(externalPlaceIds: string[]): Promise<SwipeTagStatus[]> {
     const response = await http.get<SwipeTagStatus[]>('/swipe/tags', {
       params: { externalPlaceIds: externalPlaceIds.join(',') },

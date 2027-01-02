@@ -1,30 +1,33 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getFeed, react, removeReaction, push, replace, routeState, getPreferenceSurvey, completePreferenceSurvey } = vi.hoisted(() => ({
+const { getFeed, react, removeReaction, markViewed, push, replace } = vi.hoisted(() => ({
   getFeed: vi.fn(),
   react: vi.fn(),
   removeReaction: vi.fn(),
+  markViewed: vi.fn().mockResolvedValue(undefined),
   push: vi.fn(),
   replace: vi.fn(),
-  routeState: { name: 'Swipe', query: {} as Record<string, string> },
-  getPreferenceSurvey: vi.fn(),
-  completePreferenceSurvey: vi.fn(),
 }))
 
 const saved = vi.hoisted(() => vi.fn().mockResolvedValue([]))
 vi.mock('@/api/user.api', () => ({ userApi: { getSavedPlaces: saved } }))
 vi.mock('@/api/place.api', () => ({ placeApi: { getPlace: vi.fn().mockResolvedValue(null) } }))
-vi.mock('@/api/swipe.api', () => ({ swipeApi: { getFeed, react, removeReaction } }))
-vi.mock('@/api/onboarding.api', () => ({ onboardingApi: { getPreferenceSurvey, completePreferenceSurvey } }))
+vi.mock('@/api/swipe.api', () => ({ swipeApi: { getFeed, react, removeReaction, markViewed } }))
 vi.mock('vue-router', () => ({
-  useRoute: () => routeState,
   useRouter: () => ({ push, replace }),
 }))
 
-import { useAuthStore } from '@/stores/auth.store'
+import type { DOMWrapper } from '@vue/test-utils'
 import SwipePage from './SwipePage.vue'
+
+/** 손가락으로 누른 채 옮긴 뒤 놓는 동작. */
+function drag(target: Pick<DOMWrapper<Element>, 'element'>, dx: number, dy: number) {
+  for (const [type, clientX, clientY] of [['pointerdown', 0, 0], ['pointermove', dx, dy], ['pointerup', dx, dy]] as const) {
+    target.element.dispatchEvent(new MouseEvent(type, { clientX, clientY, button: 0, bubbles: true }))
+  }
+}
 
 const feedItem = {
   place: {
@@ -56,12 +59,9 @@ describe('SwipePage', () => {
     getFeed.mockReset()
     react.mockReset()
     removeReaction.mockReset()
+    markViewed.mockClear()
     push.mockReset()
     replace.mockReset()
-    getPreferenceSurvey.mockReset()
-    completePreferenceSurvey.mockReset()
-    routeState.name = 'Swipe'
-    routeState.query = {}
     localStorage.clear()
   })
 
@@ -75,8 +75,7 @@ describe('SwipePage', () => {
 
     await flushPromises()
     expect(wrapper.text()).toContain('해운대해수욕장')
-    expect(wrapper.find('.swipe-card .swipe-body').exists()).toBe(false)
-    expect(wrapper.get('.place-detail-panel .swipe-body').text()).toContain('부산 해운대구')
+    expect(wrapper.get('.place-detail-panel .place-summary').text()).toContain('부산 해운대구')
     expect(wrapper.text()).toContain('09:00~18:00')
     expect(wrapper.text()).toContain('무료')
     expect(wrapper.text()).toContain('휠체어')
@@ -85,17 +84,13 @@ describe('SwipePage', () => {
     expect(wrapper.get('[data-accessibility="PET"]').text()).toContain('불가')
     expect(wrapper.get('[data-accessibility="DISABLED_TOILET"]').classes()).toContain('is-unknown')
     expect(wrapper.text()).toContain('장소 이야기')
-    expect(wrapper.find('.swipe-body > p.muted').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="LIKE"]').exists()).toBe(false)
     expect(wrapper.find('.swipe-xp-bar').exists()).toBe(false)
 
     expect(wrapper.find('.place-description-toggle').exists()).toBe(false)
     expect(wrapper.get('.place-description-text').text()).toContain('장수역')
 
-    const swipeCard = wrapper.get('.swipe-card')
-    swipeCard.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 0, clientY: 0, button: 0, bubbles: true }))
-    swipeCard.element.dispatchEvent(new MouseEvent('pointermove', { clientX: 120, clientY: 0, bubbles: true }))
-    swipeCard.element.dispatchEvent(new MouseEvent('pointerup', { clientX: 120, clientY: 0, bubbles: true }))
+    await wrapper.get('[data-testid="swipe-like"]').trigger('click')
     await flushPromises()
     expect(react).toHaveBeenCalledWith('KTO', '126508', 'LIKE')
 
@@ -173,10 +168,8 @@ describe('SwipePage', () => {
     const image = () => wrapper.get('[data-place-image]').attributes('src')
     expect(image()).toBe('https://cdn.example.com/haeundae.jpg')
     expect(wrapper.find('.board-photos button').exists()).toBe(false)
-    const card = wrapper.get('.swipe-card')
-    for (const [type, clientX] of [['pointerdown', 0], ['pointermove', 16], ['pointerup', 16]] as const) {
-      card.element.dispatchEvent(new MouseEvent(type, { clientX, bubbles:true }))
-    }
+    const card = wrapper.get('.reel-slide.now')
+    drag(card, 16, 0)
     card.element.dispatchEvent(new MouseEvent('click', { detail:1, bubbles:true }))
     await flushPromises()
     expect(image()).toBe('https://cdn.example.com/haeundae.jpg')
@@ -187,9 +180,15 @@ describe('SwipePage', () => {
     expect(image()).toBe('https://cdn.example.com/haeundae-2.jpg')
     await card.trigger('click')
     expect(image()).toBe('https://cdn.example.com/haeundae.jpg')
-    await card.trigger('keydown', { key:'Enter' })
+    await card.get('[role=button]').trigger('keydown', { key:'Enter' })
+    expect(image()).toBe('https://cdn.example.com/haeundae-2.jpg')
+    drag(card, 120, 0)
+    await flushPromises()
+    expect(image()).toBe('https://cdn.example.com/haeundae.jpg')
+    drag(card, -120, 0)
+    await flushPromises()
+    expect(image()).toBe('https://cdn.example.com/haeundae-2.jpg')
     expect(react).not.toHaveBeenCalled()
-    expect(wrapper.get('[data-place-image]').attributes('src')).toBe('https://cdn.example.com/haeundae-2.jpg')
   })
 
   it('shows the new description when advancing to another place', async () => {
@@ -198,9 +197,7 @@ describe('SwipePage', () => {
     react.mockResolvedValue({ reaction: 'LIKE', savedPlaceEligible: true })
     const wrapper = mount(SwipePage, { global: { stubs: { AppHeader: true, SwipeIntroTour: true } } })
     await flushPromises()
-    const card = wrapper.get('.swipe-card')
-    card.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 0, clientY: 0, button: 0, bubbles: true }))
-    card.element.dispatchEvent(new MouseEvent('pointerup', { clientX: 120, clientY: 0, bubbles: true }))
+    await wrapper.get('[data-testid="swipe-like"]').trigger('click')
     await flushPromises()
     await vi.advanceTimersByTimeAsync(700)
     expect(wrapper.get('.place-description-text').text()).toBe('짧은 설명')
@@ -217,7 +214,7 @@ describe('SwipePage', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('장소를 불러오지 못했습니다')
 
-    await wrapper.get('button').trigger('click')
+    await wrapper.findAll('.reel button').find(button => button.text().includes('다시'))!.trigger('click')
     await flushPromises()
     expect(getFeed).toHaveBeenCalledTimes(2)
   })
@@ -237,103 +234,108 @@ describe('SwipePage', () => {
 
     await flushPromises()
 
-    expect(wrapper.get('.swipe-place-placeholder').text()).toContain('해운대해수욕장')
+    expect(wrapper.find('.reel-slide.now .photo-empty').exists()).toBe(true)
+    expect(wrapper.get('.reel-slide.now').text()).toContain('해운대해수욕장')
     expect(wrapper.find('.liked-by-avatar-fallback').exists()).toBe(false)
     expect(wrapper.find('img[src=""]').exists()).toBe(false)
   })
 
-  it('uses the shared swipe UI and submits SUPER_LIKE during first-user onboarding', async () => {
-    vi.useFakeTimers()
-    routeState.name = 'OnboardingPreferences'
-    const auth = useAuthStore()
-    auth.user = {
-      id: 'new-user',
-      email: 'new@soomgil.local',
-      displayName: '새 여행자',
-      profileImageUrl: null,
-      profileMediaFileId: null,
-      bio: null,
-      profileVisibility: 'PUBLIC',
-      status: 'ACTIVE',
-      displayLanguage: 'ko',
-      timezone: 'Asia/Seoul',
-      marketingEmailOptIn: false,
-      tripInviteEmailOptIn: true,
-      lastLoginAt: null,
-      createdAt: '2026-09-20T00:00:00Z',
-    }
-    getPreferenceSurvey.mockResolvedValue({
-      surveyVersionId: 'survey-v1',
-      code: 'initial-taste',
-      requiredPlaceCount: 1,
-      completedAt: null,
-      completed: false,
-      places: [{
-        provider: 'KTO',
-        externalPlaceId: '126508',
-        name: '해운대해수욕장',
-        address: '부산 해운대구',
-        thumbnailUrl: 'https://cdn.example.com/haeundae.jpg',
-        category: '자연',
-        description: '바다 여행지',
-        tags: ['바다'],
-        sortOrder: 1,
-      }],
+  describe('앞뒤로 넘기기', () => {
+    const second = { ...feedItem, place: { ...feedItem.place, externalPlaceId: 'two', placeName: '광안리' } }
+    const third = { ...feedItem, place: { ...feedItem.place, externalPlaceId: 'three', placeName: '다대포' } }
+    let wrapper: ReturnType<typeof mount>
+    const shown = () => wrapper.get('.reel-slide.now h2').text()
+    const key = (key: string, target: EventTarget = window) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    const settle = () => vi.advanceTimersByTimeAsync(1000)
+    beforeEach(async () => {
+      vi.useFakeTimers()
+      getFeed.mockResolvedValue({ items: [feedItem, second, third], nextSeed: null })
+      react.mockResolvedValue({})
+      wrapper = mount(SwipePage, { global: { stubs: { SwipeIntroTour: true } } })
+      await flushPromises()
     })
-    completePreferenceSurvey.mockResolvedValue({
-      surveyVersionId: 'survey-v1',
-      completedAt: '2026-09-20T00:01:00Z',
+    afterEach(() => { wrapper.unmount(); vi.useRealTimers() })
+
+    it('사진을 위로 밀면 반응 없이 본 곳으로만 남기고, 아래로 밀면 이전 여행지로 돌아간다', async () => {
+      drag(wrapper.get('.reel-slide.now'), 0, 300)
+      await settle()
+      expect(shown()).toBe('해운대해수욕장')
+      drag(wrapper.get('.reel-slide.now'), 0, -300)
+      await settle()
+      expect(shown()).toBe('광안리')
+      expect(markViewed.mock.calls).toEqual([['KTO', '126508']])
+      drag(wrapper.get('.reel-slide.now'), 0, 300)
+      await settle()
+      expect(shown()).toBe('해운대해수욕장')
+      expect(react).not.toHaveBeenCalled()
+      expect(wrapper.findAll('.recent-choice')).toHaveLength(0)
     })
 
-    const wrapper = mount(SwipePage, { global: { stubs: { AppHeader: true, SwipeIntroTour: true } } })
-    await flushPromises()
+    it('마우스 휠은 한 번 굴리면 신호가 여러 번 와도 한 곳만, 굴린 방향으로 넘긴다', async () => {
+      const roll = (deltaY: number) => wrapper.get('.reel').trigger('wheel', { deltaY })
+      for (let i = 0; i < 12; i++) {
+        await roll(100)
+        await vi.advanceTimersByTimeAsync(80)
+      }
+      await settle()
+      expect(shown()).toBe('광안리')
+      await roll(100)
+      await settle()
+      expect(shown()).toBe('다대포')
+      await roll(-100)
+      await settle()
+      expect(shown()).toBe('광안리')
+      expect(react).not.toHaveBeenCalled()
+    })
 
-    expect(wrapper.text()).toContain('첫 여행 취향 찾기')
-    expect(wrapper.find('.swipe-card').exists()).toBe(true)
-    expect(wrapper.find('.place-detail-panel').exists()).toBe(true)
-    expect(wrapper.find('[data-testid=swipe-superlike]').exists()).toBe(true)
-    expect(wrapper.find('.preference-card').exists()).toBe(false)
+    it('넘어가는 도중에 또 넘기면 이어서 한 번 더 넘긴다', async () => {
+      key('ArrowDown')
+      await vi.advanceTimersByTimeAsync(100)
+      key('ArrowDown')
+      await settle()
+      expect(shown()).toBe('다대포')
+    })
 
-    const card = wrapper.get('.swipe-card')
-    card.element.dispatchEvent(new MouseEvent('pointerdown', { clientX: 0, clientY: 120, button: 0, bubbles: true }))
-    card.element.dispatchEvent(new MouseEvent('pointerup', { clientX: 0, clientY: 0, bubbles: true }))
-    await flushPromises()
-    await vi.advanceTimersByTimeAsync(1000)
-    await flushPromises()
+    it('키보드 위아래는 여행지를, 1·2·3은 아래 버튼을 고르고 정보 칸 안에서는 스크롤을 막지 않는다', async () => {
+      key('ArrowUp')
+      key('ArrowDown', wrapper.get('.place-detail-panel').element)
+      key('ArrowLeft')
+      await settle()
+      expect(shown()).toBe('해운대해수욕장')
+      key('1'); await settle()
+      key('2'); await settle()
+      key('3'); await settle()
+      expect(react.mock.calls.map(call => call.slice(1))).toEqual([['126508', 'LIKE'], ['two', 'NOPE'], ['three', 'SUPER_LIKE']])
+      expect(markViewed).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain('취향 수집 완료')
+      key('ArrowUp')
+      await settle()
+      expect(shown()).toBe('다대포')
+    })
 
-    expect(completePreferenceSurvey).toHaveBeenCalledWith('survey-v1', [{
-      provider: 'KTO',
-      externalPlaceId: '126508',
-      reaction: 'SUPER_LIKE',
-    }])
-    expect(replace).toHaveBeenCalledWith('/home')
-    wrapper.unmount()
-    vi.useRealTimers()
-  })
+    it('고른 곳으로 돌아가면 선택이 표시되고, 다시 누르면 취소된다', async () => {
+      const pressed = () => wrapper.findAll('.action-row [aria-pressed=true]').map(button => button.text())
+      await wrapper.get('[data-testid="swipe-nope"]').trigger('click')
+      await settle()
+      expect(pressed()).toEqual([])
+      key('ArrowUp')
+      await settle()
+      expect(pressed()).toEqual(['싫어요'])
+      await wrapper.get('[data-testid="swipe-nope"]').trigger('click')
+      await settle()
+      expect(removeReaction).toHaveBeenCalledWith('KTO', '126508')
+      expect(pressed()).toEqual([])
+      expect(shown()).toBe('해운대해수욕장')
+      expect(react).toHaveBeenCalledTimes(1)
+    })
 
-  it('reacts via clickable direction arrows', async () => {
-    getFeed.mockResolvedValue({ items: [feedItem], nextSeed: null })
-    react.mockResolvedValue({ reaction: 'LIKE', savedPlaceEligible: true })
-    const wrapper = mount(SwipePage, { global: { stubs: { AppHeader: true, SwipeIntroTour: true } } })
-    await flushPromises()
-
-    expect(wrapper.find('.deck-controls .action-row').exists()).toBe(true)
-    await wrapper.get('[data-testid="swipe-like"]').trigger('click')
-    await flushPromises()
-    expect(react).toHaveBeenLastCalledWith('KTO', '126508', 'LIKE')
-    wrapper.unmount()
-  })
-
-  it('reacts via keyboard arrow keys', async () => {
-    getFeed.mockResolvedValue({ items: [feedItem], nextSeed: null })
-    react.mockResolvedValue({ reaction: 'SUPER_LIKE', savedPlaceEligible: true })
-    const wrapper = mount(SwipePage, { global: { stubs: { AppHeader: true, SwipeIntroTour: true } }, attachTo: document.body })
-    await flushPromises()
-
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))
-    await flushPromises()
-    expect(react).toHaveBeenLastCalledWith('KTO', '126508', 'SUPER_LIKE')
-    wrapper.unmount()
+    it('정보 칸에서 여행지 정보와 앨범을 바꿔 볼 수 있다', async () => {
+      expect(wrapper.get('.place-detail-panel').classes()).toContain('shown')
+      expect(wrapper.get('.album-side').classes()).not.toContain('shown')
+      await wrapper.get('[data-testid="album-tab"]').trigger('click')
+      expect(wrapper.get('.place-detail-panel').classes()).not.toContain('shown')
+      expect(wrapper.get('.album-side').classes()).toContain('shown')
+    })
   })
 
   it('exposes the interaction-guide targets and a help trigger', async () => {
@@ -343,67 +345,49 @@ describe('SwipePage', () => {
 
     // 스포트라이트 투어가 비출 실제 요소들.
     expect(wrapper.find('[data-swipe-tour="card"]').exists()).toBe(true)
-    expect(wrapper.find('[data-swipe-tour="like"]').exists()).toBe(true)
-    expect(wrapper.find('[data-swipe-tour="superlike"]').exists()).toBe(true)
-    expect(wrapper.find('[data-swipe-tour="nope"]').exists()).toBe(true)
+    expect(wrapper.find('[data-swipe-tour="actions"]').exists()).toBe(true)
     // 다시 열 수 있는 '사용법 보기' 버튼.
     expect(wrapper.find('[data-testid="swipe-help"]').exists()).toBe(true)
     wrapper.unmount()
   })
 })
 
-it('보드에서 고른 장소를 카드에서도 유지하고 해당 장소만 저장하고 되돌린다', async () => {
+it('고른 여행지를 앨범에 모으고, 저장에 실패하면 그 여행지를 다시 보여준다', async () => {
   setActivePinia(createPinia())
-  routeState.name = 'Swipe'
   vi.useFakeTimers()
   const second = { ...feedItem, place: { ...feedItem.place, externalPlaceId: 'two', placeName: '광안리' } }
   getFeed.mockResolvedValue({ items: [feedItem, second], nextSeed: null })
   react.mockResolvedValue({})
-  removeReaction.mockResolvedValue(undefined)
   const wrapper = mount(SwipePage, { global: { stubs: { SwipeIntroTour: true } } })
+  const shown = () => wrapper.get('.reel-slide.now').text()
   try {
     await flushPromises()
-
     const collection = wrapper.get('.album-taste')
     expect(collection.get('h1').text()).toBe('취향 수집')
     expect(collection.get('button').attributes('aria-label')).toBe('사용법 보기')
-    expect(wrapper.get('.deck-controls .next-batch').attributes('aria-label')).toContain('다음 10장')
-    expect(wrapper.get('.deck-count strong').text()).toBe('01')
-    expect(wrapper.find('.expanded-cell .place-tile').exists()).toBe(false)
-    await wrapper.get('.swipe-card').trigger('click')
-    expect(wrapper.get('.swipe-card').text()).toContain('해운대')
-    await wrapper.get('.deck-next .place-tile').trigger('click')
+    expect(shown()).toContain('해운대')
+    expect(wrapper.get('.reel-slide.aside').text()).toContain('광안리')
 
-    expect(wrapper.find('[aria-label="다음 사진"]').exists()).toBe(false)
-    expect(wrapper.get('.deck-count strong').text()).toBe('02')
-    expect(wrapper.get('.swipe-card').text()).toContain('광안리')
     await wrapper.get('[data-testid="swipe-like"]').trigger('click')
     await vi.advanceTimersByTimeAsync(1000)
-    expect(react).toHaveBeenCalledWith('KTO','two','LIKE')
-    expect(wrapper.get('.expanded-cell .swipe-card').text()).toContain('해운대')
-    expect(wrapper.get('.recent-choices').text()).toContain('광안리')
+    expect(react).toHaveBeenCalledWith('KTO', '126508', 'LIKE')
+    expect(shown()).toContain('광안리')
+    expect(wrapper.get('.recent-choices').text()).toContain('해운대')
     expect(collection.find('progress[value="1"]').exists()).toBe(true)
-    await wrapper.get('.undo-pick').trigger('click')
-    await flushPromises()
-    expect(removeReaction).toHaveBeenCalledWith('KTO','two')
-    expect(collection.find('progress[value="0"]').exists()).toBe(true)
-    expect(wrapper.findAll('.place-tile')).toHaveLength(1)
-    expect(wrapper.get('.expanded-cell .swipe-card').text()).toContain('광안리')
-    react.mockRejectedValueOnce(new Error('offline'))
 
+    react.mockRejectedValueOnce(new Error('offline'))
     await wrapper.get('[data-testid="swipe-like"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.findAll('.place-tile')).toHaveLength(1)
-    expect(wrapper.text()).toContain('저장하지 못했습니다')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(shown()).toContain('광안리')
+    expect(wrapper.get('.reel [role=alert]').text()).toContain('저장하지 못했습니다')
   } finally {
     wrapper.unmount()
     vi.useRealTimers()
   }
 })
 
-it('다음에 카드를 다시 열어 실패 후 재시도해도 탐색 중인 장소가 바뀌지 않는다', async () => {
+it('싫어요로 넘긴 곳을 다시 열어 실패 후 재시도해도 탐색 중인 장소가 바뀌지 않는다', async () => {
   setActivePinia(createPinia())
-  routeState.name = 'Swipe'
   vi.useFakeTimers()
   getFeed.mockResolvedValue({ items: [feedItem, { ...feedItem, place: { ...feedItem.place, externalPlaceId: 'next', placeName: '다음 장소' } }], nextSeed: null })
   react.mockResolvedValue({})
@@ -413,7 +397,7 @@ it('다음에 카드를 다시 열어 실패 후 재시도해도 탐색 중인 �
     await wrapper.get('[data-testid=swipe-nope]').trigger('click')
     await vi.advanceTimersByTimeAsync(1000)
     const recent = wrapper.get('.recent-choice')
-    expect(recent.text()).toContain('다음에')
+    expect(recent.text()).toContain('싫어요')
     expect(wrapper.find('.album-taste progress[value="0"]').exists()).toBe(true)
     const dialog = wrapper.get('.review-dialog').element as HTMLDialogElement
     dialog.showModal = () => dialog.setAttribute('open','')
@@ -424,7 +408,7 @@ it('다음에 카드를 다시 열어 실패 후 재시도해도 탐색 중인 �
     await wrapper.get('[data-edit=LIKE]').trigger('click')
     await flushPromises()
     expect(dialog.open).toBe(true)
-    expect(recent.text()).toContain('다음에')
+    expect(recent.text()).toContain('싫어요')
     await wrapper.get('[data-edit=LIKE]').trigger('click')
     await flushPromises()
     expect(react).toHaveBeenLastCalledWith('KTO','126508','LIKE')
@@ -432,7 +416,7 @@ it('다음에 카드를 다시 열어 실패 후 재시도해도 탐색 중인 �
     expect(wrapper.findAll('.recent-choice')).toHaveLength(1)
     expect(wrapper.get('.recent-choice').text()).toContain('좋아요')
     expect(wrapper.find('.album-taste progress[value="1"]').exists()).toBe(true)
-    expect(wrapper.get('.expanded-cell .swipe-card').text()).toContain('다음 장소')
+    expect(wrapper.get('.reel-slide.now').text()).toContain('다음 장소')
   } finally {
     wrapper.unmount()
     vi.useRealTimers()
@@ -441,7 +425,6 @@ it('다음에 카드를 다시 열어 실패 후 재시도해도 탐색 중인 �
 
 it('저장한 열 곳의 중복 태그를 장소별로 한 번만 집계하고 취향별 비중을 보여준다', async () => {
   setActivePinia(createPinia())
-  routeState.name = 'Swipe'
   saved.mockResolvedValueOnce(Array.from({ length: 10 }, (_, i) => ({
     ...feedItem.place, externalPlaceId: String(i), tags: i < 6 ? ['바다', '#바다'] : ['산'],
   })))
@@ -460,7 +443,6 @@ it('저장한 열 곳의 중복 태그를 장소별로 한 번만 집계하고 �
 
 it.each(['nope', 'superlike', 'like'])('%s 버튼은 저장 응답 전에 반응하고 늦은 응답 뒤에 다시 기다리지 않는다', async button => {
   setActivePinia(createPinia())
-  routeState.name = 'Swipe'
   vi.useFakeTimers()
   getFeed.mockResolvedValue({ items: [feedItem], nextSeed: null })
   let finish!: () => void
@@ -469,16 +451,15 @@ it.each(['nope', 'superlike', 'like'])('%s 버튼은 저장 응답 전에 반응
   try {
     await flushPromises()
     await wrapper.get('[data-testid="swipe-' + button + '"]').trigger('click')
-    expect(wrapper.get('.action-row').attributes('data-pick')).toBe(button)
+    expect(wrapper.get('[data-testid="swipe-' + button + '"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.findAll('.action-row svg.pick-icon')).toHaveLength(3)
     expect(document.querySelector('.pick-burst')?.getAttribute('data-kind')).toBe(button)
-    expect(wrapper.find('.swipe-success').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(800)
-    expect(wrapper.find('.expanded-cell').exists()).toBe(true)
+    expect(wrapper.find('.reel-slide.now').exists()).toBe(true)
     finish()
     await flushPromises()
     await vi.advanceTimersByTimeAsync(1)
-    expect(wrapper.find('.expanded-cell').exists()).toBe(false)
+    expect(wrapper.find('.reel-slide.now').exists()).toBe(false)
   } finally {
     finish()
     wrapper.unmount()

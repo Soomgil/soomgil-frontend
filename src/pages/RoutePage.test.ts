@@ -75,6 +75,7 @@ vi.mock('@/auth/accessToken', () => ({
   isUsableAccessToken: (token: string | null | undefined) => Boolean(token),
 }))
 
+vi.mock('@/components/onboarding/TripTasteCard.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/place/PlaceDiscoveryPanel.vue', () => ({
   default: {
     name: 'PlaceDiscoveryPanel',
@@ -2360,7 +2361,7 @@ describe('RoutePage itinerary integration', () => {
     await flushPromises()
     await wrapper.get('[data-testid="trip-period-card"]').trigger('click')
     wrapper.getComponent(TripDateRangeDialog).vm.$emit('apply', '2026-07-01', '2026-07-02')
-    await wrapper.get('.trip-create-form').trigger('submit')
+    await wrapper.get('#trip-settings-form').trigger('submit')
     await flushPromises()
 
     expect(holder.state.updateDay).toHaveBeenCalledWith('day-1', {
@@ -3729,6 +3730,15 @@ describe('RoutePage itinerary integration', () => {
     expect(wrapper.find('[data-testid="vote-modal"]').exists()).toBe(true)
     await wrapper.get('[data-testid="vote-flow-close"]').trigger('click')
     expect(wrapper.find('[data-testid="vote-modal"]').exists()).toBe(false)
+  })
+
+  it.each([['info', 'tab-settings'], ['members', 'tab-members']])('홈에서 %s 관리 링크로 들어오면 해당 탭을 연다', async (manage, tab) => {
+    routing.query = { manage }
+    const wrapper = mount(RoutePage, { global: { stubs: voteStubs } })
+    await flushPromises()
+    const settings = wrapper.getComponent({ name: 'TripSettingsModal' })
+    expect(settings.props()).toMatchObject({ open: true, defaultTab: tab })
+    expect(routing.replace).toHaveBeenCalledWith({ query: {} })
   })
 
   it('관리 오른쪽에서 지도 테마를 선택하고 저장한다', async () => {

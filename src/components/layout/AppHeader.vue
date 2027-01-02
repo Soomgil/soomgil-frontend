@@ -4,13 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.store'
 import { ensureStoredAccessToken } from '@/auth/accessToken'
 import { notificationApi } from '@/api/notification.api'
-import { tripApi } from '@/api/trip.api'
-import { itineraryApi } from '@/api/itinerary.api'
+import { useNextTrip } from '@/composables/useNextTrip'
 import { useTheme } from '@/composables/useTheme'
 import type { PageMeta } from '@/types/api'
 import type { Notification } from '@/types/notification'
 import logoUrl from '@/assets/images/soomgil.svg'
 import { useLocale } from '@/i18n'
+import { formatUiText } from '@/i18n/ui-localizer'
 import { resolveWebSocketUrl, StompTransport } from '@/realtime/stompTransport'
 
 import HeaderIcon from './HeaderIcon.vue'
@@ -118,7 +118,6 @@ watch(isLandingPage, async () => {
 const showBriefing = ref(false)
 const showNotif = ref(false)
 const showProfile = ref(false)
-const briefingTripId = ref<string | null>(null)
 const notifications = ref<Notification[]>([])
 const notificationsLoading = ref(false)
 const notificationsError = ref('')
@@ -139,23 +138,7 @@ const hasMoreNotifications = computed(() => {
 })
 
 /* ── Briefing ── */
-interface BriefingItem {
-  id: string
-  label: string
-  title: string
-  address: string | null
-  photo: string | null
-}
-const briefingItems = ref<BriefingItem[]>([])
-const briefingLoading = ref(false)
-const briefingError = ref('')
-const briefingTitle = ref('')
-const briefingDate = ref('')
-const briefingDay = ref<number | null>(null)
-const briefingIsToday = ref(false)
-/** 헤더 브리핑이 안내하는 가장 가까운 여행 한 건의 알림 개수. */
-const briefingCount = computed(() => briefingTripId.value ? 1 : 0)
-const koreaDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const { next: nextTrip, status: nextTripStatus, hasTodo, timing: tripTimingLabel, copy: nextTripCopy, load: loadNextTrip, reset: resetNextTrip } = useNextTrip()
 function dateLabel(value: string) {
   return new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date(`${value}T12:00:00+09:00`))
 }
@@ -186,56 +169,12 @@ async function toggleBriefing() {
   const next = !showBriefing.value
   closeAllDropdowns()
   showBriefing.value = next
-  if (next) await loadBriefing()
+  if (next) await loadNextTrip()
 }
 
-async function loadBriefing() {
-  if (briefingLoading.value || !auth.isAuthenticated) return
-  const version = sessionVersion
-  briefingLoading.value = true
-  briefingError.value = ''
-  try {
-    const nearest = await tripApi.getNearestTrip()
-    if (version !== sessionVersion) return
-    if (!nearest) {
-      briefingItems.value = []
-      briefingTripId.value = null
-      briefingTitle.value = ''
-      briefingDate.value = ''
-      briefingDay.value = null
-      briefingIsToday.value = false
-      return
-    }
-    const itinerary = await itineraryApi.getItinerary(nearest.id)
-    if (version !== sessionVersion) return
-    const today = koreaDate()
-    const upcomingDays = itinerary.days
-      .filter(item => item.groupType === 'DAY' && item.date && item.date >= today)
-      .sort((a, b) => a.date!.localeCompare(b.date!) || a.sortOrder - b.sortOrder)
-    const day = upcomingDays.find(item => item.items.length > 0) ?? upcomingDays[0]
-    if (!day) {
-      briefingItems.value = []
-      briefingTripId.value = null
-      briefingTitle.value = ''
-      briefingDate.value = ''
-      briefingDay.value = null
-      briefingIsToday.value = false
-      return
-    }
-    briefingTripId.value = nearest.id
-    briefingTitle.value = nearest.title
-    briefingDate.value = day.date!
-    briefingDay.value = day.dayNumber
-    briefingIsToday.value = day.date === today
-    briefingItems.value = [...day.items].sort((a, b) => a.sortOrder - b.sortOrder).map((item, index) => ({
-      id: item.id, label: `${index + 1}`, title: item.placeName,
-      address: item.address, photo: item.thumbnailUrl,
-    }))
-  } catch {
-    if (version === sessionVersion) briefingError.value = '예정된 일정을 불러오지 못했습니다.'
-  } finally {
-    if (version === sessionVersion) briefingLoading.value = false
-  }
+function openFromBriefing(destination: string) {
+  closeAllDropdowns()
+  void router.push(destination)
 }
 
 async function toggleNotif() {
@@ -406,19 +345,18 @@ watch([() => auth.isAuthenticated, () => auth.user?.id], () => {
   notificationPage.value = null
   notificationBusy.value = false
   notificationsLoading.value = false
-  briefingLoading.value = false
-  briefingItems.value = []
+  resetNextTrip()
   closeAllDropdowns()
   if (auth.isAuthenticated) {
     connectNotificationRealtime()
-    void Promise.all([refreshUnreadCount(), loadBriefing()])
+    void Promise.all([refreshUnreadCount(), loadNextTrip()])
   } else {
     disconnectNotificationRealtime()
   }
 }, { immediate: true })
 watch(() => route.fullPath, () => {
   closeAllDropdowns()
-  if (auth.isAuthenticated) void loadBriefing()
+  if (auth.isAuthenticated) void loadNextTrip()
 })
 onMounted(() => {
   positionIndicator()
@@ -535,29 +473,38 @@ async function handleLogout() {
 
         <!-- 일정과 알림은 같은 여행 수첩 스타일로 표시한다. -->
         <div class="briefing-dropdown">
-          <button type="button" id="header-briefing-btn" class="inbox-trigger" :aria-label="`오늘 일정 브리핑, 예정 여행 ${briefingCount}개`" :aria-expanded="showBriefing" aria-controls="header-briefing-panel" title="오늘 일정 브리핑" @click.stop="toggleBriefing">
+          <button type="button" id="header-briefing-btn" class="inbox-trigger" :aria-label="hasTodo ? '여행 일정, 할 일 있음' : '여행 일정'" :aria-expanded="showBriefing" aria-controls="header-briefing-panel" title="여행 일정" @click.stop="toggleBriefing">
             <HeaderIcon name="calendar" />
-            <span v-if="briefingCount" class="inbox-badge">{{ briefingCount > 99 ? '99+' : briefingCount }}</span>
+            <span v-if="hasTodo" class="inbox-dot" aria-hidden="true"></span>
           </button>
-          <section v-if="showBriefing" id="header-briefing-panel" class="inbox-panel" aria-label="일정 브리핑" :aria-busy="briefingLoading">
+          <section v-if="showBriefing" id="header-briefing-panel" class="inbox-panel" aria-label="여행 일정" :aria-busy="nextTripStatus === 'loading'">
             <div class="inbox-heading">
               <HeaderIcon name="calendar" />
-              <h2>{{ briefingDate && !briefingIsToday ? '다가오는 여행' : '오늘 일정 브리핑' }} <span v-if="briefingCount" class="inbox-count">{{ briefingCount }}</span></h2>
-              <button class="inbox-icon" aria-label="브리핑 닫기" @click="closeAllDropdowns"><span class="material-symbols-rounded">close</span></button>
+              <h2>다음 여행</h2>
+              <button class="inbox-icon" aria-label="일정 닫기" @click="closeAllDropdowns"><span class="material-symbols-rounded">close</span></button>
             </div>
             <div class="inbox-body">
-              <div v-if="briefingLoading" class="inbox-state" role="status"><span class="material-symbols-rounded">travel_explore</span><strong>여행 일정을 펼치는 중이에요</strong></div>
-              <div v-else-if="briefingError" class="inbox-state" role="alert"><strong>{{ briefingError }}</strong><button class="inbox-link" @click="loadBriefing">다시 시도</button></div>
-              <template v-else-if="briefingTripId">
-                <div class="briefing-summary"><span class="briefing-date">{{ dateLabel(briefingDate) }} <span v-if="briefingDay">· DAY {{ briefingDay }}</span></span><h3>{{ briefingTitle }}</h3><p>{{ briefingItems.length ? `${briefingItems.length}곳 방문 예정` : '아직 방문할 장소를 정하지 않았어요' }}</p></div>
-                <ol v-if="briefingItems.length" class="briefing-timeline">
-                  <li v-for="item in briefingItems" :key="item.id"><span class="briefing-step">{{ item.label }}</span><div><strong>{{ item.title }}</strong><p>{{ item.address || '위치 정보 없음' }}</p></div><img v-if="item.photo" :src="item.photo" alt="" loading="lazy" @error="($event.target as HTMLImageElement).style.display = 'none'" /></li>
-                </ol>
+              <div v-if="nextTripStatus === 'loading'" class="inbox-state" role="status"><strong>불러오는 중…</strong></div>
+              <div v-else-if="nextTripStatus === 'error'" class="inbox-state" role="alert"><strong>내 여행을 불러오지 못했어요</strong></div>
+              <template v-else-if="nextTrip">
+                <div class="briefing-summary">
+                  <span v-if="tripTimingLabel" class="briefing-date">{{ tripTimingLabel }}</span>
+                  <h3 data-no-translate>{{ nextTrip.trip.title }}</h3>
+                  <p>{{ nextTripCopy.message }}</p>
+                </div>
+                <template v-if="nextTrip.day">
+                  <p class="briefing-day"><strong v-if="nextTrip.day.dayNumber">{{ formatUiText('{0}일차', 'Day {0}', [nextTrip.day.dayNumber]) }}</strong><span>{{ dateLabel(nextTrip.day.date!) }}</span></p>
+                  <ol class="briefing-timeline">
+                    <li v-for="(item, index) in nextTrip.day.items" :key="item.id"><span class="briefing-step">{{ index + 1 }}</span><div><strong>{{ item.placeName }}</strong><p v-if="item.address">{{ item.address }}</p></div><img v-if="item.thumbnailUrl" :src="item.thumbnailUrl" alt="" loading="lazy" @error="($event.target as HTMLImageElement).style.display = 'none'" /></li>
+                  </ol>
+                </template>
               </template>
-              <div v-else class="inbox-state"><span class="material-symbols-rounded">calendar_month</span><strong>예정된 여행이 없어요</strong><p>여행 날짜와 방문할 장소를 정해보세요.</p><button class="inbox-primary" @click="closeAllDropdowns(); router.push('/my-trips')">내 여행 둘러보기</button></div>
+              <div v-else class="inbox-state"><strong>예정된 여행이 없어요</strong></div>
             </div>
-            <div v-if="briefingTripId && !briefingLoading && !briefingError" class="inbox-footer">
-              <button class="inbox-primary" @click="closeAllDropdowns(); router.push(`/trips/${briefingTripId}/route`)">여행 지도에서 일정 보기<span class="material-symbols-rounded">arrow_forward</span></button>
+            <div v-if="nextTripStatus !== 'loading'" class="inbox-footer">
+              <button v-if="nextTripStatus === 'error'" class="inbox-primary" @click="loadNextTrip">다시 시도</button>
+              <button v-else-if="nextTrip" class="inbox-primary" @click="openFromBriefing(nextTrip.step.to)">{{ nextTripCopy.action }}</button>
+              <button v-else class="inbox-primary" @click="openFromBriefing('/my-trips?create=1')">여행 만들기</button>
             </div>
           </section>
         </div>
@@ -762,7 +709,7 @@ async function handleLogout() {
 .inbox-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px var(--inset); color:#536679; font-size:13px; border-bottom:1px solid #edf0f5 }
 .inbox-link { background:none; border:0; padding:7px 0; color:var(--inbox-ink); font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap }
 .inbox-footer { border-top:1px solid #edf0f5; padding:14px var(--inset) }
-.inbox-footer .inbox-primary { width:100%; margin:0; font-size:14px }
+.inbox-footer .inbox-primary { width:100%; min-height:48px; margin:0; font-size:15px }
 .inbox-panel button:disabled { opacity:.45; cursor:default; }
 .inbox-panel button:focus-visible,.inbox-trigger:focus-visible { outline:2px solid var(--inbox-ink); outline-offset:2px; }
 .inbox-panel .notification-open:focus-visible { outline-offset:-2px }
@@ -777,7 +724,10 @@ async function handleLogout() {
 .briefing-summary { margin:0 var(--inset); padding:18px 0 16px; border-bottom:1px solid #edf0f5 }
 .briefing-date { color:var(--inbox-ink); font-size:13px; font-weight:700 }
 .briefing-summary h3 { margin:6px 0; font:inherit; font-weight:750; font-size:18px; line-height:1.45; letter-spacing:-.035em }
-.briefing-summary p { margin:0; color:#617388; font-size:13px }
+.briefing-summary p { margin:0; color:#35465a; font-size:15px; font-weight:600; line-height:1.5; word-break:keep-all }
+.briefing-summary:last-child { border-bottom:0 }
+.briefing-day { display:flex; gap:8px; margin:0; padding:14px var(--inset) 0; color:#617388; font-size:13px }
+.briefing-day strong { color:#35465a; font-weight:700 }
 .briefing-timeline { list-style:none; margin:0; padding:5px var(--inset) }
 .briefing-timeline li { display:flex; gap:11px; align-items:flex-start; position:relative; padding:13px 0 }
 .briefing-timeline li:not(:last-child)::after { content:''; position:absolute; left:12px; top:42px; bottom:-10px; width:1px; background:#dce6f0 }
@@ -835,6 +785,7 @@ async function handleLogout() {
   background:var(--inbox-soft); color:var(--inbox-ink); border-color:color-mix(in srgb,var(--inbox-ink) 22%,transparent);
 }
 .paper-header .header-profile-trigger:focus-visible { outline:2px solid #237adb; outline-offset:3px }
+.inbox-dot { position:absolute; top:-2px; right:-2px; box-sizing:border-box; width:13px; height:13px; border:2px solid white; border-radius:50%; background:#f44965 }
 .paper-header .inbox-badge { background:#f44965; right:-2px; top:-2px; color:white; border-color:white }
 .paper-header .header-actions .material-symbols-rounded { filter:none }
 @media(max-width:480px) {

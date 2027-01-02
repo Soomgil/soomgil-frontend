@@ -340,8 +340,14 @@ function closeCreateModal() {
 
 onMounted(() => {
   void loadTrips()
-  if (route.query.create === '1') void openCreateModalFromRoute()
 })
+// 헤더나 홈에서 들어오면 새 여행 창을 연다. 주소를 비워야 닫은 뒤에도 다시 열 수 있다.
+watch(() => route.query.create, value => {
+  if (value !== '1') return
+  void openCreateModalFromRoute()
+  const { create: _create, title: _title, destination: _destination, ...query } = route.query
+  void router.replace({ query })
+}, { immediate: true })
 watch(activeFilter, loadTrips)
 </script>
 
@@ -483,14 +489,10 @@ watch(activeFilter, loadTrips)
       :aria-hidden="!createModal.isOpen.value"
     >
       <div class="modal-card trip-create-card" role="dialog" aria-modal="true" aria-labelledby="trip-create-title">
-        <div class="modal-header">
-          <div>
-            <span class="material-symbols-rounded trip-stamp" aria-hidden="true">luggage</span>
-            <h3 id="trip-create-title">새 여행 만들기</h3>
-            <p class="trip-create-intro">여행을 만들면 지도에서 바로 일정을 짤 수 있어요.</p>
-          </div>
-          <button class="icon-btn" type="button" aria-label="닫기" @click="closeCreateModal">
-            <span class="material-symbols-rounded">close</span>
+        <div class="dialog-head">
+          <h3 id="trip-create-title" class="dialog-title">새 여행 만들기</h3>
+          <button class="dialog-close" type="button" aria-label="닫기" @click="closeCreateModal">
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
           </button>
         </div>
         <form class="trip-create-form" @submit.prevent="handleCreateTrip">
@@ -508,7 +510,7 @@ watch(activeFilter, loadTrips)
                 placeholder="예: 부산광역시, 제주시"
                 @select="selectedRegion = $event"
               />
-              <p class="trip-create-hint">검색 결과에서 지역을 선택하면 주변 여행지를 추천해 드려요.</p>
+              <p v-if="newDestination && !selectedRegion" class="trip-create-hint">검색 결과에서 지역을 선택해 주세요.</p>
             </div>
 
             <div class="form-label">
@@ -519,9 +521,9 @@ watch(activeFilter, loadTrips)
             </div>
             <p v-if="createError" class="trip-create-error" aria-live="polite">{{ createError }}</p>
           </div>
-          <div class="trip-create-actions">
-            <button class="btn ghost" type="button" @click="closeCreateModal">취소</button>
-            <button class="btn primary" type="submit" :disabled="tripStore.creating || !selectedRegion">
+          <div class="dialog-actions">
+            <button class="dialog-button" type="button" @click="closeCreateModal">취소</button>
+            <button class="dialog-button is-primary" type="submit" :disabled="tripStore.creating || !selectedRegion">
               {{ tripStore.creating ? '여행 준비 중...' : '여행 만들기' }}
             </button>
           </div>

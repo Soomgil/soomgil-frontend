@@ -65,34 +65,19 @@ const themes = computed(() => {
 </template>
 
 <style scoped>
+.album-taste { display:grid; gap:14px; margin:0; padding:18px 20px }
+.album-taste::before { background-size:auto 420%; mask-image:linear-gradient(90deg,transparent 52%,black 88%) }
 .collection-title { display:flex; align-items:center; gap:4px }
-h1 { font:650 clamp(26px,3vw,38px)/1.3 var(--album-serif); margin:0 }
-p,.tags,small { color:#526860; font-size:14px; margin:5px 0 0; overflow-wrap:anywhere }
-.tags span { margin-right:8px }
-.meter,.breakdown { display:grid; gap:9px; color:#326152; font-size:14px; font-weight:600 }
-.meter { width:min(340px,100%) }
-.meter div { display:flex; justify-content:space-between }
-.breakdown { grid-template-columns:repeat(3,minmax(0,1fr)); width:min(48%,400px); column-gap:10px }
-.breakdown b { grid-column:1/-1; color:var(--album-ink) }
-.theme { display:grid; gap:7px }
+.collection-title h1 { white-space:nowrap }
+p,.tags,small { color:#40564d; font-size:14px; margin:2px 0 0; overflow-wrap:anywhere }
+.tags { display:flex; flex-wrap:wrap; gap:0 8px }
+.meter,.breakdown { display:grid; gap:9px; color:#2c5546; font-size:14px; font-weight:600 }
+.meter div { display:flex; gap:10px }
+.breakdown b { color:var(--album-ink) }
+.theme { display:grid; grid-template-columns:minmax(0,7em) minmax(0,1fr); align-items:center; gap:10px }
 .theme span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-progress { appearance:none; width:100%; min-width:0; border:none; border-radius:8px; overflow:hidden; height:6px; background:#e8eeed }
-progress::-webkit-progress-bar { background:#e8eeed }
+progress { appearance:none; width:100%; min-width:0; border:none; border-radius:8px; overflow:hidden; height:6px; background:#fbfdfa }
+progress::-webkit-progress-bar { background:#fbfdfa }
 progress::-webkit-progress-value { background:#548675; border-radius:8px }
 progress::-moz-progress-bar { background:#548675 }
-@media(max-width:980px) {
- .breakdown,.meter { width:100%; font-size:12px; column-gap:8px }
-}
-@media(max-width:700px) {
-  .collection-title h1 { white-space:nowrap }
-  .album-taste { padding-block:10px; gap:8px }
-  .tags { display:flex; overflow:hidden; white-space:nowrap }
-  .tags span { min-width:0; overflow:hidden; text-overflow:ellipsis }
-  .breakdown,.meter { font-size:13px }
-}
-@media(max-width:700px) and (max-height:740px) {
-  .album-taste { gap:4px; min-height:100px }
-  .album-taste p,.album-taste .tags { display:none }
-  .meter,.breakdown { gap:5px }
-}
 </style>

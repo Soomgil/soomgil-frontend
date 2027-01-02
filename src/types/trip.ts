@@ -130,6 +130,19 @@ export interface TripInvite {
   createdAt: string
 }
 
+export interface TripInvitePreview {
+  availability: 'AVAILABLE' | 'ALREADY_MEMBER' | 'EXPIRED' | 'UNAVAILABLE'
+  /** 이미 참여 중일 때만 제공된다. */
+  tripId: string | null
+  tripTitle: string | null
+  displayDestination: string | null
+  startDate: string | null
+  endDate: string | null
+  inviterName: string | null
+  inviterProfileImageUrl: string | null
+  memberCount: number | null
+}
+
 export interface CreateTripInviteRequest {
   inviteeUserId?: string
   expiresAt?: string

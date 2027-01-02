@@ -2,7 +2,7 @@ import type { Router } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.store'
 import { useSwipeStore } from '@/stores/swipe.store'
 import { useVotingStore } from '@/stores/voting.store'
-import { useOnboardingStore } from '@/stores/onboarding.store'
+import { readPendingInvite } from '@/utils/tripInvite'
 
 export function applyGuards(router: Router) {
   router.beforeEach(async (to, _from, next) => {
@@ -21,18 +21,10 @@ export function applyGuards(router: Router) {
     }
 
     if (auth.isAuthenticated && auth.user?.status === 'ACTIVE') {
-      const onboardingCompleted = await useOnboardingStore().ensureStatus(auth.user.id)
-      if (onboardingCompleted !== true && to.name !== 'OnboardingPreferences') {
-        next({ name: 'OnboardingPreferences', query: { redirect: to.fullPath } })
-        return
-      }
-      if (onboardingCompleted === true && to.name === 'OnboardingPreferences') {
-        const redirect = typeof to.query.redirect === 'string'
-          && to.query.redirect.startsWith('/')
-          && !to.query.redirect.startsWith('//')
-          ? to.query.redirect
-          : '/home'
-        next(redirect)
+      // 가입·이메일 인증을 거치며 목적지를 잃어도 참여하려던 초대로 돌려보낸다.
+      const inviteCode = readPendingInvite()
+      if (inviteCode && to.name !== 'TripInviteAccept') {
+        next({ name: 'TripInviteAccept', params: { inviteCode } })
         return
       }
     }

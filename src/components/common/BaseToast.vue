@@ -36,4 +36,6 @@ const ui = useUiStore()
 .toast-leave-active { transition: all 0.2s ease; }
 .toast-enter-from { opacity: 0; transform: translateY(40px); }
 .toast-leave-to { opacity: 0; transform: translateY(40px); }
+/* 여행기 상세는 아래쪽에 공유·댓글 버튼이 있어 그 위로 띄운다. */
+:global(body:has(.story-detail-panel) .toast-stack) { bottom:max(112px, calc(env(safe-area-inset-bottom) + 112px)) }
 </style>

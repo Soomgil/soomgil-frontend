@@ -1,44 +1,41 @@
 <script setup lang="ts">
+import type { SwipeAction } from '@/types/swipe'
 import SwipeIcon from './SwipeIcon.vue'
 
-defineProps<{ disabled: boolean }>()
-const emit = defineEmits<{ decide: [value: 'dislike' | 'like' | 'superlike'] }>()
+defineProps<{ locked: boolean; selected: SwipeAction | null }>()
+const emit = defineEmits<{ decide: [action: SwipeAction] }>()
+
+const choices = [
+  { action: 'LIKE', kind: 'like', label: '좋아요' },
+  { action: 'NOPE', kind: 'nope', label: '싫어요' },
+  { action: 'SUPER_LIKE', kind: 'superlike', label: '꼭 가고 싶어요' },
+] as const
 </script>
 
 <template>
-  <div class="action-row">
-    <div class="taste-actions">
-      <button type="button" data-kind="nope" data-swipe-tour="nope" data-testid="swipe-nope" aria-label="다음에 (왼쪽 방향키)"
-        :disabled="disabled" @click="emit('decide', 'dislike')">
-        <span class="pick-disc"><SwipeIcon kind="nope" flat /></span><span class="action-label">다음에</span>
-      </button>
-      <button type="button" data-kind="superlike" data-swipe-tour="superlike" data-testid="swipe-superlike" aria-label="꼭 가고 싶어요 (위 방향키)"
-        :disabled="disabled" @click="emit('decide', 'superlike')">
-        <span class="pick-disc"><SwipeIcon kind="superlike" flat /></span><span class="action-label">꼭 가고 싶어요</span>
-      </button>
-      <button type="button" data-kind="like" data-swipe-tour="like" data-testid="swipe-like" aria-label="좋아요 (오른쪽 방향키)"
-        :disabled="disabled" @click="emit('decide', 'like')">
-        <span class="pick-disc"><SwipeIcon kind="like" flat /></span><span class="action-label">좋아요</span>
-      </button>
-    </div>
+  <div class="action-row" data-swipe-tour="actions">
+    <button v-for="({ action, kind, label }, index) in choices" :key="kind" type="button" :data-kind="kind" :data-testid="'swipe-' + kind"
+      :aria-pressed="selected === action" :aria-disabled="locked" :aria-keyshortcuts="String(index + 1)" @click="emit('decide', action)">
+      <span class="pick-disc"><SwipeIcon :kind="kind" flat /></span><span class="action-label">{{ label }}</span>
+    </button>
   </div>
 </template>
 
 <style scoped>
-.action-row button { touch-action:manipulation }
-.action-row[data-pick] button:disabled { opacity:.45 }
-.action-row[data-pick=nope] button[data-swipe-tour=nope]:disabled,
-.action-row[data-pick=superlike] button[data-swipe-tour=superlike]:disabled,
-.action-row[data-pick=like] button[data-swipe-tour=like]:disabled { opacity:1 }
-@media(prefers-reduced-motion:no-preference) {
-  [data-pick=nope] [data-swipe-tour=nope] .pick-icon,
-  [data-pick=superlike] [data-swipe-tour=superlike] .pick-icon,
-  [data-pick=like] [data-swipe-tour=like] .pick-icon { animation:pop 300ms ease-out }
+.action-row { display:grid; grid-template-columns:repeat(3,92px); justify-content:center; gap:8px; pointer-events:none }
+button {
+  display:grid; justify-items:center; gap:6px; padding:0; border:0; background:none; cursor:pointer; pointer-events:auto; touch-action:manipulation;
+  color:white; font:650 13px/1.3 var(--album-body); letter-spacing:-.03em; white-space:nowrap; text-shadow:0 1px 4px #03193599;
 }
-@keyframes pop {
-  0% { transform:scale(.76) }
-  44% { transform:scale(1.3) rotate(var(--turn,0deg)) }
-  100% { transform:scale(1) }
-}
-[data-pick=superlike] { --turn:24deg }
+button:focus-visible { outline:3px solid white; outline-offset:4px; border-radius:14px }
+.pick-disc { display:grid; place-items:center; width:56px; height:56px; border-radius:50%; background:white; color:#3d4f61; box-shadow:0 2px 10px #071d3433 }
+.pick-icon { width:26px; height:26px }
+[data-kind=like] .pick-disc { color:var(--pick-heart) }
+[data-kind=superlike] .pick-disc { color:#e09a00 }
+[aria-pressed=true] .pick-disc { background:#3d4f61; color:white; box-shadow:0 0 0 3px white,0 2px 10px #071d3433 }
+[data-kind=like][aria-pressed=true] .pick-disc { background:var(--pick-heart) }
+[data-kind=superlike][aria-pressed=true] .pick-disc { background:var(--pick-star); color:#4b3000 }
+@media(prefers-reduced-motion:no-preference) { .pick-disc { transition:transform .18s,background-color .18s,color .18s } }
+@media(hover:hover) { button:hover .pick-disc { transform:scale(1.07) } }
+@media(max-height:600px) { .pick-disc { width:46px; height:46px } }
 </style>

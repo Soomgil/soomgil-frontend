@@ -171,8 +171,8 @@ function undoReset() {
 .vote-cart button .material-symbols-rounded { font-size:18px; }
 .vote-cart .vote-cart__reset { gap:3px; min-height:34px; padding:0 5px; border-radius:9px; font-size:12px; color:#506980; }
 .vote-cart button:hover:not(:disabled) { background:#e3efff; }
-.vote-cart .vote-cart__submit { width:100%; min-height:42px; color:white; background:#216ade; border-radius:14px; font-size:14px; }
-.vote-cart .vote-cart__submit:hover:not(:disabled) { background:#1556ba; }
+.vote-cart .vote-cart__submit { width:100%; height:var(--dialog-control); color:white; background:var(--action-blue); border-radius:var(--dialog-control-radius); font-size:15px; }
+.vote-cart .vote-cart__submit:hover:not(:disabled) { background:var(--action-blue-hover); }
 .vote-cart .vote-cart__submit:disabled { color:#526980; background:#e2ecf6; }
 .vote-cart .vote-cart__undo { min-height:36px; padding:0 14px; background:#e4efff; border-radius:10px; }
 .vote-cart__footer { display:grid; gap:9px; padding-top:12px; border-top:1px solid #dce7f4; }

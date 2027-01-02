@@ -40,6 +40,7 @@ vi.mock('@/stores/auth.store', () => ({
 }))
 
 import TripVoteFlow from '@/components/voting/TripVoteFlow.vue'
+import { useOnboardingStore } from '@/stores/onboarding.store'
 
 const stubs = { AppShell: { template: '<div><slot /></div>' } }
 
@@ -339,7 +340,6 @@ describe('여행 방 투표 화면', () => {
 
     expect(wrapper.get('[data-testid="vote-observer"]').classes()).toContain('trip-vote__observer-card')
     expect(wrapper.find('.trip-vote__status-pill').exists()).toBe(false)
-    expect(wrapper.get('.trip-vote__observer-copy').text()).toContain('시작 시점의 여행 메이트')
     expect(wrapper.get('[data-testid="vote-observer"] [role="progressbar"]').attributes('aria-valuenow')).toBe('1')
     expect(wrapper.get('.trip-vote__observer-cta').text()).toContain('지도로 돌아가기')
   })
@@ -354,7 +354,7 @@ describe('여행 방 투표 화면', () => {
     expect(wrapper.get('[data-testid="vote-close-modal"]').attributes('role')).toBe('dialog')
     expect(wrapper.get('#vote-close-impact').text()).toContain('마감 후에는 더 이상 투표할 수 없어요')
     expect(wrapper.get('[data-testid="vote-close-cancel"]').attributes('autofocus')).toBeDefined()
-    expect(wrapper.get('[data-testid="vote-close-cancel"]').text()).toContain('투표 계속하기')
+    expect(wrapper.get('[data-testid="vote-close-cancel"]').text()).toContain('계속하기')
     expect(wrapper.get('[data-testid="vote-close-warning"] p').text()).toBe('아직 제출하지 않은 멤버가 2명 있어요.')
     expect(wrapper.find('[data-testid="vote-close-ack"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="vote-close-confirm"]').attributes('disabled')).toBeUndefined()
@@ -405,6 +405,21 @@ describe('여행 방 투표 화면', () => {
 
     expect(wrapper.find('[data-testid="vote-setup"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="setup-open"]').exists()).toBe(true)
+  })
+
+  it('취향을 알려주지 않은 방장에게 투표 시작 전에 한 번 더 묻고, 건너뛰면 그대로 시작할 수 있다', async () => {
+    mocks.votingApi.getCurrentSession.mockResolvedValue({ session: null, myParticipation: null })
+    useOnboardingStore().survey = {
+      surveyVersionId: 'v1', code: 'taste', requiredPlaceCount: 10, completedAt: null, completed: false, places: [],
+    }
+    const wrapper = mount(TripVoteFlow, { props: { tripId: 'trip-1', isOwner: true }, global: { stubs } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="vote-setup"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="vote-taste-first"]').trigger('click')
+    expect(wrapper.emitted('taste')).toHaveLength(1)
+
+    await wrapper.get('[data-testid="vote-taste-skip"]').trigger('click')
+    expect(wrapper.find('[data-testid="vote-setup"]').exists()).toBe(true)
   })
 
   it('세션이 없으면 멤버에게는 안내와 지도 이동만 보여준다', async () => {

@@ -6,19 +6,10 @@ import type {
   TripDetail,
   TripDetailMember,
   TripInvite,
+  TripInvitePreview,
   TripListParams,
   TripUpdateRequest,
 } from '@/types/trip'
-
-export interface NearestTripDto {
-  id: string
-  title: string
-  displayDestination: string
-  startDate: string | null
-  memberCount: number
-  memberThumbnails: string[]
-  coverImageUrl?: string | null
-}
 
 export const tripApi = {
   getTrips: async (params?: TripListParams): Promise<PagedTripSummary> => {
@@ -26,11 +17,6 @@ export const tripApi = {
       params,
       paramsSerializer: { indexes: null },
     })
-    return response.data
-  },
-
-  getNearestTrip: async (): Promise<NearestTripDto> => {
-    const response = await http.get<NearestTripDto>('/trips/nearest')
     return response.data
   },
 
@@ -78,6 +64,12 @@ export const tripApi = {
 
   revokeInvite: async (tripId: string, inviteId: string): Promise<void> => {
     await http.delete(`/trips/${tripId}/invites/${inviteId}`)
+  },
+
+  /** 로그인 전에도 초대한 사람과 여행을 확인한다. */
+  previewInvite: async (inviteCode: string): Promise<TripInvitePreview> => {
+    const response = await http.get<TripInvitePreview>(`/trip-invites/${encodeURIComponent(inviteCode)}`)
+    return response.data
   },
 
   acceptInvite: async (inviteCode: string, inviteToken?: string): Promise<TripDetail> => {

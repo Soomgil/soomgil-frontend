@@ -5,6 +5,7 @@
 @import "mapbox-gl/dist/mapbox-gl.css";
 @import "./original.css";
 @import "./editorial-banner.css";
+@import "./dialog.css";
 
 /*
  * 버튼 기준: 주요 버튼은 --action-blue 바탕에 모서리 12px.

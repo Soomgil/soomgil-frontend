@@ -35,6 +35,7 @@ const manualTranslations: Readonly<Record<string, string>> = {
   '수정': 'Edit',
   '등록': 'Submit',
   '더보기': 'More',
+  '접기': 'Show less',
   '더 보기': 'View more',
   '전체': 'All',
   '이전': 'Previous',

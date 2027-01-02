@@ -365,7 +365,7 @@
   box-shadow: none;
   flex: none;
 }
-:is(.trip-map-actions, .presence-slot) .avatar:not(.is-online) .avatar-img { filter: grayscale(1); opacity: .78; }
+:is(.trip-map-actions, .presence-slot) .avatar:not(.is-online) .avatar-img { opacity: .6; }
 :is(.trip-map-actions, .presence-slot) .avatars .avatar.is-online {
   background: var(--action-blue);
   color: white;

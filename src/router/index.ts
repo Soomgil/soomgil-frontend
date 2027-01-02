@@ -58,9 +58,7 @@ const router = createRouter({
     },
     {
       path: '/onboarding/preferences',
-      name: 'OnboardingPreferences',
-      component: () => import('@/pages/SwipePage.vue'),
-      meta: { requiresAuth: true },
+      redirect: { name: 'Home' },
     },
     {
       path: '/search',
@@ -78,7 +76,6 @@ const router = createRouter({
       path: '/trip-invites/:inviteCode',
       name: 'TripInviteAccept',
       component: () => import('@/pages/TripInviteAcceptPage.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/swipe',

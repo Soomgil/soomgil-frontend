@@ -27,7 +27,14 @@ const auth = useAuthStore();
 import { FALLBACK_IMAGE, printDate, toStoryView, useStoryAuthors, type StoryView } from '@/composables/useStoryView'
 import StoryDetailOverlay from '@/components/community/StoryDetailOverlay.vue'
 const { enrichPostAuthors } = useStoryAuthors()
-const selectedStoryId = ref<string | null>(null)
+// 공유 링크로 들어오면 목록에 없는 오래된 여행기라도 바로 연다.
+const queryText = (value: unknown) => typeof value === 'string' && value ? value : null
+const selectedStoryId = ref<string | null>(queryText(route.query.story))
+const sharedStoryToken = ref(queryText(route.query.share))
+function closeStory() {
+  selectedStoryId.value = null
+  sharedStoryToken.value = null
+}
 function openStory(story: StoryView) { selectedStoryId.value = story.id }
 function updateStory(post: CommunityPostDetail) {
   const index = posts.value.findIndex(item => item.id === post.id)
@@ -100,11 +107,6 @@ async function loadPosts() {
     const response = await communityApi.getPosts({ page: 0, size: 100 });
     await enrichPostAuthors(response.items);
     posts.value = response.items;
-    const requestedStoryId = typeof route.query.story === "string" ? route.query.story : null;
-    const requestedStory = requestedStoryId
-      ? stories.value.find((story) => story.id === requestedStoryId)
-      : null;
-    if (requestedStory) openStory(requestedStory);
   } catch {
     loadError.value = "커뮤니티 게시글을 불러오지 못했습니다.";
   } finally {
@@ -376,7 +378,7 @@ watch(
 
 
     <StoryDetailOverlay v-if="selectedStoryId" :stories="stories" :initial-story-id="selectedStoryId"
-      @close="selectedStoryId = null" @updated="updateStory" @deleted="removeStory" />
+      :share-token="sharedStoryToken" @close="closeStory" @updated="updateStory" @deleted="removeStory" />
     <StoryWriteModal v-if="storyWriteModal.isOpen.value" @close="storyWriteModal.close()" @published="handlePostPublished" />
   </AppShell>
 </template>
