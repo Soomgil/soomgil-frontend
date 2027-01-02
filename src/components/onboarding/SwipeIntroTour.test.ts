@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SwipeIntroTour from './SwipeIntroTour.vue'
 
-const STORAGE_KEY = 'soomgil:swipe-intro-tour:v1:user-1'
+const STORAGE_KEY = 'soomgil:swipe-intro-tour:v2:user-1'
 const q = (sel: string) => document.body.querySelector(sel)
 
 describe('SwipeIntroTour', () => {
@@ -23,10 +23,10 @@ describe('SwipeIntroTour', () => {
     await vi.advanceTimersByTimeAsync(750)
     await flushPromises()
     expect(q('[data-testid="swipe-tour"]')).not.toBeNull()
-    expect(document.body.textContent).toContain('이렇게 취향을 골라요')
+    expect(document.body.textContent).toContain('위로 넘기면 다음 여행지')
 
-    // 4단계까지 '다음'으로 진행.
-    for (let i = 0; i < 3; i++) {
+    // 마지막 단계까지 '다음'으로 진행.
+    for (let i = 0; i < 1; i++) {
       ;(q('[data-testid="swipe-tour-next"]') as HTMLButtonElement).click()
       await flushPromises()
     }

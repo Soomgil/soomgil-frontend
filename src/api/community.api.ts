@@ -1,3 +1,4 @@
+import { readOnce } from './readCache'
 import http from './http'
 import type {
   CommunityComment,
@@ -26,8 +27,10 @@ export interface CommunityPostQuery {
 
 export const communityApi = {
   async getPosts(params: CommunityPostQuery = {}): Promise<CommunityPostPage> {
-    const response = await http.get<CommunityPostPage>('/stories', { params })
-    return response.data
+    return readOnce('stories', params, 60, async () => {
+      const response = await http.get<CommunityPostPage>('/stories', { params })
+      return response.data
+    })
   },
 
   async getPost(postId: string, shareToken?: string): Promise<CommunityPostDetail> {

@@ -1,3 +1,4 @@
+import { readOnce } from './readCache'
 import http from './http'
 import type {
   BackendUser,
@@ -62,34 +63,51 @@ export const userApi = {
     await http.delete(`/users/${userId}/follow`)
   },
 
+  async getFollowCount(userId: string, kind: 'followers' | 'following'): Promise<number> {
+    return readOnce('social', ['count', userId, kind], 120, async () => {
+      const res = await http.get<PagedItems<UserSummary>>('/users/' + userId + '/' + kind, {
+        params: { page: 0, size: 1 },
+      })
+      return res.data.page.totalElements
+    })
+  },
+
   /** 팔로워 목록 조회 */
   getFollowers: async (userId: string): Promise<UserSummary[]> => {
-    const res = await http.get<PagedItems<UserSummary>>(`/users/${userId}/followers`, {
-      params: { page: 0, size: 100 },
+    return readOnce('social', ['followers', userId], 120, async () => {
+      const res = await http.get<PagedItems<UserSummary>>(`/users/${userId}/followers`, {
+        params: { page: 0, size: 100 },
+      })
+      return res.data.items
     })
-    return res.data.items
   },
 
   /** 팔로잉 목록 조회 */
   getFollowing: async (userId: string): Promise<UserSummary[]> => {
-    const res = await http.get<PagedItems<UserSummary>>(`/users/${userId}/following`, {
-      params: { page: 0, size: 100 },
+    return readOnce('social', ['following', userId], 120, async () => {
+      const res = await http.get<PagedItems<UserSummary>>(`/users/${userId}/following`, {
+        params: { page: 0, size: 100 },
+      })
+      return res.data.items
     })
-    return res.data.items
   },
 
   /** 내 저장 장소 조회 */
-  getSavedPlaces: async (): Promise<Place[]> => {
-    const res = await http.get<PagedItems<{ place: Parameters<typeof mapPlace>[0] }>>('/me/saved-places', {
-      params: { page: 0, size: 100 },
+  getSavedPlaces: async (size = 100): Promise<Place[]> => {
+    return readOnce('taste', ['saved', size], 90, async () => {
+      const res = await http.get<PagedItems<{ place: Parameters<typeof mapPlace>[0] }>>('/me/saved-places', {
+        params: { page: 0, size },
+      })
+      return res.data.items.map((saved) => mapPlace(saved.place))
     })
-    return res.data.items.map((saved) => mapPlace(saved.place))
   },
 
   /** 내 여행 취향 분석 조회 (GET /me/preferences) */
   getPreferences: async (): Promise<UserPreferenceAnalysis> => {
-    const res = await http.get<UserPreferenceAnalysis>('/me/preferences')
-    return res.data
+    return readOnce('taste', 'preferences', 90, async () => {
+      const res = await http.get<UserPreferenceAnalysis>('/me/preferences')
+      return res.data
+    })
   },
   /** 특정 사용자 프로필 조회 (GET /users/{userId}) */
   getUserProfile: async (userId: string): Promise<PublicUserProfile> => {

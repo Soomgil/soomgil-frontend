@@ -25,6 +25,8 @@ const auth = useAuthStore();
 
 const props = defineProps<{
   initialStoryId: string
+  /** 링크 공개 여행기를 공유받아 열 때만 필요하다. */
+  shareToken?: string | null
   stories: Pick<StoryView, 'id' | 'title' | 'image' | 'author' | 'location' | 'summary'>[]
 }>()
 const emit = defineEmits<{
@@ -83,7 +85,9 @@ async function openStory(story: Pick<StoryView, "id">, direction?: -1 | 1) {
   loadingStory.value = true;
   try {
     const [post, commentPage] = await Promise.all([
-      communityApi.getPost(story.id),
+      props.shareToken && story.id === props.initialStoryId
+        ? communityApi.getPost(story.id, props.shareToken)
+        : communityApi.getPost(story.id),
       communityApi.getComments(story.id),
     ]);
     await Promise.all([enrichPostAuthors([post]), enrichCommentAuthors(commentPage.items)]);
@@ -94,10 +98,6 @@ async function openStory(story: Pick<StoryView, "id">, direction?: -1 | 1) {
     overlayComment.value = "";
     selectedPost.value = post;
     apiComments.value = commentPage.items;
-    visibleStoryIdx.value = Math.max(
-      0,
-      stories.value.findIndex((item) => item.id === story.id),
-    );
     transitionName.value = direction === -1 ? "slide-down" : "slide-up";
     await nextTick();
     if (commentList.value) commentList.value.scrollTop = 0;
@@ -344,12 +344,15 @@ async function retripStory(story: StoryView) {
 
 async function shareStory(story: StoryView) {
   try {
-    const shared = await communityApi.rotateShareToken(story.id);
-    await navigator.clipboard.writeText(shared.shareUrl);
+    // 링크 공개 여행기만 비밀 토큰이 필요하고, 전체 공개 여행기는 누구나 주소로 열 수 있다.
+    const url = selectedPost.value?.visibility === "UNLISTED"
+      ? (await communityApi.rotateShareToken(story.id)).shareUrl
+      : `${window.location.origin}/community?story=${encodeURIComponent(story.id)}`;
+    await navigator.clipboard.writeText(url);
     toast.success("공유 링크를 복사했습니다.");
   } catch (error: unknown) {
     const detail = (error as { response?: { data?: { detail?: string } } }).response?.data?.detail;
-    toast.error(detail || "UNLISTED 여행기만 공유 링크를 만들 수 있습니다.");
+    toast.error(detail || "공유 링크를 복사하지 못했습니다.");
   }
 }
 
@@ -358,7 +361,9 @@ function handlePostUpdated(post: CommunityPostDetail) {
   selectedPost.value = post;
   closeWriter();
 }
-const visibleStoryIdx = ref(0);
+/** 공유 링크로 연 여행기가 목록에 없으면 -1이다. */
+const visibleStoryIdx = computed(() => stories.value.findIndex((item) => item.id === selectedPost.value?.id));
+const hasOtherStories = computed(() => stories.value.some((item) => item.id !== selectedPost.value?.id));
 
 const visibleStory = selectedStory
 const transitionName = ref<"slide-up" | "slide-down">("slide-up");
@@ -425,7 +430,7 @@ function onFeedPointerDown(e: PointerEvent) {
 function onFeedPointerMove(e: PointerEvent) {
   if (feedPointerId !== e.pointerId) return;
   const distance = e.clientY - feedStartY;
-  const atEdge = distance > 0 ? visibleStoryIdx.value === 0 : visibleStoryIdx.value >= stories.value.length - 1;
+  const atEdge = distance > 0 ? visibleStoryIdx.value <= 0 : visibleStoryIdx.value >= stories.value.length - 1;
   feedDragY.value = distance * (atEdge ? .22 : .85);
 }
 function onFeedPointerUp(e: PointerEvent) {
@@ -494,9 +499,9 @@ watch(
         <header class="reader-bar" :aria-busy="loadingStory">
           <span class="material-symbols-rounded" aria-hidden="true">auto_stories</span>
           <strong>여행 이야기</strong>
-          <nav aria-label="여행기 이동">
-            <button type="button" aria-label="이전 여행기" :disabled="!visibleStoryIdx || loadingStory || sending" @click="goToStory(-1)"><span class="material-symbols-rounded">chevron_left</span></button>
-            <span>{{ visibleStoryIdx + 1 }} / {{ stories.length }}</span>
+          <nav v-if="hasOtherStories" aria-label="여행기 이동">
+            <button type="button" aria-label="이전 여행기" :disabled="visibleStoryIdx <= 0 || loadingStory || sending" @click="goToStory(-1)"><span class="material-symbols-rounded">chevron_left</span></button>
+            <span v-if="visibleStoryIdx >= 0">{{ visibleStoryIdx + 1 }} / {{ stories.length }}</span>
             <button type="button" aria-label="다음 여행기" :disabled="visibleStoryIdx >= stories.length - 1 || loadingStory || sending" @click="goToStory(1)"><span class="material-symbols-rounded">chevron_right</span></button>
           </nav>
           <button ref="closeButton" type="button" aria-label="닫기" @click="closeModal"><span class="material-symbols-rounded">close</span></button>

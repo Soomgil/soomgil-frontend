@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 /**
  * 취향 수집(스와이프) 페이지의 인터랙션 가이드.
  * RoutePage의 MapSectionTour와 동일한 스포트라이트 투어 스타일을 따른다:
- * 배경을 어둡게 깔고 실제 페이지 요소(카드/방향 화살표)를 하나씩 비추며 설명한다.
+ * 배경을 어둡게 깔고 실제 페이지 요소(사진/선택 아이콘)를 하나씩 비추며 설명한다.
  */
 interface TourStep {
   selector: string
@@ -18,27 +18,15 @@ const props = defineProps<{ userId: string | null; ready: boolean }>()
 const steps: TourStep[] = [
   {
     selector: '[data-swipe-tour="card"]',
-    eyebrow: '취향 카드',
-    title: '이렇게 취향을 골라요',
-    description: '관광지를 살펴보고 마음을 정해요. 카드를 드래그하거나, 키보드 방향키, 아래 선택 버튼으로 고를 수 있어요.',
+    eyebrow: '여행지 사진',
+    title: '위로 넘기면 다음 여행지',
+    description: '아래로 넘기면 이전 여행지가 다시 나와요. 옆으로 밀면 같은 여행지의 다른 사진을 볼 수 있어요.',
   },
   {
-    selector: '[data-swipe-tour="like"]',
-    eyebrow: '좋아요',
-    title: '마음에 들면 오른쪽',
-    description: '카드를 오른쪽으로 밀거나 → 방향키, 좋아요 버튼을 눌러 담아요.',
-  },
-  {
-    selector: '[data-swipe-tour="superlike"]',
-    eyebrow: '꼭 가고 싶어요',
-    title: '가장 가고 싶다면 위로',
-    description: '카드를 위로 밀거나 ↑ 방향키, 별 버튼을 눌러 강조해요.',
-  },
-  {
-    selector: '[data-swipe-tour="nope"]',
-    eyebrow: '다음에',
-    title: '아니면 왼쪽으로',
-    description: '카드를 왼쪽으로 밀거나 ← 방향키, 다음에 버튼을 눌러 넘겨요.',
+    selector: '[data-swipe-tour="actions"]',
+    eyebrow: '취향 고르기',
+    title: '마음이 가는 대로 눌러요',
+    description: '누르면 저장하고 다음 여행지로 넘어가요. 이전 여행지로 돌아가 같은 버튼을 누르면 취소돼요.',
   },
 ]
 
@@ -50,7 +38,7 @@ const dialog = ref<HTMLElement | null>(null)
 let startTimer: number | null = null
 
 const step = computed(() => steps[stepIndex.value])
-const storageKey = computed(() => (props.userId ? `soomgil:swipe-intro-tour:v1:${props.userId}` : ''))
+const storageKey = computed(() => (props.userId ? `soomgil:swipe-intro-tour:v2:${props.userId}` : ''))
 const spotlightStyle = computed(() => {
   const rect = targetRect.value
   if (!rect) return { opacity: '0' }
@@ -64,11 +52,13 @@ const spotlightStyle = computed(() => {
 })
 const cardStyle = computed(() => {
   const rect = targetRect.value
-  if (!rect || window.innerWidth < 720) return {}
+  if (!rect) return {}
+  // 좁은 화면에서는 설명이 아래쪽 버튼을 가리지 않게 위로 올린다.
+  if (window.innerWidth < 720) return rect.top > window.innerHeight / 2 ? { top: '16px', bottom: 'auto' } : {}
   const width = 360
   const left = Math.min(window.innerWidth - width - 20, Math.max(20, rect.left))
-  const fitsBelow = rect.bottom + 220 < window.innerHeight
-  const top = fitsBelow ? rect.bottom + 16 : Math.max(20, rect.top - 206)
+  const fitsBelow = rect.bottom + 232 < window.innerHeight
+  const top = fitsBelow ? rect.bottom + 16 : Math.max(20, rect.top - 232)
   return { left: `${left}px`, top: `${top}px`, bottom: 'auto', transform: 'none' }
 })
 
@@ -197,7 +187,7 @@ defineExpose({ start })
 .swipe-tour-topline { display:flex; align-items:center; justify-content:space-between; gap:16px; color:var(--action-blue); font-size:11px; font-weight:850; letter-spacing:.1em; }
 .swipe-tour-topline button { border:0; background:transparent; color:#8797a6; font-size:11px; font-weight:700; letter-spacing:0; cursor:pointer; }
 .swipe-tour-card h2 { margin:12px 0 7px; font-family:inherit; font-size:22px; font-weight:750; letter-spacing:-.03em; }
-.swipe-tour-card > p { margin:0; color:#677d91; font-size:13px; line-height:1.65; }
+.swipe-tour-card > p { margin:0; word-break:keep-all; color:#677d91; font-size:13px; line-height:1.65; }
 .swipe-tour-footer { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:20px; }
 .swipe-tour-progress { display:flex; gap:5px; }
 .swipe-tour-progress span { width:6px; height:6px; border-radius:999px; background:#d5e1ea; transition:width .2s ease,background .2s ease; }

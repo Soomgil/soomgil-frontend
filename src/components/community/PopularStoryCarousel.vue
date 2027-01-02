@@ -74,7 +74,7 @@ onBeforeUnmount(() => clearInterval(timer))
             <StoryReactionIcon kind="comment" />{{ item.comments }}
           </span>
         </span>
-        <img v-if="item.image && item.image !== fallbackImage && !failedImages.has(item.image)" :src="item.image" alt="" @error="failedImages.add(item.image)" />
+        <img loading="lazy" decoding="async" v-if="item.image && item.image !== fallbackImage && !failedImages.has(item.image)" :src="item.image" alt="" @error="failedImages.add(item.image)" />
       </button>
     </div>
   </div>

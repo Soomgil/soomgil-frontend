@@ -1,3 +1,4 @@
+import { clearPendingInvite } from '@/utils/tripInvite'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type {
@@ -197,6 +198,7 @@ export const useAuthStore = defineStore('auth', () => {
       }
     }
     _clearAuth()
+    clearPendingInvite()
   }
 
   return {

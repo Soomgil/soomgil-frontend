@@ -63,7 +63,8 @@ onMounted(() => {
 
 const snapshots = computed(() => {
   const [a, first, b, second] = prints[destinations.findIndex(d => d.city === destination.value.city)] ?? prints[0]
-  return [[a, first], [b, second]].map(([src, n]) => ({
+  return ([[a, first], [b, second]] as const).map(([src, n]) => ({
+    '--ratio':src === spring ? 1 : src === solo || src === family ? 1122 / 1402 : 1.5,
     backgroundImage:'url(' + src + ')',
     backgroundPosition:(Number(n)%2 ? '99%' : '1%') + ' ' + (Number(n)>1 ? '99%' : '1%')
   }))
@@ -78,7 +79,7 @@ const snapshots = computed(() => {
         <HomeFilm disable-zoom :destination="destination" @choose="destination = $event" />
         <p class="destination"><span class="material-symbols-rounded" aria-hidden="true">location_on</span>{{ destination.city }} · {{ destination.label }}</p>
         <div class="clippings" :key="destination.city" aria-hidden="true">
-          <span v-for="(shot,i) in snapshots" :key="i" :style="shot"></span>
+          <span v-for="(shot,i) in snapshots" :key="i"><i :style="shot"></i></span>
         </div>
         </div>
         <div class="home-search-position">
@@ -123,7 +124,7 @@ const snapshots = computed(() => {
 .home-width { width:var(--page-width); margin-inline:auto }
 .home-hero { position:relative; display:grid; place-items:center; height:clamp(280px,24vw,386px); isolation:isolate; z-index:2 }
 .home-hero :deep(.film) { border-radius:22px; background:#53636b }
-.home-hero :deep(.art.still) { object-fit:cover; object-position:center; height:100% }
+.home-hero :deep(.art.still) { object-fit:cover; object-position:78% center; height:100% }
 .home-hero :deep(.film::after) { background:linear-gradient(transparent 64%,#071b2885),radial-gradient(ellipse at 50% 40%,#071e3070,transparent 69%) }
 .home-hero :deep(.controls),.destination { position:absolute; inset:auto 2% 5% auto; background:none; color:white; padding:0 }
 .home-hero :deep(.controls>span) { display:none }
@@ -181,7 +182,7 @@ h1 { font:500 clamp(28px,3.3vw,50px)/1.35 var(--album-serif); color:white; lette
 
 
 .home-hero { grid-template-columns:42% 58%; height:auto; padding:0; border-radius:20px; background:#f8f8f5 url('@/assets/film/white-album.jpg') center/cover }
-.travel-spread { position:relative; grid-column:2; grid-row:1; width:100%; height:clamp(300px,25vw,380px); isolation:isolate }
+.travel-spread { position:relative; grid-column:2; grid-row:1; width:100%; height:clamp(268px,22vw,322px); isolation:isolate }
 .home-search-position { grid-column:1; grid-row:1; margin:0; width:calc(100% - 2 * var(--banner-inset)) }
 .home-hero h1 { font-size:clamp(25px,2.7vw,42px); text-shadow:none; color:var(--album-ink); text-align:left; margin-bottom:22px }
 .home-search .paper-search-field { border:1px solid #102e431c; background:white; box-shadow:0 4px 15px #1727320c }
@@ -189,7 +190,12 @@ h1 { font:500 clamp(28px,3.3vw,50px)/1.35 var(--album-serif); color:white; lette
 .travel-spread :deep(.film::after) { background:linear-gradient(transparent 67%,#091a26ac) }
 .travel-spread .destination { left:31%; margin:0; width:fit-content; border-radius:10px; padding:4px 9px; background:#10223599 }
 .clippings { position:absolute; inset:0; pointer-events:none }
-.clippings span { position:absolute; width:24%; height:48%; top:5%; left:0; background-size:205% 205%; border:6px solid white; transform:rotate(-6deg); box-shadow:2px 6px 14px #19282435 }
+.clippings span { position:absolute; width:24%; height:48%; top:5%; left:0; container-type:size; border:6px solid white; transform:rotate(-6deg); box-shadow:2px 6px 14px #19282435 }
+.clippings span i {
+  display:block; width:100%; height:100%;
+  /* Crop a single frame from each contact sheet without stretching it. */
+  background-size:max(205cqw,205cqh * var(--ratio)) max(205cqw / var(--ratio),205cqh);
+}
 .clippings span+span { top:49%; left:6%; height:45%; width:21%; transform:rotate(5deg) }
 .clippings span:first-child:before { content:''; position:absolute; background:#e2d5b4be; width:42%; height:13%; top:-9%; left:29%; transform:rotate(4deg) }
 @media(prefers-reduced-motion:no-preference) {
@@ -199,11 +205,11 @@ h1 { font:500 clamp(28px,3.3vw,50px)/1.35 var(--album-serif); color:white; lette
 }
 @media(max-width:900px) {
  .home-hero { display:flex; flex-direction:column; align-items:center }
- .travel-spread { height:clamp(194px,41vw,288px); width:97%; margin-left:auto }
+ .travel-spread { height:clamp(182px,38vw,274px); width:97%; margin-left:auto }
  .travel-spread :deep(.film) { border-radius:0 20px 0 0 }
  .clippings span { border-width:4px; width:29% }
  .clippings span+span { width:24% }
- .travel-spread .destination { left:auto; max-width:72%; font-size:13px; bottom:20%; right:3%; justify-content:flex-end }
+ .travel-spread .destination { left:31%; max-width:68%; font-size:13px; bottom:18%; right:auto; justify-content:flex-end }
  .travel-spread :deep(.controls) { top:auto; left:auto; bottom:3%; right:3% }
  .home-search-position { width:calc(100% - 2 * var(--banner-inset)); padding:var(--page-space) 0 }
  .home-hero h1 { text-align:center; font-size:24px; margin-bottom:12px }

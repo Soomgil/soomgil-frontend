@@ -6,8 +6,9 @@ import LegalRegionCombobox from '@/components/trip/LegalRegionCombobox.vue'
 import TripPeriodPicker from './TripPeriodPicker.vue'
 import { useTripStore } from '@/stores/trip.store'
 import { tripApi } from '@/api/trip.api'
+import { findShareableInvite } from '@/utils/tripInvite'
 import type { LegalRegion } from '@/types/geo'
-import type { TripStatus, TripSummary, TripDetail, TripDetailMember, TripMember } from '@/types/trip'
+import type { TripStatus, TripSummary, TripDetail, TripDetailMember, TripInvite, TripMember } from '@/types/trip'
 
 const props = defineProps<{
   open: boolean
@@ -37,6 +38,7 @@ const dateDialogOpen = ref(false)
 const settingsBody = ref<HTMLElement>()
 watch(activeTab, () => {
   dateDialogOpen.value = false
+  confirmingDelete.value = false
   if (settingsBody.value) settingsBody.value.scrollTop = 0
 })
 function applyDateRange(start:string,end:string) { editStartDate.value=start;editEndDate.value=end }
@@ -45,9 +47,15 @@ const confirmingDelete = ref(false)
 
 // Invite Tab State
 const inviteLink = ref('')
+const activeInvite = ref<TripInvite | null>(null)
+const inviteTurnedOff = ref(false)
+const inviteExpiry = computed(() => activeInvite.value?.expiresAt
+  ? new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric' }).format(new Date(activeInvite.value.expiresAt))
+  : '')
 const inviteLoading = ref(false)
 const inviteError = ref('')
 const inviteCopied = ref(false)
+const canShare = typeof navigator.share === 'function'
 let inviteCopiedTimer: number | null = null
 let inviteTripId: string | null = null
 let inviteRequest = 0
@@ -70,6 +78,7 @@ watch(
       inviteRequest++
       inviteLoading.value = false
       inviteLink.value = ''
+      inviteTurnedOff.value = false
       inviteCopied.value = false
       inviteTripId = null
       return
@@ -84,6 +93,7 @@ watch(
       inviteRequest++
       inviteLoading.value = false
       inviteTripId = trip.id
+      inviteTurnedOff.value = false
       inviteLink.value = ''
       inviteCopied.value = false
       inviteError.value = ''
@@ -111,7 +121,7 @@ watch(
     confirmingDelete.value = false
 
     // Fetch invite link if owner
-    if (trip.myRole === 'OWNER') {
+    if (trip.myRole === 'OWNER' && !inviteTurnedOff.value) {
       fetchInviteLink(trip.id)
     }
   },
@@ -134,12 +144,32 @@ async function fetchInviteLink(tripId: string) {
   try {
     const invites = await tripApi.getInvites(tripId)
     if (request !== inviteRequest) return
-    const activeInvite = invites.find(invite => invite.status === 'PENDING' && !invite.inviteeUserId
-      && !!invite.inviteCode?.trim() && (!invite.expiresAt || Date.parse(invite.expiresAt) > Date.now()))
-    const invite = activeInvite ?? await tripApi.createInvite(tripId)
-    if (request === inviteRequest) inviteLink.value = resolveInviteUrl(invite)
+    const invite = findShareableInvite(invites) ?? await tripApi.createInvite(tripId)
+    if (request !== inviteRequest) return
+    inviteLink.value = resolveInviteUrl(invite)
+    activeInvite.value = invite
+    inviteTurnedOff.value = false
   } catch {
     if (request === inviteRequest) inviteError.value = '초대 링크를 준비하지 못했습니다.'
+  } finally {
+    if (request === inviteRequest) inviteLoading.value = false
+  }
+}
+
+/** 이미 퍼진 링크로 더 참여하지 못하게 한다. 기존 멤버는 그대로 남는다. */
+async function turnOffInvite() {
+  if (!props.trip || !activeInvite.value || inviteLoading.value) return
+  const request = ++inviteRequest
+  inviteLoading.value = true
+  inviteError.value = ''
+  try {
+    await tripApi.revokeInvite(props.trip.id, activeInvite.value.id)
+    if (request !== inviteRequest) return
+    inviteLink.value = ''
+    activeInvite.value = null
+    inviteTurnedOff.value = true
+  } catch {
+    if (request === inviteRequest) inviteError.value = '초대 링크를 끄지 못했습니다. 잠시 후 다시 시도해 주세요.'
   } finally {
     if (request === inviteRequest) inviteLoading.value = false
   }
@@ -278,7 +308,7 @@ function toDisplayMember(member: TripDetailMember | TripMember): DisplayMember |
       userId: member.user.id,
       displayName: member.user.displayName || '알 수 없음',
       profileImageUrl: member.user.profileImageUrl ?? null,
-      role: member.role,
+      role: member.accessRole ?? member.role,
     }
   }
 
@@ -340,728 +370,156 @@ onUnmounted(() => {
 
 <template>
   <div
-    class="modal-overlay advanced-overlay trip-settings-overlay"
+    class="modal-overlay trip-settings-overlay"
     :class="{ show: open, 'is-open': open }"
     :aria-hidden="!open"
     @click.self="close"
   >
-    <div class="modal-card advanced-modal trip-settings-card" role="dialog" aria-modal="true" aria-labelledby="trip-settings-title">
-      <div class="modal-header">
-        <div>
-          <h3 id="trip-settings-title"><span class="material-symbols-rounded" aria-hidden="true">luggage</span>여행 관리</h3>
-          <p v-if="trip?.title" class="managed-trip">{{ trip.title }}</p>
-        </div>
-        <button class="icon-btn" type="button" aria-label="닫기" :disabled="tripStore.mutating" @click="close">
+    <div class="trip-settings-card" role="dialog" aria-modal="true" aria-labelledby="trip-settings-title">
+      <header class="dialog-head">
+        <h3 id="trip-settings-title" class="dialog-title">여행 관리</h3>
+        <button class="dialog-close" type="button" aria-label="닫기" :disabled="tripStore.mutating" @click="close">
           <span class="material-symbols-rounded" aria-hidden="true">close</span>
         </button>
+      </header>
+
+      <div class="settings-tabs">
+        <button :class="{ active: activeTab === 'tab-settings' }" :aria-pressed="activeTab === 'tab-settings'" data-tab="tab-settings" type="button" @click="activeTab = 'tab-settings'">여행 정보</button>
+        <button :class="{ active: activeTab === 'tab-members' }" :aria-pressed="activeTab === 'tab-members'" data-tab="tab-members" type="button" @click="activeTab = 'tab-members'">멤버</button>
       </div>
 
-      <div class="modal-tabs">
-        <button :class="['modal-tab-btn', { active: activeTab === 'tab-settings' }]" :aria-pressed="activeTab === 'tab-settings'" data-tab="tab-settings" type="button" @click="activeTab = 'tab-settings'">
-          <span class="material-symbols-rounded">settings</span> 여행 정보 설정
-        </button>
-        <button :class="['modal-tab-btn', { active: activeTab === 'tab-members' }]" :aria-pressed="activeTab === 'tab-members'" data-tab="tab-members" type="button" @click="activeTab = 'tab-members'">
-          <span class="material-symbols-rounded">group</span> 멤버 관리
-        </button>
-      </div>
+      <div ref="settingsBody" class="settings-body">
+        <form v-show="activeTab === 'tab-settings'" id="trip-settings-form" class="settings-form" @submit.prevent="save">
+          <label class="settings-field">
+            <span>여행 이름</span>
+            <input v-model="title" class="field" type="text" name="title" maxlength="160" required>
+          </label>
+          <div class="settings-field">
+            <label for="trip-settings-destination">여행 지역</label>
+            <LegalRegionCombobox
+              id="trip-settings-destination"
+              v-model="displayDestination"
+              name="displayDestination"
+              @select="handleRegionSelect"
+            />
+          </div>
+          <div class="settings-field">
+            <span>여행 기간</span>
+            <TripPeriodPicker v-model:expanded="dateDialogOpen" :start="editStartDate" :end="editEndDate"
+              :days="editDayCount" test-id="trip-period-card" calendar-id="settings-period-calendar"
+              @apply="applyDateRange" />
+          </div>
+          <p v-if="confirmingDelete" class="settings-notice is-danger" role="alert">여행을 삭제할까요? 삭제하면 되돌릴 수 없어요.</p>
+          <button v-else-if="isOwner" class="dialog-text-button is-danger settings-delete" type="button" data-testid="delete-open" @click="confirmingDelete = true">여행 삭제</button>
+          <p v-if="error" class="settings-notice is-danger" role="alert">{{ error }}</p>
+        </form>
 
-      <div class="modal-body" ref="settingsBody">
-        <!-- Settings Tab -->
-        <div v-show="activeTab === 'tab-settings'" class="trip-settings-tab-content">
-          <form id="trip-settings-form" class="trip-create-form" @submit.prevent="save">
-            <label class="form-label">
-              <span class="form-label-text">여행 이름</span>
-              <input v-model="title" class="field" type="text" name="title" maxlength="160" required>
-            </label>
-            <div class="form-label">
-              <label class="form-label-text" for="trip-settings-destination">표시 목적지</label>
-              <LegalRegionCombobox
-                id="trip-settings-destination"
-                v-model="displayDestination"
-                name="displayDestination"
-                @select="handleRegionSelect"
-              />
-            </div>
-
-            <div class="form-label">
-              <span class="form-label-text">여행 기간 설정</span>
-              <TripPeriodPicker v-model:expanded="dateDialogOpen" :start="editStartDate" :end="editEndDate"
-                :days="editDayCount" test-id="trip-period-card" calendar-id="settings-period-calendar"
-                @apply="applyDateRange" />
-            </div>
-
-
-
-            <p v-if="error" class="trip-create-error" aria-live="polite" style="color:var(--rose);">{{ error }}</p>
-
-            <section
-              v-if="isOwner"
-              class="management-section danger-zone"
-              :class="{ 'is-confirming-delete': confirmingDelete }"
-              aria-labelledby="delete-trip-title"
-            >
-              <div class="management-section-head">
-                <span class="material-symbols-rounded management-section-icon management-section-icon--danger" aria-hidden="true">delete</span>
-                <div>
-                  <h4 id="delete-trip-title">여행 삭제</h4>
-                  <p>영구적으로 여행 데이터를 삭제합니다.</p>
-                </div>
-              </div>
-              <button
-                v-if="!confirmingDelete"
-                class="danger-button"
-                type="button"
-                data-testid="delete-open"
-                @click="confirmingDelete = true"
-              >
-                삭제
-              </button>
-              <div v-else class="delete-confirmation">
-                <span>정말 삭제할까요?</span>
-                <button type="button" :disabled="tripStore.mutating" @click="confirmingDelete = false">취소</button>
-                <button class="danger-button" type="button" data-testid="delete-confirm" :disabled="tripStore.mutating" @click="deleteTrip">
-                  {{ tripStore.mutating ? '삭제 중...' : '삭제 확인' }}
-                </button>
-              </div>
-            </section>
-          </form>
-        </div>
-
-        <!-- Members Tab -->
-        <div v-show="activeTab === 'tab-members'" class="trip-settings-tab-content members-tab-content">
-          <section v-if="isOwner" class="management-section invite-share-section" aria-labelledby="invite-share-title">
-            <div class="management-section-head">
-              <span class="material-symbols-rounded management-section-icon" aria-hidden="true">link</span>
-              <div>
-                <h4 id="invite-share-title">초대 링크 공유</h4>
-                <p>링크를 받은 사용자는 이 여행에 참여 요청을 보낼 수 있습니다.</p>
-              </div>
-            </div>
-            <div class="invite-link-box">
-              <span class="material-symbols-rounded invite-link-icon" aria-hidden="true">link</span>
+        <div v-show="activeTab === 'tab-members'" class="settings-members">
+          <section v-if="isOwner" aria-labelledby="invite-share-title">
+            <h4 id="invite-share-title">초대 링크</h4>
+            <p v-if="inviteTurnedOff" class="settings-notice" role="status">초대 링크를 껐어요.</p>
+            <template v-else>
               <input
+                class="field invite-url"
                 type="text"
                 readonly
                 :value="inviteLink"
                 :placeholder="inviteLoading ? '초대 링크 생성 중...' : '초대 링크 준비 중'"
                 aria-label="초대 링크"
+                @focus="($event.target as HTMLInputElement).select()"
               >
-            </div>
-            <div class="invite-actions">
-              <button class="invite-action-btn invite-action-btn--ghost" type="button" :disabled="inviteLoading || !inviteLink" @click="shareInviteLink">
-                <span class="material-symbols-rounded" aria-hidden="true">ios_share</span>
-                공유
-              </button>
-              <button class="invite-action-btn invite-action-btn--primary" type="button" :disabled="inviteLoading || !inviteLink" @click="copyInviteLink">
-                <span class="material-symbols-rounded" aria-hidden="true">{{ inviteCopied ? 'check' : 'content_copy' }}</span>
-                {{ inviteCopied ? '복사됨' : '링크 복사' }}
-              </button>
-            </div>
-            <p v-if="inviteError" class="invite-error" role="alert">{{ inviteError }}</p>
-            <button v-if="inviteError && trip" type="button" class="invite-action-btn invite-action-btn--ghost" :disabled="inviteLoading" @click="inviteLink ? copyInviteLink() : fetchInviteLink(trip.id)">다시 시도</button>
+              <div v-if="activeInvite" class="invite-meta">
+                <span v-if="inviteExpiry">{{ formatUiText('{0}까지 사용 가능', 'Valid until {0}', [inviteExpiry]) }}</span>
+                <button class="dialog-text-button is-danger" type="button" data-testid="turn-off-invite" :disabled="inviteLoading" @click="turnOffInvite">링크 끄기</button>
+              </div>
+            </template>
+            <p v-if="inviteError" class="settings-notice is-danger" role="alert">{{ inviteError }}</p>
           </section>
-          <p v-else class="member-invite-note">초대 링크는 방장이 공유할 수 있어요.</p>
 
-          <div class="modal-members-section management-section">
-            <div class="members-header">
-              <h4>참여 중인 멤버</h4>
-              <span v-if="!membersLoading && !membersError" class="member-count">{{ formatUiText("{0}명", "{0} people", [membersList.length]) }}</span>
-            </div>
-            <p v-if="membersLoading" role="status">멤버를 불러오는 중…</p>
-            <p v-else-if="membersError" role="alert">{{ membersError }} <button type="button" @click="loadMembers">다시 시도</button></p>
-            <p v-else-if="!membersList.length">참여 중인 멤버가 없습니다.</p>
-            <ul v-else class="member-list">
-              <li v-for="member in membersList" :key="member.id" class="member-item">
-                <div class="member-avatar">
-                  <ProfileImage :src="member.profileImageUrl" :name="member.displayName" :alt="`${member.displayName} 프로필 사진`" />
-                </div>
-                <div class="member-info">
-                  <span data-no-translate class="member-name" :title="member.displayName">{{ member.displayName }}</span>
-                  <span class="member-role" :class="{ owner: member.role === 'OWNER' }">{{ member.role === 'OWNER' ? '방장' : '멤버' }}</span>
-                </div>
+          <section aria-labelledby="member-list-title">
+            <h4 id="member-list-title">멤버 <span v-if="!membersLoading && !membersError">{{ formatUiText("{0}명", "{0} people", [membersList.length]) }}</span></h4>
+            <p v-if="membersLoading" class="settings-notice" role="status">멤버를 불러오는 중…</p>
+            <p v-else-if="membersError" class="settings-notice is-danger" role="alert">{{ membersError }} <button class="dialog-text-button" type="button" @click="loadMembers">다시 시도</button></p>
+            <p v-else-if="!membersList.length" class="settings-notice">참여 중인 멤버가 없습니다.</p>
+            <ul v-else class="member-rows">
+              <li v-for="member in membersList" :key="member.id" class="member-row">
+                <span class="member-photo"><ProfileImage :src="member.profileImageUrl" :name="member.displayName" :alt="`${member.displayName} 프로필 사진`" /></span>
+                <strong data-no-translate :title="member.displayName">{{ member.displayName }}</strong>
+                <span v-if="member.role === 'OWNER'" class="member-owner">방장</span>
               </li>
             </ul>
-          </div>
+          </section>
         </div>
       </div>
-      <div v-if="activeTab === 'tab-settings'" class="trip-create-actions">
-        <button class="btn ghost" type="button" :disabled="tripStore.mutating" @click="close">취소</button>
-        <button class="btn primary" type="submit" form="trip-settings-form" data-testid="settings-save" :disabled="tripStore.mutating">
+
+      <footer v-if="activeTab === 'tab-settings' && confirmingDelete" class="dialog-actions">
+        <button class="dialog-button" type="button" :disabled="tripStore.mutating" @click="confirmingDelete = false">취소</button>
+        <button class="dialog-button is-danger" type="button" data-testid="delete-confirm" :disabled="tripStore.mutating" @click="deleteTrip">
+          {{ tripStore.mutating ? '삭제 중...' : '삭제하기' }}
+        </button>
+      </footer>
+      <footer v-else-if="activeTab === 'tab-settings'" class="dialog-actions">
+        <button class="dialog-button" type="button" :disabled="tripStore.mutating" @click="close">취소</button>
+        <button class="dialog-button is-primary" type="submit" form="trip-settings-form" data-testid="settings-save" :disabled="tripStore.mutating">
           {{ tripStore.mutating ? '저장 중...' : '저장' }}
         </button>
-      </div>
+      </footer>
+      <footer v-else-if="isOwner && trip" class="dialog-actions">
+        <button v-if="inviteTurnedOff" class="dialog-button is-primary" type="button" data-testid="new-invite" :disabled="inviteLoading" @click="fetchInviteLink(trip.id)">새 링크 만들기</button>
+        <button v-else-if="inviteError && !inviteLink" class="dialog-button is-primary" type="button" :disabled="inviteLoading" @click="fetchInviteLink(trip.id)">다시 시도</button>
+        <template v-else>
+          <button v-if="canShare" class="dialog-button" type="button" :disabled="inviteLoading || !inviteLink" @click="shareInviteLink">공유</button>
+          <button class="dialog-button is-primary" type="button" data-testid="copy-invite" :disabled="inviteLoading || !inviteLink" @click="copyInviteLink">
+            {{ inviteCopied ? '복사했어요' : '링크 복사' }}
+          </button>
+        </template>
+      </footer>
     </div>
   </div>
 </template>
 
 <style scoped>
-.modal-tabs {
-  display: flex;
-  gap: 8px;
-  padding: 0 32px 16px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 24px;
-}
-
-.modal-tab-btn {
-  background: transparent;
-  border: none;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--muted);
-  cursor: pointer;
-  padding: 8px 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: 8px;
-  transition: all 0.2s ease;
-}
-
-.modal-tab-btn:hover {
-  background: rgba(124, 58, 237, 0.04);
-}
-
-.modal-tab-btn.active {
-  color: var(--violet);
-  background: rgba(124, 58, 237, 0.08);
-}
-
-.modal-tab-btn .material-symbols-rounded {
-  font-size: 20px;
-}
-
-.management-section {
-  border: 1px solid rgba(227, 234, 244, 0.95);
-  border-radius: 18px;
-  background: #fff;
-  padding: 18px;
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.04);
-}
-
-.management-section-head {
-  align-items: flex-start;
-  display: flex;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.management-section-icon {
-  display: grid;
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 12px;
-  background: rgba(0, 102, 255, 0.08);
-  color: var(--violet);
-  font-size: 20px;
-}
-
-.management-section-icon--danger {
-  background: rgba(225, 29, 72, 0.08);
-  color: #e11d48;
-}
-
-.management-section h4 {
-  margin: 0 0 4px;
-  color: #111827;
-  font-size: 15px;
-  font-weight: 850;
-}
-
-.management-section p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.status-option-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-
-.status-option {
-  align-items: center;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 12px;
-  width: 100%;
-  min-height: 72px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #fbfdff;
-  color: var(--ink);
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
-}
-
-.status-option:hover {
-  border-color: rgba(0, 102, 255, 0.28);
-  background: #fff;
-}
-
-.status-option.active {
-  border-color: rgba(0, 102, 255, 0.42);
-  background: rgba(0, 102, 255, 0.04);
-  box-shadow: 0 8px 22px rgba(0, 102, 255, 0.08);
-}
-
-.status-option-icon {
-  color: var(--violet);
-  font-size: 22px;
-}
-
-.status-option-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.status-option-copy strong {
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 850;
-}
-
-.status-option-copy span {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-.status-option-check {
-  color: var(--violet);
-  font-size: 19px;
-  opacity: 0;
-}
-
-.status-option.active .status-option-check {
-  opacity: 1;
-}
-
-.danger-zone {
-  align-items: flex-start;
-  background: linear-gradient(135deg, #fffafa, #fff);
-  border: 1px solid #ffe4e6;
-  display: flex;
-  gap: 16px;
-  justify-content: space-between;
-}
-
-.danger-zone .management-section-head {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin-bottom: 0;
-}
-
-.danger-zone.is-confirming-delete {
-  flex-wrap: wrap;
-}
-
-.danger-button {
-  background: #e11d48;
-  border: 0;
-  border-radius: 8px;
-  color: #fff;
-  cursor: pointer;
-  font-weight: 700;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 16px;
-  white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.2);
-  transition: all 0.2s;
-}
-
-.danger-button:hover {
-  background: #be123c;
-  box-shadow: 0 6px 16px rgba(225, 29, 72, 0.3);
-}
-
-.delete-confirmation {
-  align-items: center;
-  border-top: 1px solid #f3d9de;
-  display: grid;
-  flex: 1 0 100%;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 8px;
-  min-width: 0;
-  padding-top: 14px;
-  width: 100%;
-}
-
-.delete-confirmation > span {
-  min-width: 0;
-  font-size: 13px;
-  color: #9f1239;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.delete-confirmation > button {
-  height: 40px;
-  min-width: 72px;
-}
-
-.delete-confirmation > button:not(.danger-button) {
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  cursor: pointer;
-  font-weight: 700;
-  color: #881337;
-  min-height: 36px;
-  padding: 0 10px;
-}
-
-.delete-confirmation > button:not(.danger-button):hover {
-  background: rgba(225, 29, 72, 0.08);
-}
-
-.members-tab-content {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 0 32px 32px;
-}
-
-.invite-share-section {
-  background:
-    linear-gradient(135deg, rgba(0, 102, 255, 0.04), rgba(0, 209, 255, 0.03)),
-    #fff;
-}
-
-.invite-link-box {
-  align-items: center;
-  display: flex;
-  gap: 10px;
-  min-height: 46px;
-  padding: 0 14px;
-  border: 1px solid rgba(0, 102, 255, 0.14);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.88);
-}
-
-.invite-link-icon {
-  color: var(--violet);
-  flex: 0 0 auto;
-  font-size: 18px;
-}
-
-.invite-link-box input {
-  min-width: 0;
-  flex: 1;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 750;
-  outline: none;
-}
-
-.invite-link-box input::placeholder {
-  color: var(--muted);
-  font-weight: 650;
-}
-
-.invite-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.invite-action-btn {
-  align-items: center;
-  display: inline-flex;
-  justify-content: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 13px;
-  border-radius: 999px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 850;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
-}
-
-.invite-action-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-  transform: none;
-}
-
-.invite-action-btn:not(:disabled):hover {
-  transform: translateY(-1px);
-}
-
-.invite-action-btn .material-symbols-rounded {
-  font-size: 17px;
-}
-
-.invite-action-btn--ghost {
-  border: 1px solid var(--line);
-  background: #fff;
-  color: var(--ink);
-}
-
-.invite-action-btn--ghost:not(:disabled):hover {
-  border-color: rgba(0, 102, 255, 0.28);
-  color: var(--violet);
-}
-
-.invite-action-btn--primary {
-  border: 0;
-  background: linear-gradient(135deg, var(--violet), var(--blue));
-  color: #fff;
-  box-shadow: 0 8px 18px rgba(0, 102, 255, 0.18);
-}
-
-.invite-error {
-  margin: 10px 0 0;
-  color: var(--rose);
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.modal-members-section {
-  box-shadow: none;
-}
-
-.members-header {
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.members-header h4 {
-  margin: 0;
-  color: #111827;
-  font-size: 15px;
-  font-weight: 850;
-}
-
-.member-count {
-  color: var(--violet);
-  font-size: 12px;
-  font-weight: 850;
-}
-
-.member-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.member-item {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid rgba(227, 234, 244, 0.8);
-  border-radius: 14px;
-  background: #fbfdff;
-}
-
-.member-avatar {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  flex: 0 0 auto;
-  overflow: hidden;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--violet), var(--blue));
-  color: #fff;
-  font-weight: 850;
-}
-
-.member-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.member-name {
-  color: #1f2937;
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.member-info {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.member-role {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 750;
-}
-
-@media (max-width: 640px) {
-  .danger-zone {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .delete-confirmation {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .delete-confirmation > span {
-    grid-column: 1 / -1;
-  }
-
-  .delete-confirmation > button {
-    width: 100%;
-  }
-
-  .members-tab-content {
-    padding: 0 20px 24px;
-  }
-
-  .invite-actions {
-    flex-direction: column;
-  }
-
-  .invite-action-btn {
-    width: 100%;
-  }
-}
-
-/* Premium Advanced Modal Styles */
 .trip-settings-overlay {
-  position: fixed !important;
-  inset: 0 !important;
-  z-index: 30000 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  padding: 24px !important;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.3s ease;
+  --ink:#182f45; --muted:#506275; --line:#dbe4ed;
+  position:fixed; inset:0; z-index:30000; display:flex; align-items:center; justify-content:center; box-sizing:border-box;
+  padding:16px; background:#23354b61; backdrop-filter:blur(7px); opacity:0; pointer-events:none; transition:opacity .2s ease;
 }
-
-.trip-settings-overlay.is-open {
-  opacity: 1;
-  pointer-events: auto;
+.trip-settings-overlay.is-open { opacity:1; pointer-events:auto }
+/* 탭을 바꿔도 제목·탭·아래 버튼이 움직이지 않게 높이를 고정한다. */
+.trip-settings-card {
+  display:flex; flex-direction:column; box-sizing:border-box; width:min(100%,480px); height:min(600px,calc(100dvh - 32px));
+  overflow:hidden; border-radius:var(--dialog-radius); background:#fff; box-shadow:var(--dialog-shadow); color:var(--ink);
 }
-
-.trip-settings-overlay {
-  --ink:#182f4b; --muted:#62758b; --line:#e1e9f2; --violet:var(--action-blue);
-  background:#23354b61; backdrop-filter:blur(7px); padding:16px;
-}
-.trip-settings-overlay .trip-settings-card {
-  width:min(100%,580px); max-height:min(90dvh,820px); padding:0 !important;
-  display:flex; flex-direction:column; overflow:hidden; background:white;
-  color:var(--ink); border:0; border-radius:24px; box-shadow:0 24px 80px #122f5229;
-}
-.trip-settings-card .modal-header,.trip-settings-card h3 {
-  display:flex; align-items:center; margin:0; gap:9px;
-}
-.trip-settings-card .modal-header {
-  flex:none; padding:20px 24px 14px; justify-content:space-between;
-  border:0; background:linear-gradient(#edf7ff,white);
-}
-.trip-settings-card h3 { font:inherit; font-size:21px; font-weight:800 }
-.trip-settings-card h3 span { color:var(--violet) }
-.trip-settings-card .icon-btn {
-  width:36px; height:36px; border-radius:50%; border:1px solid var(--line);
-  background:white; color:#475569;
-}
-.trip-settings-card .modal-tabs {
-  flex:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:4px; margin:0 24px 12px; padding:4px; background:#f0f4f9; border:0; border-radius:15px;
-}
-.trip-settings-card .modal-tab-btn {
-  justify-content:center; padding:10px 2px; border:0; border-radius:12px;
-  font-size:14px; font-weight:700; color:var(--muted); gap:5px;
-}
-.trip-settings-card .modal-tab-btn.active::after { display:none }
-.trip-settings-card .modal-tab-btn.active { background:white; color:var(--violet); box-shadow:0 2px 6px #214f8217 }
-.trip-settings-card .modal-body { min-height:0; padding:8px 24px 16px; overflow-y:auto; overscroll-behavior:contain }
-.trip-settings-card .trip-create-form { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; margin:0 }
-.trip-settings-card .form-label { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; margin:0 }
-.form-label-text { font-size:14px; font-weight:700 }
+.settings-tabs { display:grid; grid-template-columns:1fr 1fr; flex:none; margin:0 var(--dialog-space); border-bottom:1px solid var(--line) }
+.settings-tabs button { height:44px; margin-bottom:-1px; padding:0; border:0; border-bottom:2px solid transparent; background:none; color:var(--muted); font:inherit; font-size:15px; font-weight:600; cursor:pointer }
+.settings-tabs button:hover { color:var(--ink) }
+.settings-tabs button.active { border-color:var(--action-blue); color:var(--action-blue); font-weight:700 }
+.settings-tabs button:focus-visible { outline:3px solid #82baff; outline-offset:-3px; border-radius:6px }
+.settings-body { flex:1; min-height:0; padding:20px var(--dialog-space) 4px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#cadced transparent }
+.settings-form,.settings-field,.settings-members { display:grid; grid-template-columns:minmax(0,1fr) }
+.settings-form { gap:20px; margin:0 }
+.settings-field { gap:8px }
+.settings-field > :is(span,label),.settings-members h4 { margin:0; color:var(--ink); font-size:14px; font-weight:700; line-height:1.4 }
 .trip-settings-card :deep(.field) {
-  background:white; border:1px solid #d7e2ee; border-radius:13px; min-height:46px;
-  padding:10px 14px; color:var(--ink); min-width:0; width:100%; font-size:15px;
+  box-sizing:border-box; width:100%; min-width:0; height:var(--dialog-control); min-height:0; margin:0; padding:0 14px;
+  border:1px solid var(--line); border-radius:var(--dialog-control-radius); background:#fff; box-shadow:none; color:var(--ink); font-size:15px; font-weight:500;
 }
-.trip-settings-card :deep(.field:focus) {
-  border-color:#75aff1; outline:3px solid #ecf5ff;
-}
-.trip-settings-card .management-section { border-color:var(--line); box-shadow:none; padding:15px; border-radius:16px }
-.trip-settings-card .danger-zone { background:#fffafa; border-color:#f6dfdf }
-.trip-settings-card .trip-create-actions {
-  flex:none; padding:14px 24px 18px; background:white; border-top:1px solid var(--line);
-  display:flex; flex-direction:row; gap:10px; z-index:3;
-}
-.trip-settings-card .danger-button { box-shadow:none; background:#fff; color:#bd344d; border:1px solid #efcfd6; border-radius:12px }
-.trip-settings-card .danger-button:hover { background:#ffedf0 }
-.trip-settings-card .btn { min-height:44px; border-radius:14px; font-size:14px; box-shadow:none }
-.trip-settings-card .btn.primary,.trip-settings-card .invite-action-btn--primary {
-  background:var(--violet); color:white; border-color:var(--violet); box-shadow:none;
-}
-.members-tab-content { padding-bottom:20px }
-.trip-settings-card .invite-link-box { background:#f5f9ff; border-color:var(--line); min-width:0 }
-.trip-settings-card .member-item { background:white; border-color:var(--line) }
-@media(max-width:600px){
-  .trip-settings-overlay { padding:8px }
-  .trip-settings-overlay .trip-settings-card { max-height:calc(100dvh - 16px); border-radius:20px }
-  .trip-settings-card .modal-header { padding:14px 16px }
-  .trip-settings-card .modal-tabs { margin-inline:16px }
-  .trip-settings-card .modal-body { padding-inline:16px }
-  .trip-settings-card .modal-tab-btn { font-size:13px }
-}
-.member-invite-note { font-size:13px; color:#71889d; padding:12px; background:#f2f8fd; border-radius:14px; }
-.trip-settings-card .modal-header{background:linear-gradient(115deg,#e4f4ff,#f7fbff);align-items:center}
-.trip-settings-card .modal-header>div{min-width:0}
-.managed-trip{margin:5px 0 0;color:#476583;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
-.trip-settings-card .modal-tabs .modal-tab-btn.active{background:var(--action-blue);color:white;box-shadow:0 3px 9px #1367bb25}
-.trip-settings-card .modal-tab-btn.active .material-symbols-rounded{color:inherit}
-
-.trip-settings-card { --violet:var(--action-blue); --ink:#163653; --muted:#546e85; --line:#dfeaf4 }
-.trip-settings-card .modal-header { padding-block:20px; background:linear-gradient(130deg,#e2f3ff,#f5faff) }
-.trip-settings-card .modal-header .icon-btn { flex:none; display:grid; place-items:center }
-.trip-settings-card .modal-tabs { margin-top:16px; margin-bottom:8px }
-.trip-settings-card .modal-tab-btn { display:flex; align-items:center; min-height:42px; white-space:normal; word-break:keep-all }
-.trip-settings-card .modal-tab-btn span { font-size:19px }
-.trip-settings-card .modal-tab-btn:not(.active):hover { background:#e6eff9; color:#175da6 }
-.trip-settings-card .modal-body { scrollbar-gutter:stable; scrollbar-width:thin; scrollbar-color:#cadced transparent }
-.trip-settings-card .form-label { gap:8px }
-.trip-settings-card .trip-create-form { gap:18px }
-.trip-settings-card .trip-create-actions { display:grid; grid-template-columns:1fr 2fr }
-.trip-settings-card .btn.ghost { background:#eff5fb; color:#385675; border:0 }
-.trip-settings-card .btn.primary:hover { background:var(--action-blue-hover) }
-.trip-settings-card .member-list { display:grid; grid-template-columns:minmax(0,1fr); gap:0; padding:0; max-height:none; overflow:visible }
-.trip-settings-card .member-item { display:flex; align-items:center; flex-direction:row; gap:12px; padding:12px 2px; min-width:0; border:0; border-radius:0; box-shadow:none }
-.trip-settings-card .member-item + .member-item { border-top:1px solid #eaf1f8 }
-.trip-settings-card .member-avatar { flex:none; width:40px; height:40px; margin:0; border-radius:50%; overflow:hidden }
-.trip-settings-card .member-info { flex:1; display:flex; align-items:center; flex-direction:row; justify-content:space-between; min-width:0; gap:10px }
-.trip-settings-card .member-name { font-size:14px; font-weight:700; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-.trip-settings-card .member-role { flex:none; padding:4px 9px; border-radius:20px; background:#eff4f9; color:#53677c; font-size:12px }
-.trip-settings-card .member-role.owner { background:#e0f0ff; color:#1263ba }
-@media(max-width:480px) {
-  .trip-settings-card .modal-tab-btn { font-size:13px }
-  .trip-settings-card .trip-create-actions { padding:12px 16px }
-}
-
-
+.trip-settings-card :deep(.legal-region-input-wrap .field) { padding-right:42px }
+.trip-settings-card :deep(.field:focus) { border-color:#75aff1; outline:3px solid #e6f1ff }
+.trip-settings-card :deep(.trip-period-card) { border-color:var(--line) }
+.settings-delete { justify-self:start; margin-top:-8px }
+.settings-notice { margin:0; color:var(--muted); font-size:14px; line-height:1.6; word-break:keep-all }
+.settings-notice.is-danger { color:#a92f43 }
+.settings-members { gap:24px }
+.settings-members h4 span { margin-left:2px; color:var(--muted); font-weight:600 }
+.settings-members section { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
+.trip-settings-card .invite-url { background:#f6f9fc; text-overflow:ellipsis }
+.invite-meta { display:flex; align-items:center; min-height:40px; margin-top:-4px; color:var(--muted); font-size:14px }
+.invite-meta button { margin-left:auto }
+.member-rows { margin:0; padding:0; list-style:none }
+.member-row { display:flex; align-items:center; gap:12px; height:56px }
+.member-photo { flex:none; width:40px; height:40px; overflow:hidden; border-radius:50% }
+.member-row strong { flex:1; min-width:0; overflow:hidden; font-size:15px; font-weight:600; text-overflow:ellipsis; white-space:nowrap }
+.member-owner { flex:none; color:var(--muted); font-size:14px }
+@media(max-width:480px) { .trip-settings-card :deep(.field) { font-size:16px } }
 </style>

@@ -49,7 +49,7 @@ function apply(start: string, end: string) {
 </template>
 
 <style scoped>
-.trip-period-card { box-sizing:border-box; width:100%; min-height:48px; border:1px solid #dce3eb; padding:12px 15px; background:white; color:var(--ink); font:inherit; font-size:15px; font-weight:500; border-radius:13px }
+.trip-period-card { box-sizing:border-box; width:100%; min-height:48px; border:1px solid #dbe4ed; padding:12px 15px; background:white; color:var(--ink); font:inherit; font-size:15px; font-weight:500; border-radius:12px }
 .trip-period-card:focus-visible { outline:2px solid #5099f3; outline-offset:1px }
 .trip-period-card:hover { border-color:#86b9df }
 .period-card-copy strong { overflow-wrap:anywhere }
@@ -57,7 +57,7 @@ function apply(start: string, end: string) {
 .period-card-copy strong,.period-card-copy small { display:block; font-size:14px; font-weight:500 }
 .period-card-copy { flex:1; min-width:0 }
 .trip-period-card { display:flex; gap:10px; align-items:center; text-align:left; cursor:pointer }
-.trip-period-card[aria-expanded=true] { border-radius:13px 13px 0 0; background:#f7faff; color:#195eab }
+.trip-period-card[aria-expanded=true] { border-radius:12px 13px 0 0; background:#f7faff; color:#195eab }
 .trip-period-card[aria-expanded=true] > span:last-child { transform:rotate(180deg) }
 .period-calendar { display:grid; grid-template-rows:1fr; margin-top:-8px; min-width:0 }
 @media(prefers-reduced-motion:no-preference) {

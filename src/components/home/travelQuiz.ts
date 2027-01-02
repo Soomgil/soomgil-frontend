@@ -1,60 +1,79 @@
-// The result code is shared in invitation links. Keep the REST/SNAP/TREK/BITE order stable.
-export const interests = ['REST', 'SNAP', 'TREK', 'BITE'] as const
-type Interest = typeof interests[number]
-type Pace = 'free' | 'planned'
-export type Choice = { text: string, value: Interest | Pace, photo?: number }
-export const questions: { q:string, answers:Choice[] }[] = [
-  { q:'이번 여행에서 가장 기다려지는 순간은?', answers:[
-    {text:'파도 소리 들으며 쉬기',value:'REST',photo:0},
-    {text:'벚꽃 골목에서 사진 찍기',value:'SNAP',photo:1},
-    {text:'기차 타고 낯선 마을로',value:'TREK',photo:2},
-    {text:'갓 구운 빵으로 아침 먹기',value:'BITE',photo:3},
-  ]},
-  { q:'여행을 앞두고 친구가 보낸 링크, 뭘 먼저 열어볼까요?', answers:[
-    {text:'동네 주민이 추천한 골목 산책 코스',value:'TREK'},
-    {text:'지금이 제철인 지역 별미 지도',value:'BITE'},
-    {text:'조용히 쉬기 좋은 바닷가 숙소',value:'REST'},
-    {text:'사진작가가 고른 노을 명소',value:'SNAP'},
-  ]},
-  { q:'여행지에서 반나절이 비었어요. 뭘 할까요?', answers:[
-    {text:'카약으로 강 따라 탐험하기',value:'TREK',photo:8},
-    {text:'감성 책방의 풍경 담기',value:'SNAP',photo:9},
-    {text:'바닷가 디저트 맛보기',value:'BITE',photo:10},
-    {text:'차밭을 바라보며 쉬기',value:'REST',photo:11},
-  ]},
-  { q:'갑자기 비가 쏟아져요. 친구에게 뭐라고 할까요?', answers:[
-    {text:'“우산 쓰고 빗길에 비친 불빛을 찍어볼까?”',value:'SNAP'},
-    {text:'“숙소에서 빗소리 들으며 좀 쉬자.”',value:'REST'},
-    {text:'“시장에 가서 따끈한 국수 한 그릇 할까?”',value:'BITE'},
-    {text:'“근처에 실내 암벽장이 있대. 도전해 볼래?”',value:'TREK'},
-  ]},
-  { q:'일정을 줄여도 꼭 남기고 싶은 건?', answers:[
-    {text:'야시장 먹거리 투어',value:'BITE',photo:7},
-    {text:'일출 보러 정상 오르기',value:'TREK',photo:5},
-    {text:'해먹에서 낮잠 한숨',value:'REST',photo:6},
-    {text:'도시의 야경 찍기',value:'SNAP',photo:4},
-  ]},
-  { q:'여행 전날 밤, 내일 일정은 어디까지 정할까요?', answers:[
-    {text:'이동 시간까지 계산해서 방문 순서를 정해 둬요.',value:'planned'},
-    {text:'첫 목적지만 고르고, 나머지는 가서 정해요.',value:'free'},
-  ]},
-  { q:'산책길에 작은 축제가 열렸어요. 오후 계획은?', answers:[
-    {text:'축제부터 즐기고, 남은 일정은 그때 다시 짜요.',value:'free'},
-    {text:'원래 동선을 확인하고 축제에 머물 시간을 정해요.',value:'planned'},
-  ]},
-  { q:'내일 오전에 혼자 쓸 시간이 생겼어요. 어떻게 보낼까요?', answers:[
-    {text:'오늘 저녁에 가고 싶은 곳과 가는 길을 정해 둬요.',value:'planned'},
-    {text:'내일 아침 기분에 따라 발길 닿는 대로 걸어요.',value:'free'},
-  ]},
-]
+import spec from './questions.json'
+import results from './results.json'
+import reasons from './reasons.json'
+import type { TravelCode } from '@/composables/useTravelType'
 
-export function travelResult(answers:Choice[]){
-  const score = (type:Interest) => answers.filter(a=>a.value===type).length
-  const top = Math.max(...interests.map(score))
-  // On a 2–2–1 split prefer the must-keep experience, then the latest tied preference.
-  const winner = [...answers].reverse().find(a=>
-    interests.some(type=>type===a.value && score(type)===top))
-  const index = interests.findIndex(type=>type===winner?.value)
-  if(index<0) throw new Error('Missing travel preference')
-  return index*2 + Number(answers.filter(a=>a.value==='planned').length>=2)
+export const interests = ['REST','SNAP','TREK','BITE'] as const
+export const { questions, tieBreaker, version } = spec
+export const cards = new Map(results.map(r => [r.id,r]))
+export const mbtis = [...new Set(results.map(r=>r.id.split('-')[0]!))].sort()
+export type Submission = { version:string; answers:string[]; mbti:string }
+export type Quiz = Submission & { primary:TravelCode }
+// 화면에는 가벼운 webp를 보여 주고, 저장할 때는 어디서나 열리는 png를 준다.
+export const cardUrl = (id:string,type='webp') => '/travel-quiz/cards/'+id+'.'+type
+
+export const why = (question:string,code:TravelCode) => (reasons as Record<string,Record<TravelCode,string>>)[question]![code]
+
+export const nameLimit = 12
+// 줄바꿈이나 글자 방향을 바꾸는 문자처럼 보이지 않는 글자는 초대장 모양을 깨뜨리므로 뺀다.
+export const cleanName = (name:string) =>
+  [...name.replace(/[\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,' ').replace(/\s+/g,' ').trim()].slice(0,nameLimit).join('').trim()
+
+// 메신저가 링크 끝의 문장 부호를 잘라도 닉네임이 온전하도록 닉네임을 앞에 둔다.
+export const inviteHash = (id:string,name='') =>
+  '#'+(cleanName(name)?'name='+encodeURIComponent(cleanName(name))+'&':'')+'friend=v5-'+id
+
+export function readFriend(hash:string) {
+  const [,encoded='',raw=''] = hash.match(/^#(?:name=(.*)&)?friend=([^&]*)/) ?? []
+  // 라우터가 주소를 다시 쓰면서 &의 인코딩을 풀어 URLSearchParams로는 닉네임이 잘린다.
+  let name:string|undefined
+  try {name=cleanName(decodeURIComponent(encoded))||undefined} catch { /* 깨진 닉네임은 쓰지 않는다. */ }
+  if (/^[0-7]$/.test(raw)) return {code:interests[Math.floor(Number(raw)/2)]!,name}
+  const id = raw.slice(3)
+  if (raw.startsWith('v5-') && cards.has(id)) return {code:id.split('-')[1] as TravelCode,id,name}
+}
+
+export function shuffle<T>(items:readonly T[]) {
+  const copy = [...items]
+  for(let i=copy.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1))
+    ;[copy[i],copy[j]]=[copy[j]!,copy[i]!]
+  }
+  return copy
+}
+
+export function score(answers:readonly string[]) {
+  if(answers.length!==questions.length) throw Error('Incomplete quiz')
+  const scores={TREK:0,BITE:0,SNAP:0,REST:0}
+  const picks=questions.map((q,i)=>{
+    const option=q.options.find(o=>o.id===answers[i])
+    if(!option) throw Error('Invalid answer')
+    for(const k of interests) scores[k]+=option.scores[k]
+    return {question:q,option}
+  })
+  const highest=Math.max(...Object.values(scores))
+  const leaders=interests.filter(k=>scores[k]===highest)
+  return {scores,leaders,picks}
+}
+
+const priority=['one-thing-left','wasted-moment','photo-album']
+export function analyze(answers:readonly string[],choice?:TravelCode) {
+  const {leaders,scores,picks}=score(answers)
+  const primary=leaders.length===1?leaders[0]:choice
+  if(!primary || !leaders.includes(primary)) throw Error('Choose a tied preference')
+  const second=Math.max(...interests.filter(k=>k!==primary).map(k=>scores[k]))
+  const secondary=interests.filter(k=>k!==primary && scores[k]===second)
+  const gap=scores[primary]-second
+  const rank=(id:string)=>priority.includes(id)?priority.indexOf(id):priority.length
+  const counts={TREK:0,BITE:0,SNAP:0,REST:0}
+  for(const {option} of picks) counts[interests.find(k=>option.scores[k]===3)!]++
+  const evidence=picks.filter(p=>p.option.scores[primary]===3)
+    .sort((a,b)=>rank(a.question.id)-rank(b.question.id)).slice(0,3)
+  const mode=second<=6?'solo':secondary.length>1?'mixed':gap<=3?'both':gap<=9?'also':'strong'
+  return {primary,secondary,leaders,scores,counts,evidence,mode}
+}
+
+export function validQuiz(q?:Quiz): q is Quiz {
+  if(!q || q.version!==version || !cards.has(q.mbti+'-'+q.primary))return false
+  try {return analyze(q.answers,q.primary).primary===q.primary} catch {return false}
 }

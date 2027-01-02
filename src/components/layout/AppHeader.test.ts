@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => ({
   markAsRead: vi.fn(),
   markAllAsRead: vi.fn(),
   deleteNotification: vi.fn(),
-  getNearestTrip: vi.fn(),
+  getTrips: vi.fn(),
+  getMembers: vi.fn(),
+  getCurrentSession: vi.fn(),
   getItinerary: vi.fn(),
   realtimeConnect: vi.fn(),
   realtimeDisconnect: vi.fn(),
@@ -37,7 +39,8 @@ vi.mock('@/api/notification.api', () => ({
     deleteNotification: mocks.deleteNotification,
   },
 }))
-vi.mock('@/api/trip.api', () => ({ tripApi: { getNearestTrip: mocks.getNearestTrip } }))
+vi.mock('@/api/trip.api', () => ({ tripApi: { getTrips: mocks.getTrips, getMembers: mocks.getMembers } }))
+vi.mock('@/api/voting.api', () => ({ votingApi: { getCurrentSession: mocks.getCurrentSession } }))
 vi.mock('@/api/itinerary.api', () => ({ itineraryApi: { getItinerary: mocks.getItinerary } }))
 vi.mock('@/realtime/stompTransport', () => ({
   resolveWebSocketUrl: () => 'ws://localhost/ws',
@@ -59,6 +62,14 @@ const notification = {
   readAt: null, createdAt: '2026-06-22T00:00:00Z',
 }
 
+const trip = (overrides = {}) => ({
+  id: 'trip-1', title: '부산 여행', status: 'ACTIVE', myRole: 'OWNER', createdAt: '2026-06-01T00:00:00Z',
+  startDate: '2026-06-23', endDate: '2026-06-26', ...overrides,
+})
+const vote = (mine: 'NOT_STARTED' | 'SUBMITTED' | null) => ({
+  hasSession: mine !== null, session: mine && { status: 'OPEN' }, myParticipation: mine && { status: mine },
+})
+
 function page(items: typeof notification[], pageNumber = 0, totalPages = 1) {
   return { items, page: { page: pageNumber, size: 20, totalElements: items.length, totalPages, sort: [] } }
 }
@@ -73,7 +84,9 @@ describe('AppHeader 알림 API 연동', () => {
     mocks.route.name = 'Home'
     mocks.realtimeHandler = null
     mocks.getNotifications.mockImplementation(async (params) => params?.unreadOnly ? { ...page([]), page: { ...page([]).page, totalElements: 32 } } : page([]))
-    mocks.getNearestTrip.mockResolvedValue({ id: 'trip-1', title: '부산 여행' })
+    mocks.getTrips.mockResolvedValue({ items: [trip()] })
+    mocks.getMembers.mockResolvedValue([{ status: 'ACTIVE' }, { status: 'ACTIVE' }])
+    mocks.getCurrentSession.mockResolvedValue(vote(null))
     mocks.getItinerary.mockResolvedValue({
       days: [{ id: 'day-1', groupType: 'DAY', date: '2026-06-23', items: [{ id: 'item-1', placeName: '부산역', address: '부산 동구' }] }],
     })
@@ -179,61 +192,98 @@ describe('AppHeader 알림 API 연동', () => {
     expect(wrapper.get('#header-notif-btn').text()).toContain('1')
   })
 
-  it('오늘 일정 브리핑을 실제 여행 일정 API로 표시한다', async () => {
+  async function openSchedule() {
     const wrapper = mount(AppHeader)
     await flushPromises()
-
-    expect(wrapper.get('#header-briefing-btn').text()).toContain('1')
-    expect(wrapper.get('#header-briefing-btn').attributes('aria-label')).toContain('예정 여행 1개')
-
     await wrapper.get('#header-briefing-btn').trigger('click')
     await flushPromises()
+    return { wrapper, panel: wrapper.get('#header-briefing-panel'), dot: wrapper.find('#header-briefing-btn .inbox-dot') }
+  }
 
-    expect(mocks.getNearestTrip).toHaveBeenCalled()
+  it('여행 중에는 오늘 일정을 보여주고 할 일 표시는 하지 않는다', async () => {
+    const { wrapper, panel, dot } = await openSchedule()
     expect(mocks.getItinerary).toHaveBeenCalledWith('trip-1')
-    expect(wrapper.get('#header-briefing-panel .inbox-heading').text()).toContain('1')
-    expect(wrapper.text()).toContain('부산역')
-    expect(wrapper.text()).toContain('부산 동구')
-  })
-
-  it('다가오는 여행을 장소 수와 무관하게 한 건의 알림으로 표시한다', async () => {
-    mocks.getItinerary.mockResolvedValue({ days: [
-      { id: 'day-1', groupType: 'DAY', date: '2026-06-24', sortOrder: 1, items: [] },
-      { id: 'day-2', groupType: 'DAY', date: '2026-06-25', dayNumber: 2, sortOrder: 2, items: [
-        { id: 'item-1', placeName: '감천문화마을', address: '부산 사하구', sortOrder: 1 },
-        { id: 'item-2', placeName: '송도해수욕장', address: '부산 서구', sortOrder: 2 },
-      ] },
-      { id: 'day-3', groupType: 'DAY', date: '2026-06-26', dayNumber: 3, sortOrder: 3, items: [
-        { id: 'item-3', placeName: '광안리', address: '부산 수영구', sortOrder: 1 },
-      ] },
-    ] })
-    const wrapper = mount(AppHeader)
-    await flushPromises()
-
-    expect(wrapper.get('#header-briefing-btn .inbox-badge').text()).toBe('1')
-
-    await wrapper.get('#header-briefing-btn').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('#header-briefing-panel .inbox-heading').text()).toContain('1')
-    expect(wrapper.get('#header-briefing-panel').text()).toContain('감천문화마을')
+    expect(panel.text()).toContain('부산역')
+    expect(panel.text()).toContain('부산 동구')
+    expect(panel.text()).toContain('오늘은 1곳에 가요')
+    expect(panel.get('.inbox-footer button').text()).toBe('오늘 일정 보기')
+    expect(dot.exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('브리핑 본문에 일정이 보이면 배지와 제목에도 같은 개수를 표시한다', async () => {
+  it('투표하지 않았으면 점으로 알리고 버튼을 투표로 연결한다', async () => {
+    mocks.getTrips.mockResolvedValue({ items: [trip({ startDate: '2026-07-05', endDate: '2026-07-06' })] })
+    mocks.getCurrentSession.mockResolvedValue(vote('NOT_STARTED'))
+    const { wrapper, panel, dot } = await openSchedule()
+    expect(dot.exists()).toBe(true)
+    expect(wrapper.get('#header-briefing-btn').attributes('aria-label')).toBe('여행 일정, 할 일 있음')
+    expect(panel.text()).toContain('D-12')
+    expect(panel.text()).toContain('아직 투표하지 않았어요')
+    await panel.get('.inbox-footer button').trigger('click')
+    expect(mocks.push).toHaveBeenCalledWith('/trips/trip-1/vote')
+    expect(wrapper.find('#header-briefing-panel').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('친구들의 투표를 기다리는 동안에는 할 일 표시를 하지 않는다', async () => {
+    mocks.getTrips.mockResolvedValue({ items: [trip({ startDate: '2026-07-05' })] })
+    mocks.getCurrentSession.mockResolvedValue(vote('SUBMITTED'))
+    const { wrapper, panel, dot } = await openSchedule()
+    expect(panel.text()).toContain('친구들이 투표하고 있어요')
+    expect(dot.exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('예정된 여행이 없으면 여행 만들기로 연결한다', async () => {
+    mocks.getTrips.mockResolvedValue({ items: [trip({ startDate: '2026-01-01', endDate: '2026-01-02' })] })
+    const { wrapper, panel, dot } = await openSchedule()
+    expect(panel.text()).toContain('예정된 여행이 없어요')
+    expect(dot.exists()).toBe(false)
+    expect(mocks.getItinerary).not.toHaveBeenCalled()
+    await panel.get('.inbox-footer button').trigger('click')
+    expect(mocks.push).toHaveBeenCalledWith('/my-trips?create=1')
+    wrapper.unmount()
+  })
+
+  it('여행 목록을 못 불러오면 여행이 없다고 하지 않고 다시 시도하게 한다', async () => {
+    mocks.getTrips.mockRejectedValue(new Error('offline'))
+    const { wrapper, panel } = await openSchedule()
+    expect(panel.text()).not.toContain('예정된 여행이 없어요')
+    mocks.getTrips.mockResolvedValue({ items: [trip()] })
+    await panel.get('.inbox-footer button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('#header-briefing-panel').text()).toContain('부산 여행')
+    wrapper.unmount()
+  })
+
+  it('세부 정보를 못 불러와도 여행방으로 들어갈 수 있다', async () => {
+    mocks.getItinerary.mockRejectedValue(new Error('offline'))
+    mocks.getCurrentSession.mockRejectedValue(new Error('offline'))
+    const { wrapper, panel, dot } = await openSchedule()
+    expect(dot.exists()).toBe(false)
+    await panel.get('.inbox-footer button').trigger('click')
+    expect(mocks.push).toHaveBeenCalledWith('/trips/trip-1/route')
+    wrapper.unmount()
+  })
+
+  it('장소가 있는 가장 가까운 날의 일정을 보여준다', async () => {
+    mocks.getTrips.mockResolvedValue({ items: [trip({ startDate: '2026-06-24' })] })
     mocks.getItinerary.mockResolvedValue({ days: [
-      { id: 'day-1', groupType: 'DAY', date: '2026-06-24', dayNumber: 1, sortOrder: 1, items: [
-        { id: 'item-1', placeName: 'test', address: null, sortOrder: 1 },
-      ] },
+      { id: 'day-1', groupType: 'DAY', date: '2026-06-24', dayNumber: 1, sortOrder: 1, items: [] },
+      { id: 'day-2', groupType: 'DAY', date: '2026-06-25', dayNumber: 2, sortOrder: 2, items: [{ id: 'item-1', placeName: '감천문화마을', address: null, sortOrder: 1 }] },
     ] })
-    const wrapper = mount(AppHeader)
-    await flushPromises()
+    const { wrapper, panel } = await openSchedule()
+    expect(panel.get('.briefing-day').text()).toContain('2일차')
+    expect(panel.get('.briefing-timeline').text()).toContain('감천문화마을')
+    wrapper.unmount()
+  })
 
-    expect(wrapper.get('#header-briefing-btn .inbox-badge').text()).toBe('1')
-
+  it('다시 열 때는 이미 불러온 일정을 지우지 않고 새로 고친다', async () => {
+    const { wrapper } = await openSchedule()
     await wrapper.get('#header-briefing-btn').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('#header-briefing-panel .briefing-timeline').text()).toContain('test')
-    expect(wrapper.get('#header-briefing-panel .inbox-count').text()).toBe('1')
+    mocks.getTrips.mockReturnValue(new Promise(() => {}))
+    await wrapper.get('#header-briefing-btn').trigger('click')
+    expect(wrapper.get('#header-briefing-panel').text()).toContain('부산역')
     wrapper.unmount()
   })
 
@@ -258,16 +308,6 @@ describe('AppHeader 알림 API 연동', () => {
     wrapper.unmount()
   })
 
-  it('여행이 없으면 오류 대신 빈 상태를 보여준다', async () => {
-    mocks.getNearestTrip.mockResolvedValue(null)
-    const wrapper = mount(AppHeader)
-    await wrapper.get('#header-briefing-btn').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('#header-briefing-panel').text()).toContain('예정된 여행이 없어요')
-    expect(mocks.getItinerary).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
-
   it('읽음 성공 후 초대 수락 화면으로 이동한다', async () => {
     mocks.getNotifications.mockResolvedValue(page([notification]))
     mocks.markAsRead.mockResolvedValue({ ...notification, readAt: new Date().toISOString() })
@@ -278,18 +318,6 @@ describe('AppHeader 알림 API 연동', () => {
     await wrapper.get('.notification-open').trigger('click')
     await flushPromises()
     expect(mocks.push).toHaveBeenCalledWith('/trip-invites/invite-code')
-    wrapper.unmount()
-  })
-
-  it('미래 일정은 다가오는 여행으로 구분한다', async () => {
-    mocks.getItinerary.mockResolvedValue({ days: [{ id: 'future', groupType: 'DAY', date: '2026-06-25', dayNumber: 1, items: [] }] })
-    const wrapper = mount(AppHeader)
-    await wrapper.get('#header-briefing-btn').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('#header-briefing-btn .inbox-badge').text()).toBe('1')
-    expect(wrapper.get('#header-briefing-panel .inbox-count').text()).toBe('1')
-    expect(wrapper.get('#header-briefing-panel').text()).toContain('다가오는 여행')
-    expect(wrapper.get('#header-briefing-panel').text()).toContain('아직 방문할 장소를 정하지 않았어요')
     wrapper.unmount()
   })
 

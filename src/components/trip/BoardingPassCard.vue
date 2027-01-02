@@ -4,6 +4,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import QRCode from 'qrcode'
 import { toPng } from 'html-to-image'
 import { tripApi } from '@/api/trip.api'
+import { findShareableInvite } from '@/utils/tripInvite'
 import type { TripSummary } from '@/types/trip'
 
 const props = defineProps<{ trip: TripSummary }>()
@@ -68,7 +69,7 @@ async function resolveQrTargetUrl() {
   if (props.trip.myRole !== 'OWNER') return tripUrl.value
   try {
     const invites = await tripApi.getInvites(props.trip.id)
-    const activeInvite = invites.find((invite) => invite.status === 'PENDING')
+    const activeInvite = findShareableInvite(invites)
     const invite = activeInvite ?? await tripApi.createInvite(props.trip.id)
     if (invite.inviteUrl) return invite.inviteUrl
     return new URL(`/trip-invites/${encodeURIComponent(invite.inviteCode)}`, window.location.origin).href

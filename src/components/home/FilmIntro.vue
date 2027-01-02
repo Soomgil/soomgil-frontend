@@ -1,8 +1,5 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { Scene, PerspectiveCamera } from 'three'
-import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js'
-import { gsap } from 'gsap'
 import { useAuthStore } from '@/stores/auth.store'
 import spring from '@/assets/film/petals.jpg'
 import autumn from '@/assets/film/leaves.jpg'
@@ -19,11 +16,12 @@ import family from '@/assets/film/family.jpg'
 import parents from '@/assets/film/parents.jpg'
 import anniversary from '@/assets/film/anniversary.jpg'
 import couple from '@/assets/film/couple.jpg'
+import roomMap from '@/assets/film/room-map.webp'
+import roomMapPhone from '@/assets/film/room-map-phone.webp'
 
 
 const auth=useAuthStore()
-const root=ref<HTMLElement>(), stage=ref<HTMLElement>(), copy=ref<HTMLElement>()
-const loaded=ref(false), ready=ref(false), page=ref(0)
+const root=ref<HTMLElement>()
 // Illustrative dates for separate trips. Source, quadrant, date and caption.
 const rolls=[
   {title:'친구와의 여행',cover:4,photos:[
@@ -72,24 +70,35 @@ const rolls=[
     [anniversary,0,'26. 05. 16','걷다가 유리창에 비친 우리']
   ]}
 ] as const
-const chapters=rolls.map(roll=>roll.title)
+
 // Eight smaller prints around the cover, with separate portrait placements.
 // x/y offsets from the album centre, width and rotation (desktop, portrait).
-const placements=[
-  [[-34,-28,17,-4],[-29,-34,31,-5]],
-  [[-13,-32,14,3],[1,-34,26,4]],
-  [[13,-32,14,-2],[31,-34,28,2]],
-  [[34,-24,18,4],[-32,-8,24,-3]],
-  [[35,14,17,-3],[32,-5,24,3]],
-  [[-35,11,16,3],[-30,16,27,4]],
-  [[-21,32,15,-3],[29,20,26,-5]],
-  [[19,32,15,4],[-15,36,25,-3]],
-  [[0,29,18,-2],[15,36,28,3]]
-] as const
-const coupleSlots=[
-  ...placements.slice(0,8),
-  [[-33,-7,12,-5],[32,8,21,-4]],
-  placements[8]
+const layouts=[
+  [
+    [[-34,-22,19,-8],[-30,-29,33,-7]], [[-16,-32,18,5],[1,-34,29,6]],
+    [[8,-29,15,-4],[30,-30,31,-3]], [[31,-23,20,7],[-32,-9,26,5]],
+    [[32,15,20,-5],[31,-12,27,-4]], [[-34,10,18,6],[-27,17,30,-6]],
+    [[-19,28,17,-7],[26,24,31,5]], [[11,32,18,4],[-6,33,35,-3]],
+    [[19,20,17,5],[30,14,31,5]]
+  ],[
+    [[-36,-30,14,-6],[-32,-31,24,-5]], [[-15,-25,16,4],[-5,-34,28,2]],
+    [[10,-32,14,-3],[28,-29,28,6]], [[29,-24,18,6],[30,-9,29,-4]],
+    [[20,4,17,-4],[22,13,29,4]], [[33,26,14,5],[30,33,24,-4]],
+    [[9,31,16,3],[-4,33,29,-4]], [[-34,26,15,-6],[-31,27,23,6]],
+    [[-12,6,29,-3],[-16,-2,51,-4]]
+  ],[
+    [[-32,-27,18,-3],[-30,-32,28,-3]], [[-13,-31,14,2],[-2,-29,28,2]],
+    [[10,-29,15,-3],[30,-33,27,-2]], [[31,-24,19,3],[30,-10,26,4]],
+    [[-31,9,18,2],[-32,-10,25,-4]], [[29,15,18,-3],[-29,16,28,3]],
+    [[-18,30,16,-4],[31,15,26,-4]], [[14,32,16,4],[9,32,34,2]],
+    [[-1,4,25,-2],[-2,2,45,-2]]
+  ],[
+    [[-35,-25,16,-6],[-31,-28,26,-6]], [[-15,-31,17,4],[-5,-34,27,3]],
+    [[10,-28,19,-5],[26,-26,34,-5]], [[35,-21,14,7],[-32,-6,24,2]],
+    [[-31,24,17,5],[32,-4,24,5]], [[-10,31,15,-4],[30,16,29,-4]],
+    [[12,30,13,3],[-32,20,25,4]], [[33,24,18,-4],[16,34,34,-4]],
+    [[-15,1,25,5],[-15,12,38,5]], [[11,3,23,-5],[2,-8,39,-5]]
+  ]
 ] as const
 const memories=rolls.flatMap((roll,chapter)=>roll.photos.map(([src,n,date,caption],frame)=>{
   const duo=src===parents
@@ -98,7 +107,7 @@ const memories=rolls.flatMap((roll,chapter)=>roll.photos.map(([src,n,date,captio
   const grid=src===walks||src===valley?3:2
   const portrait=src===solo||src===family||duo||src===anniversary
   return {chapter,frame,order,caption,date,wide,src,
-    layout:(roll.photos.length===10?coupleSlots:placements)[order]!,
+    layout:layouts[chapter]![order]!,
     style:{
       // Apply the same film stock to each print, the enlarged image and the reel.
       // Overlay deepens midtones before the cool black floor and warm print whites.
@@ -110,13 +119,28 @@ const memories=rolls.flatMap((roll,chapter)=>roll.photos.map(([src,n,date,captio
     }
   }
 }))
+// 첫 장면의 가운데 인화 사진. 친구들이 함께 보는 실제 여행방 화면이라 필름 질감 없이 그대로 보여 준다.
+// 커버 사진(order 8) 바로 아래에 깔리고, 필름 띠(frame 0~9)에는 감기지 않는다.
+const roomScreen={chapter:0,frame:10,order:7,caption:'친구들과 지도에서 여행지를 고르는 화면',date:'',wide:false,src:roomMap,
+  screen:true,layout:[[-1,1,45,-2],[-2,-1,58,-2]] as const,style:{}}
+const prints=[...memories.map(m=>({...m,screen:false})),roomScreen]
 // Interleave the rolls without disturbing chronological navigation in the viewer.
 const reel=Array.from({length:10},(_,frame)=>memories.filter(m=>m.frame===frame)).flat()
 const viewer=ref<HTMLDialogElement>()
 const index=ref(0)
-let pause=()=>{},resume=()=>{}
+const spreads=rolls.map((roll,id)=>({
+  title:roll.title,
+  shots:prints.filter(m=>m.chapter===id).map(m=>{
+    const [[x,y,w,a],[mx,my,mw,ma]]=m.layout
+    return {...m,index:prints.indexOf(m),position:{
+      '--x':x+'%', '--y':y+'%', '--w':w*(m.wide?1.19:1)+'%', '--a':a+'deg',
+      '--mx':mx+'%', '--my':my+'%', '--mw':mw*(m.wide?1.17:1.07)+'%', '--ma':ma+'deg',
+      '--depth':(m.order%3+1)*1.4+'vh',zIndex:m.order+1,
+    }}
+  })
+}))
 function openPhoto(i:number,el:HTMLElement){
-  pause()
+
   index.value=i
   const dialog=viewer.value!
   const rect=el.getBoundingClientRect()
@@ -124,224 +148,99 @@ function openPhoto(i:number,el:HTMLElement){
   dialog.style.setProperty('--from-y',rect.top+rect.height/2-window.innerHeight/2+'px')
   dialog.showModal()
 }
-let change=(delta:number)=>{}
-function scrollPage(direction:number){
-  if(viewer.value?.open || (direction<0 && !ready.value && !page.value))return
-  change(direction)
+const currentSpread=ref(0)
+function syncSpread(){
+  const el=root.value
+  if(el?.clientHeight)currentSpread.value=Math.round(el.scrollTop/el.clientHeight)
 }
-let lastWheel=-Infinity, distance=0, consumed=false
+function move(direction:number){
+  const el=root.value
+  if(!el||viewer.value?.open)return
+  const target=Math.round(el.scrollTop/el.clientHeight)+direction
+  el.scrollTo({top:target*el.clientHeight,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+}
+let wheelAt=-Infinity, delta=0, moved=false
 function wheel(e:WheelEvent){
-  if(e.ctrlKey||e.metaKey||viewer.value?.open||Math.abs(e.deltaY)<=Math.abs(e.deltaX))return
+  if(e.ctrlKey||e.metaKey||Math.abs(e.deltaY)<=Math.abs(e.deltaX)||document.querySelector('dialog[open]'))return
+  const el=root.value!
+  if(el.scrollTop>=rolls.length*el.clientHeight && (e.deltaY>0||el.scrollTop>rolls.length*el.clientHeight+1))return
   e.preventDefault()
   const now=performance.now()
-  if(now-lastWheel>200){distance=0;consumed=false}
-  lastWheel=now
-  if(consumed)return
-  distance+=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?window.innerHeight:1)
-  if(Math.abs(distance)<42)return
-  consumed=true
-  scrollPage(Math.sign(distance))
-}
-let startX=0,startY=0,swiped=false
-function touchStart(e:TouchEvent){
-  const point=e.touches[0]!
-  if(e.touches.length!==1){startX=startY=NaN;return}
-  startX=point.clientX;startY=point.clientY;swiped=false
-}
-function touchEnd(e:TouchEvent){
-  const point=e.changedTouches[0]!
-  const dx=point.clientX-startX
-  const dy=point.clientY-startY
-  if(!Number.isFinite(dx)||e.touches.length)return
-  if(Math.abs(dy)>55&&Math.abs(dy)>Math.abs(dx)*1.4){
-    swiped=true
-    scrollPage(dy<0?1:-1)
-    return
-  }
-  if(ready.value||Math.abs(dx)<50||Math.abs(dx)<Math.abs(point.clientY-startY)*1.4)return
-  swiped=true
-  change(dx<0?1:-1)
+  if(now-wheelAt>180){delta=0;moved=false}
+  wheelAt=now
+  if(moved)return
+  delta+=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?el.clientHeight:1)
+  if(Math.abs(delta)<36)return
+  moved=true
+  move(Math.sign(delta))
 }
 function key(e:KeyboardEvent){
-  if(viewer.value?.open||e.altKey||e.metaKey||e.ctrlKey)return
-  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+  if(e.altKey||e.ctrlKey||e.metaKey||document.querySelector('dialog[open]'))return
+  const forward=['ArrowRight','ArrowDown','PageDown'].includes(e.key)
+  if(forward||['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){
     e.preventDefault()
-    if(!e.repeat)scrollPage(e.key==='ArrowDown'?1:-1)
-    return
-  }
-  if(ready.value)return
-  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-    e.preventDefault()
-    change(e.key==='ArrowRight'?1:-1)
+    if(!e.repeat)move(forward?1:-1)
   }
 }
-let skip=()=>{}, cleanup=()=>{}
-onBeforeUnmount(()=>cleanup())
+let chapterObserver:IntersectionObserver|undefined
 onMounted(()=>{
-  const host=stage.value!, hero=root.value!
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-  const scene=new Scene(), camera=new PerspectiveCamera(40,1,1,6000)
-  const renderer=new CSS3DRenderer()
-  host.append(renderer.domElement)
-  let w=0,h=0,mobile=false,disposed=false
-  const state={spread:0}
-  const cards=memories.map((photo,i)=>{
-    const el=document.createElement('button')
-    el.className='film-print'
-    el.setAttribute('aria-label',photo.caption+' 크게 보기')
-    el.type="button"
-    const img=document.createElement('div')
-    Object.assign(img.style,photo.style)
-    el.append(img)
-    if ([0,3,8].includes(photo.order)) {
-      const note=document.createElement('span')
-      note.textContent=photo.caption
-      el.append(note)
-    }
-    const card=new CSS3DObject(el)
-    scene.add(card)
-    el.onpointerdown=()=>{swiped=false}
-    el.onclick=e=>{if(!swiped||!e.detail)openPhoto(i,el)}
-    const item={card,order:photo.order,fall:1,zoom:0,front:false}
-    function lift(active:boolean){
-      if(active&&(item.fall>.1||photo.chapter!==page.value))return
-      item.front=active
-      gsap.to(item,{zoom:active?1:0,duration:reduced?0:.26,overwrite:'auto',ease:'power2.out',onUpdate:draw})
-      draw()
-    }
-    el.onpointerenter=e=>{if(e.pointerType==='mouse')lift(true)}
-    el.onpointerleave=()=>lift(false)
-    el.onfocus=()=>{if(el.matches(':focus-visible'))lift(true)}
-    el.onblur=()=>lift(false)
-    return item
-  })
-  function draw(){
-    if(!w||!h)return
-    const t=state.spread
-    cards.forEach(({card,fall,order,zoom,front},i)=>{
-      const [x,y,,angle]=memories[i]!.layout[mobile?1:0]
-      const lift=Math.max(0,fall)
-      const depth=order*5+lift*50
-      const z=front?depth+115:depth
-      const scale=1-(order*5+(front?115:0))/camera.position.z
-      card.position.set(Math.min(w,h*1.82)*(x/100*(1-t)+fall*angle*.002)*scale,
-        -(mobile ? Math.min(h,w*2.05) : h)*(y/100*(1-t)-fall*.11)*scale,z)
-      if(zoom>0){
-        const halfW=card.element.offsetWidth*.64+8
-        const halfH=card.element.offsetHeight*.64+8
-        const maxX=Math.max(0,w/2-halfW)*scale
-        const maxY=Math.max(0,h/2-halfH)*scale
-        card.position.x+=(gsap.utils.clamp(-maxX,maxX,card.position.x)-card.position.x)*zoom
-        card.position.y+=(gsap.utils.clamp(-maxY,maxY,card.position.y)-card.position.y)*zoom
-      }
-      card.rotation.set(fall*.17,fall*.05,-angle*(1-zoom*.88)*(1+fall*.66+t*.5)*Math.PI/180)
-      card.scale.setScalar((1-t*.45)*(1+fall*.045)*(1+zoom*.24))
-      card.element.style.opacity=String(Math.min(1,(1-lift)*2)*Math.max(0,1-t*1.25))
-      card.element.style.setProperty('--lift',String(lift))
-      card.element.inert=ready.value||fall>.1||memories[i]!.chapter!==page.value
-    })
-    renderer.render(scene,camera)
-  }
-  const resize=new ResizeObserver(()=>{
-    w=host.clientWidth;h=host.clientHeight
-    if(!w||!h)return
-    mobile=w<hero.clientHeight*1.08
-    cards.forEach(({card},i)=>{
-      const photo=memories[i]!
-      const width=photo.layout[mobile?1:0][2]*(photo.wide ? (mobile && photo.order!==8 ? 1.03 : 1.16) : 1)
-      card.element.style.width=Math.min(w,h*(mobile ? (photo.wide ? .67 : .61) : 1.72))*width*(mobile?1:.99)/100+'px'
-    })
-    camera.aspect=w/h
-    camera.position.z=h/(2*Math.tan(Math.PI/9))
-    camera.updateProjectionMatrix()
-    renderer.setSize(w,h)
-    draw()
-  })
-  resize.observe(host)
-  const intro=gsap.timeline({paused:true,onUpdate:draw})
-  function deal(){
-    intro.pause().clear()
-    gsap.killTweensOf(cards,'zoom')
-    cards.forEach(item=>{item.front=false;item.zoom=0})
-    cards.forEach((item,i)=>{
-      if(memories[i]!.chapter===page.value){
-        item.fall=1
-        intro.to(item,{fall:0,duration:.84,ease:'back.out(.48)'},item.order*.21)
-      }else if(item.fall<1){
-        intro.to(item,{fall:1,duration:.26,ease:'power1.in'},0)
-      }
-    })
-    draw()
-    if(reduced){intro.progress(1);draw()}
-    else intro.play(0)
-  }
-  change=delta=>{
-    if(!loaded.value)return
-    if(ready.value){
-      if(delta<0){
-        ready.value=false
-        reveal.pause(0)
-        deal()
-      }
-      return
-    }
-    if(page.value+delta>=chapters.length)return skip()
-    page.value=(page.value+delta+chapters.length)%chapters.length
-    deal()
+  if(typeof IntersectionObserver!=='undefined'){
+    chapterObserver=new IntersectionObserver(entries=>{
+      for(const entry of entries)entry.target.classList.toggle('in-view',entry.intersectionRatio>=.65)
+    },{root:root.value,threshold:.65})
+    root.value?.querySelectorAll('.film').forEach(el=>chapterObserver!.observe(el))
   }
   window.addEventListener('keydown',key)
-  const reveal=gsap.timeline({paused:true,onUpdate:draw})
-    .to(state,{spread:1,duration:.92,ease:'power3.inOut'})
-    .to(hero,{backgroundColor:'#edf6fc',duration:.92},0)
-    .fromTo(copy.value!,{opacity:0,y:18},{opacity:1,y:0,duration:.62},.45)
-  pause=()=>intro.pause()
-  resume=()=>{if(loaded.value&&!ready.value)intro.resume()}
-  skip=()=>{
-    if(ready.value)return
-    ready.value=true
-    intro.progress(1,true).pause()
-    draw()
-    if(reduced)reveal.progress(1)
-    else reveal.play()
-  }
-  Promise.allSettled([...new Set(memories.map(m=>m.src))].map(url=>{
-    const img=new Image()
-    img.fetchPriority=memories.some(m=>m.chapter===0&&m.src===url)?'high':'low'
-    img.src=url
-    return img.decode()
-  })).then(()=>{
-    if(disposed)return
-    loaded.value=true
-    deal()
-    if(ready.value)intro.progress(1).pause()
-  })
-  if(document.querySelector('.passport-preview dialog[open]'))skip()
-  cleanup=()=>{
-    disposed=true
-    window.removeEventListener('keydown',key)
-    gsap.killTweensOf(cards)
-    intro.kill();reveal.kill()
-    resize.disconnect();renderer.domElement.remove()
-  }
+  if(document.querySelector('.passport-preview dialog[open]'))root.value!.scrollTop=root.value!.scrollHeight
+})
+onBeforeUnmount(()=>{
+  chapterObserver?.disconnect()
+  window.removeEventListener('keydown',key)
 })
 </script>
 <template>
-<section class="film" ref="root" @wheel="wheel" @touchstart.passive="touchStart" @touchend.passive="touchEnd">
-  <div ref="stage" class="stage" :class="{loaded,ready}"></div>
+<section class="album-scroll" ref="root" tabindex="0" @wheel="wheel" @scroll.passive="syncSpread" aria-label="여행 사진첩">
+  <section v-for="spread in spreads" :key="spread.title" class="film chapter" :aria-label="spread.title">
+    <h2>{{spread.title}}
+      <svg aria-hidden="true" viewBox="0 0 144 12" fill="none">
+        <path pathLength="1" d="M2 9 Q58 1 141 5 Q120 5 94 9" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"/>
+      </svg>
+    </h2>
+    <div class="stage">
+      <button v-for="shot in spread.shots" :key="shot.frame" class="film-print" :class="{screen:shot.screen}" :style="shot.position"
+        :aria-label="shot.caption+' 크게 보기'" @click="openPhoto(shot.index,$event.currentTarget as HTMLElement)">
+        <picture v-if="shot.screen">
+          <source media="(max-aspect-ratio: 1/1)" :srcset="roomMapPhone" width="900" height="1154">
+          <img :src="roomMap" width="1440" height="960" alt="" fetchpriority="high">
+        </picture>
+        <div v-else :style="shot.style"></div>
+      </button>
+    </div>
+  </section>
+  <button v-show="currentSpread < spreads.length" class="scroll-hint"
+    :aria-label="currentSpread===spreads.length-1?'숨길 소개':'다음 여행'" @click="move(1)">
+    <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg>
+  </button>
   <Teleport to="body">
-    <dialog ref="viewer" @close="resume" class="negative" aria-label="인화 사진" @click.self="viewer?.close()">
+    <dialog ref="viewer" class="negative" aria-label="인화 사진" @click.self="viewer?.close()">
       <figure>
-        <div :key="index" class="exposure" role="img" :aria-label="memories[index]?.caption" :class="{wide:memories[index]?.wide}" :style="memories[index]?.style">
-          <span class="stamp">’{{memories[index]?.date}}</span>
+        <picture v-if="prints[index]?.screen" class="exposure screen">
+          <source media="(max-aspect-ratio: 1/1)" :srcset="roomMapPhone" width="900" height="1154">
+          <img :src="roomMap" width="1440" height="960" :alt="prints[index]?.caption">
+        </picture>
+        <div v-else :key="index" class="exposure" role="img" :aria-label="prints[index]?.caption" :class="{wide:prints[index]?.wide}" :style="prints[index]?.style">
         </div>
+        <figcaption v-if="prints[index]?.screen">© Mapbox © OpenStreetMap</figcaption>
       </figure>
       <button class="close-print" @click="viewer?.close()">닫기 ×</button>
     </dialog>
   </Teleport>
-  <div class="copy" ref="copy" :inert="!ready">
+  <section class="film finale">
+  <div class="copy">
     <RouterLink to="/" class="film-brand"><img width="120" src="@/assets/images/soomgil.svg" alt="Soomgil"></RouterLink>
-    <h1>다음 추억은 어디서 만들까요?</h1>
-    <div v-if="ready" class="reel">
+    <h1>다음 추억은<br>어디서 만들까요?</h1>
+    <p>친구와 “여기 가자”고 했던 곳들을<br>지도에 모아 함께 일정을 짜 보세요.</p>
+    <div class="reel">
       <div aria-hidden="true" class="track">
         <div v-for="n in 2" :key="n" class="sequence">
           <div v-for="shot in reel" :key="shot.caption" class="film-frame" :class="{landscape:shot.wide}">
@@ -350,53 +249,71 @@ onMounted(()=>{
         </div>
       </div>
     </div>
-    <p>마음에 드는 여행지를 모으고, 친구들과 실시간으로 일정을 짜요.<br>다녀온 뒤엔 사진과 함께 여행 이야기를 나눠요.</p>
     <div class="next-actions">
-      <RouterLink class="start-trip" :to="auth.isAuthenticated ? '/my-trips' : '/register'">
-        다음 여행 시작하기
-        <svg width="26" height="16" viewBox="0 0 26 16" fill="none" aria-hidden="true">
-          <path d="M1 8h23m-7-6 7 6-7 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+      <RouterLink class="start-trip album-action" :to="auth.isAuthenticated ? '/my-trips' : '/login'">
+        <span>{{ auth.isAuthenticated ? '내 여행' : '숨길' }} <br>{{ auth.isAuthenticated ? '보기' : '시작하기' }} →</span>
       </RouterLink>
+      <slot />
     </div>
   </div>
-  <div v-if="!ready" class="chapter" aria-live="polite">
-    <RouterLink to="/"><img width="100" src="@/assets/images/soomgil.svg" alt="Soomgil"></RouterLink>
-    <h2 :key="page">{{chapters[page]}}</h2>
-    <div class="film-controls">
-      <div class="pager">
-        <button aria-label="이전 여행" @click="change(-1)">←</button>
-        <button v-for="(title,i) in chapters" :key="title" :aria-label="title" :aria-current="i===page?'page':undefined" class="dot" @click="change(i-page)"></button>
-        <button :aria-label="page===chapters.length-1?'숨길 소개로 이동':'다음 여행'"  @click="change(1)"><span v-if="page===chapters.length-1" class="intro-label">숨길 소개</span>→</button>
-      </div>
-      <RouterLink class="exit-album" :to="auth.isAuthenticated ? '/home' : '/login'">{{ auth.isAuthenticated ? '홈으로' : '로그인' }} ↗</RouterLink>
-    </div>
-  </div>
+  </section>
 </section>
 </template>
 <style scoped>
-.film{touch-action:pinch-zoom;height:100dvh;position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;background:#fff;color:#162e44}
-.stage{visibility:hidden;opacity:0}
-.film:has(.stage.ready):before{opacity:.83}
-.stage.loaded{visibility:visible;opacity:1}
-.stage.ready :deep(.film-print){touch-action:pinch-zoom;cursor:zoom-in}
-@media(prefers-reduced-motion:no-preference){.stage{transition:opacity .48s ease}}
-.stage,.film:before{position:absolute;inset:0;pointer-events:none}
-.film:before{content:'';background:url('@/assets/film/white-album.jpg') center/100% 100%;transition:opacity .8s}
-.stage :deep(.film-print){width:min(22vw,34vh);aspect-ratio:.81;background:#fffefa;padding:clamp(5px,.7vw,12px);padding-bottom:clamp(19px,2.6vw,45px);box-sizing:border-box;box-shadow:0 2px 3px #33271640,3px 13px 30px #47372138;border-radius:2px;pointer-events:auto!important;cursor:zoom-in;touch-action:pinch-zoom;border:0}
-.stage :deep(.film-print div){background:center/cover;width:100%;height:100%}
-.film-controls{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:1vh;font-weight:600;font-size:14px}
-.film-controls>*{pointer-events:auto}
-.stage{top:clamp(130px,19vh,196px)}
-.film a,.film button{color:inherit;background:none;border:none;cursor:pointer;text-decoration:none;font:inherit}
-.film-controls button,.film-controls .exit-album{display:flex;align-items:center;gap:6px;padding:9px 14px!important;border-radius:99px;background:#ffffffed!important;box-shadow:0 2px 10px #1a30400c}
+.album-scroll{height:100dvh;overflow-y:auto;scroll-snap-type:y mandatory;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;background:#fff url('@/assets/film/landing-paper.jpg') center/100% 100%;color:#162e44}
+:global(body:has(.negative[open])) .album-scroll{overflow:hidden}
+.film{scroll-snap-align:start;scroll-snap-stop:always;height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-items:center;position:relative;isolation:isolate}
+.film.chapter{grid-template-rows:clamp(54px,10dvh,104px) minmax(0,1fr) clamp(50px,8dvh,82px)}
+.stage{position:relative;width:min(100%,146dvh);height:100%}
+.film .film-print{
+  position:absolute;left:calc(50% + var(--x));top:calc(50% + var(--y));width:var(--w);
+  translate:-50% -50%;rotate:var(--a);border:0;background:#fff;box-sizing:border-box;
+  padding:clamp(4px,.48vw,9px);box-shadow:1px 4px 13px #30251929;cursor:zoom-in;
+}
+.film .film-print:is(:hover,:focus-visible){z-index:20!important;scale:1.14;rotate:0deg;box-shadow:0 10px 30px #30251944}
+.film-print div{width:100%;background:center/cover}
+.screen img{display:block;width:100%;height:auto}
+.film-print.screen img{filter:saturate(.84) sepia(.05)}
+.chapter h2{
+  position:relative;top:clamp(3px,1vh,10px);margin:0;font:500 clamp(25px,4.1dvh,40px)/1.3 'AppleMyungjo','Noto Serif KR','Batang',serif;
+  letter-spacing:-.04em;color:#192f40;text-align:center;
+}
+.chapter h2 svg{
+  position:absolute;top:99%;left:7%;width:86%;color:#987047;opacity:.66;
+  pointer-events:none;
+}
+.scroll-hint{
+  position:fixed;z-index:30;left:50%;translate:-50% 0;
+  bottom:max(4px,env(safe-area-inset-bottom),calc(4dvh - 23px));
+  display:grid;place-items:center;width:46px;height:46px;padding:0;margin:auto;
+  color:#163e57;background:#ffffffd9;border:1px solid #24496130;border-radius:50%;
+  box-shadow:0 3px 10px #203b5014;cursor:pointer;
+}
+.scroll-hint:focus-visible{outline:2px solid #275873;outline-offset:3px}
+@media(hover:hover){.scroll-hint:hover{background:#193e56;color:white}}
+@media(prefers-reduced-motion:no-preference){
+  .scroll-hint{transition:background-color .2s,color .2s}
+}
+.finale{height:auto;min-height:100%;grid-template-rows:auto;padding:20px 0;box-sizing:border-box;background:#edf6fca3}
+@media(max-aspect-ratio: 1/1){
+  .stage{height:min(100%,198vw);width:min(100%,51dvh)}
+  .film .film-print{left:calc(50% + var(--mx));top:calc(50% + var(--my));width:var(--mw);rotate:var(--ma)}
+  .chapter h2{top:min(2.7vh,26px);font-size:clamp(24px,7vw,32px)}
+}
+@media(max-height:560px){.chapter h2{font-size:21px;top:0}}
+@media(prefers-reduced-motion:no-preference){
+  .film-print{transition:scale .3s,rotate .3s,box-shadow .3s}
+  @supports(animation-timeline:view()){
+    .film-print{animation:drift linear both;animation-timeline:view();animation-range:entry 0% exit 100%}
 
-
-.copy{position:relative;text-align:center;opacity:0;width:min(82vw,900px);word-break:keep-all}
+    @keyframes drift{from{transform:translateY(var(--depth));opacity:.15}10%,90%{opacity:1}to{transform:translateY(calc(-1 * var(--depth)));opacity:.15}}
+  }
+}
+.copy{position:relative;text-align:center;width:min(82vw,900px);word-break:keep-all}
 .film-brand{display:block;width:fit-content;margin:0 auto}
 .film-brand img{display:block;width:clamp(96px,10vw,142px)}
-.copy h1{width:100%;max-width:none;text-align:center;font:600 clamp(28px,min(3.5vw,6vh),48px)/1.24 Batang,serif;letter-spacing:-.065em;margin:clamp(16px,3vh,30px) 0 0;text-wrap:balance}
-.copy p{font-size:clamp(15px,1.15vw,18px);line-height:1.55;color:#3d5060;margin:0;text-wrap:balance}
+.copy h1{width:100%;max-width:none;text-align:center;font:600 clamp(28px,min(3.5vw,6vh),46px)/1.3 var(--album-serif, Batang,serif);letter-spacing:-.065em;margin:clamp(16px,3vh,30px) 0 0;text-wrap:balance}
+.copy p{font-size:clamp(15px,1.15vw,18px);line-height:1.65;color:#364b5b;margin:clamp(10px,1.6dvh,16px) 0 0;text-wrap:balance}
 .reel{--frame:clamp(100px,min(17vw,22vh),212px);position:relative;overflow:hidden;background:#252321;padding:17px 0;margin:clamp(15px,3.6vh,36px) 0 clamp(16px,3vh,32px);box-shadow:0 7px 18px #392e2428}
 .reel:before,.reel:after{content:'';position:absolute;inset:4px 0 auto;height:6px;background:repeating-linear-gradient(90deg,#efede6 0 9px,transparent 9px 18px)}
 .reel:after{top:auto;bottom:4px}
@@ -407,56 +324,79 @@ onMounted(()=>{
 .film-frame{width:var(--frame);height:calc(var(--frame)*.77);position:relative;overflow:hidden;margin:0 4px}
 .film-frame span{position:absolute;top:50%;left:50%;translate:-50% -50%;min-width:100%;height:100%}
 .film-frame:not(.landscape) span{height:auto;width:100%}
-.next-actions{display:flex;align-items:center;justify-content:center;margin-top:clamp(18px,3.4vh,34px)}
-.copy .start-trip{
-  display:inline-flex;align-items:center;gap:26px;min-height:46px;padding:16px 26px;
-  font-size:16px;font-weight:600;line-height:1.4;letter-spacing:-.025em;
-  border-radius:12px;background:#19364b;color:#fffdf8;
-  box-shadow:inset 0 1px 0 #ffffff24,0 5px 14px #142f431c;
+.next-actions{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(9px,1.3vw,18px);
+  max-width:784px;margin:clamp(16px,3vh,32px) auto 0;
 }
-.start-trip svg{color:#bee3f7}
-.copy .start-trip:hover{background:#214b66}
-.copy .start-trip:focus-visible{outline:3px solid #3778a3;outline-offset:4px}
+.next-actions > :deep(.album-action){
+  position:relative;isolation:isolate;display:flex;align-items:center;aspect-ratio:3;
+  padding:0 0 0 6%;border:0;border-radius:12px;overflow:hidden;cursor:pointer;
+  text-align:left;text-decoration:none;color:#152f43;font:inherit;font-weight:700;
+  font-size:clamp(16px,1.55vw,20px);line-height:1.4;letter-spacing:-.035em;
+}
+.start-trip{--art:url('@/assets/backgrounds/album-start.jpg');background:#eff1e6}
+.next-actions > :deep(.album-action::before){
+  content:'';position:absolute;inset:0;z-index:-1;background:var(--art) right center/cover;
+}
+.next-actions .start-trip::before{background-image:linear-gradient(90deg,#edf1dec9,transparent 58%),var(--art)}
+.next-actions > :deep(.album-action:focus-visible){outline:3px solid #3778a3;outline-offset:4px}
+@media(max-width:800px){
+  .next-actions > :deep(.album-action){
+    padding:0;aspect-ratio:auto;flex-direction:column;justify-content:flex-start;
+    gap:9px;padding-bottom:10px;font-size:clamp(13px,3.6vw,16px);
+  }
+  .next-actions > :deep(.album-action::before){
+    position:relative;width:100%;aspect-ratio:2;background-image:var(--art);background-position:96% center;
+  }
+  .next-actions .start-trip::before{background-position:86% center}
+  .next-actions :deep(br){display:none}
+}
 @media(prefers-reduced-motion:no-preference){
-  .start-trip,.start-trip svg{transition:background-color .25s,transform .25s}
-  .start-trip:hover svg{transform:translateX(4px)}
-  .start-trip:active{transform:translateY(1px)}
-.chapter h2{animation:develop .48s ease-out}
+  .next-actions>*{transition:transform .25s,box-shadow .25s}
+  .next-actions>*:hover{transform:translateY(-3px);box-shadow:0 6px 15px #142f431c}
+  .chapter.in-view h2,.finale.in-view :is(h1,p){animation:chapter-title .64s cubic-bezier(.22,.68,.34,1) both}
+  .finale.in-view p{animation-delay:.12s}
+  .chapter.in-view h2 path{animation:pencil .54s .2s ease-out both;stroke-dasharray:1}
+  @keyframes pencil{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+  @keyframes chapter-title{
+    from{opacity:.25;transform:translateY(9px)}
+    to{opacity:1;transform:translateY(0)}
+  }
 }
 @media(max-aspect-ratio:94/100){
 .copy{width:min(92vw,620px)}
 .copy h1{font-size:clamp(23px,6.4vw,34px)}
 .copy p{font-size:14px}
 .reel{--frame:min(38vw,18vh)}
-.film-controls{font-size:12px}
+
 }
 @media(max-height:680px){
 .copy h1{margin:6px 0}
 .copy p{font-size:13px}
 .reel{--frame:16vh;margin:8px auto;padding:12px 0}
 .next-actions{margin-top:9px}
-.copy .start-trip{padding:9px 17px}
+
 }
 @media(max-height:480px){
 .film-brand img{width:80px} .copy>p{font-size:12px}
 .copy{width:66vw}
 .reel{--frame:14vh}
 }
-.stage :deep(.film-print:active){cursor:pointer}
-.stage :deep(.film-print:focus-visible){outline:3px solid #3181cc}
-.stage :deep(.film-print){aspect-ratio:auto;padding:clamp(5px,.6vw,11px);padding-bottom:clamp(14px,1.8vw,32px)}
-.stage :deep(.film-print div){height:auto}
-.stage :deep(.film-print div),.film-frame span,.exposure{
+
+
+
+.stage .film-print div{height:auto}
+.stage .film-print div,.film-frame span,.exposure{
   filter:saturate(.95);
   box-shadow:inset 0 0 0 1px #3118070a;
 }
-.stage :deep(.film-print div)::before,.film-frame span::before,.exposure::before{
+.stage .film-print div::before,.film-frame span::before,.exposure::before{
   content:'';position:absolute;inset:0;pointer-events:none;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cpath fill='gray' filter='url(%23g)' d='M0 0h160v160H0z'/%3E%3C/svg%3E");
   opacity:.13;mix-blend-mode:overlay;
 }
-.stage :deep(.film-print div){position:relative}
-.stage :deep(.film-print div)::after,.film-frame span::after,.exposure::after{
+.stage .film-print div{position:relative}
+.stage .film-print div::after,.film-frame span::after,.exposure::after{
   content:'';position:absolute;inset:0;pointer-events:none;
   opacity:.6;
   background:radial-gradient(ellipse at 48% 43%,transparent 38%,#25180f17 72%,#17122550 105%);
@@ -469,7 +409,13 @@ onMounted(()=>{
 .negative figure{margin:0;background:#fffdf6;padding:14px 14px 32px;box-shadow:0 15px 40px #0005}
 .exposure{position:relative;width:min(82vw,61dvh,540px)}
 .exposure.wide{width:min(82vw,101dvh,760px)}
-.stamp{position:absolute;bottom:5%;right:4%;font:600 clamp(13px,2.3vw,23px)/1 monospace;letter-spacing:.06em;color:#ffac60;text-shadow:0 0 4px #eb5410,0 1px 3px #491e0d}
+.exposure.screen{display:block;width:min(88vw,112dvh,1180px);filter:none;box-shadow:none}
+.exposure.screen::before,.exposure.screen::after{content:none}
+.negative figure:has(.screen){position:relative}
+.negative figcaption{display:none;position:absolute;right:14px;bottom:8px;font-size:11px;line-height:16px;color:#5b6770}
+/* 휴대폰 화면 사진은 지도 출처가 접혀 있어 여백에 적는다. */
+@media(max-aspect-ratio:1/1){.exposure.screen{width:min(84vw,58dvh)} .negative figcaption{display:block}}
+
 @media(max-height:540px){
 .negative figure{padding:7px}
 .negative[open]{gap:7px}
@@ -479,51 +425,12 @@ onMounted(()=>{
 
 .close-print{background:#ffffff24;color:white;border:1px solid #ffffff68;border-radius:32px;padding:10px 16px;font-size:16px;cursor:pointer}
 @media(prefers-reduced-motion:no-preference){
-.stage :deep(.film-print){
-  box-shadow:0 2px 3px #33271628, 3px calc(8px + 16px * var(--lift,0)) calc(19px + 18px * var(--lift,0)) #47372133;
-}
-.stage :deep(.film-print:hover){box-shadow:0 9px 40px #39251566,0 0 0 3px white}
+
+
+
 .negative[open] figure{animation:lift .44s cubic-bezier(.21,.78,.21,1)}
 @keyframes lift{from{transform:translate(var(--from-x),var(--from-y)) scale(.35) rotate(-5deg);opacity:.35}}
 .exposure{animation:develop .46s ease-out}
 @keyframes develop{from{opacity:.45;transform:scale(.98)}}
 }
-@media(max-width:420px){.film-controls button{padding:8px!important}}
-
-.chapter a:not(.exit-album){display:block;width:fit-content;margin:0 auto .7vh;pointer-events:auto}
-.chapter img{display:block;width:clamp(72px,11vh,110px)}
-.chapter{position:absolute;top:2%;inset-inline:0;text-align:center;pointer-events:none}
-.chapter h2{
-  margin:0;color:#1a3244;
-  font:400 clamp(26px,min(2.6vw,4.6vh),42px)/1.3 'Iowan Old Style','AppleMyungjo','Noto Serif KR','Batang',serif;
-  letter-spacing:-.035em;word-spacing:.06em;
-}
-.pager{display:flex;align-items:center;background:#ffffffed;border-radius:40px;box-shadow:0 2px 10px #1a30400c}
-.pager button{font-size:20px;padding:6px 13px!important;background:none!important;box-shadow:none}
-.pager .dot{padding:12px 6px!important}
-.dot:before{content:'';width:7px;height:7px;border-radius:50%;background:#d1ccc5}
-.dot[aria-current]:before{background:#18324a}
-@media(orientation:portrait){.film:before{inset:50% auto auto 50%;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(-90deg)}}
-@media(max-width:700px){
-  .chapter h2{font-size:clamp(22px,6.4vw,30px)}
-}
-@media(max-height:520px){.stage{top:100px}.chapter img{width:56px}.chapter{top:1%}.chapter h2{font-size:20px}}
-
-.film .stage { top:0 }
-.film .chapter { top:49%; transform:translateY(-50%); width:fit-content; margin:auto }
-.film .stage :deep(.film-print) { padding:clamp(4px,.48vw,9px); background:#fff; box-shadow:1px 3px 9px #2f271b22 }
-.stage :deep(.film-print span) { display:block; padding:7px 0 3px; font:500 clamp(11px,1vw,16px)/1.4 'Nanum Pen Script','AppleMyungjo','Batang',serif; letter-spacing:-.04em; color:#353329; word-break:keep-all }
-.film .stage :deep(.film-print:hover) { box-shadow:0 8px 22px #18283c40 }
-@media(max-width:700px),(max-height:530px) {
- .stage :deep(.film-print span) { display:none }
- .chapter .film-controls { gap:3px; flex-direction:column }
- .chapter .film-controls button { padding:5px 8px!important }
- .chapter .film-controls .dot { padding:8px 5px!important }
- .chapter .film-controls .exit-album { padding:4px 10px!important; font-size:12px }
- .chapter h2 { font-size:clamp(18px,5vw,24px) }
-}
-.chapter .pager button { min-height:36px; min-width:26px }
-.chapter .pager .dot { display:grid; place-items:center; padding:0!important }
-.intro-label { font-size:13px; white-space:nowrap }
-@media(max-width:600px) { .chapter .film-controls .exit-album { min-height:36px; font-size:14px } }
 </style>

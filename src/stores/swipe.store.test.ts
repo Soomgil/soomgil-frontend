@@ -100,4 +100,17 @@ describe('swipe store', () => {
     expect(swipeApi.getFeed).toHaveBeenCalledTimes(1)
   })
 
+  it('검색 화면에서 고른 반응은 이미 지나온 곳에도 반영된다', async () => {
+    const next = { ...item, place: { ...item.place, externalPlaceId: '126509' } }
+    vi.mocked(swipeApi.getFeed).mockResolvedValue({ items: [item, next], nextSeed: null })
+    const store = useSwipeStore()
+    await store.warm()
+    store.advance()
+    store.applyExternalReaction('KTO', '126508', 'LIKE')
+    store.back()
+    expect(store.reactionOf(store.currentItem!)).toBe('LIKE')
+    store.reset()
+    expect(store.previousItem).toBeNull()
+  })
+
 })

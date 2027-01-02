@@ -4,7 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
+import ListSkeleton from '@/components/common/ListSkeleton.vue'
 import LegalRegionCombobox from '@/components/trip/LegalRegionCombobox.vue'
 import TripPeriodPicker from '@/components/trip/TripPeriodPicker.vue'
 import TripSettingsModal from '@/components/trip/TripSettingsModal.vue'
@@ -12,6 +12,7 @@ import { useModal } from '@/composables/useModal'
 import { useTripStore } from '@/stores/trip.store'
 import { geoApi } from '@/api/geo.api'
 import { itineraryApi } from '@/api/itinerary.api'
+import { readOnce } from '@/api/readCache'
 import { tripApi } from '@/api/trip.api'
 import type { TripDetailMember, TripSummary } from '@/types/trip'
 import type { LegalRegion } from '@/types/geo'
@@ -156,14 +157,14 @@ const pageNumbers = computed(() => {
 })
 watch(searchQuery, () => { currentPage.value = 1 })
 watch(totalPages, count => { currentPage.value = Math.min(currentPage.value, count) })
-watch(() => paginatedTrips.value.map(trip => trip.id), async (ids) => {
+watch(() => collectingTrips.value ? [] : paginatedTrips.value.map(trip => trip.id), async (ids) => {
   const queue = ids.filter(id => !(id in membersByTrip.value) && !pendingMembers.has(id))
   queue.forEach(id => pendingMembers.add(id))
   // 목록의 멤버 조회는 최대 4개씩 실행한다.
   await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
     while (queue.length) {
       const id = queue.shift()!
-      try { membersByTrip.value[id] = (await tripApi.getMembers(id)).filter(member => member.status === 'ACTIVE') }
+      try { membersByTrip.value[id] = (await readOnce('trips', ['members', id], 30, () => tripApi.getMembers(id))).filter(member => member.status === 'ACTIVE') }
       catch { /* 조회 실패를 동행자 0명으로 표시하지 않는다. */ }
       finally { pendingMembers.delete(id) }
     }
@@ -233,7 +234,7 @@ async function loadTrips() {
   const status = undefined
 
   try {
-    await tripStore.fetchTrips({ page: 0, size: 20, status, sort: ['createdAt,desc'] })
+    await tripStore.fetchTrips({ page: 0, size: 100, status, sort: ['createdAt,desc'] })
     // 서버 검색이 없는 목록 API이므로 모든 페이지를 모아 검색한 뒤 9개씩 표시한다.
     while (sequence === tripLoadSequence && tripStore.hasMoreTrips && tripStore.page) {
       const previousPage = tripStore.page.page
@@ -340,9 +341,15 @@ function closeCreateModal() {
 
 onMounted(() => {
   void loadTrips()
-  if (route.query.create === '1') void openCreateModalFromRoute()
 })
-watch(activeFilter, loadTrips)
+// 헤더나 홈에서 들어오면 새 여행 창을 연다. 주소를 비워야 닫은 뒤에도 다시 열 수 있다.
+watch(() => route.query.create, value => {
+  if (value !== '1') return
+  void openCreateModalFromRoute()
+  const { create: _create, title: _title, destination: _destination, ...query } = route.query
+  void router.replace({ query })
+}, { immediate: true })
+watch(activeFilter, () => { currentPage.value = 1 })
 </script>
 
 <template>
@@ -385,7 +392,7 @@ watch(activeFilter, loadTrips)
                 </div>
               </div>
 
-              <LoadingState v-if="tripStore.loading || collectingTrips" />
+              <ListSkeleton layout="trips" v-if="tripStore.loading || collectingTrips" />
               <ErrorState
                 v-else-if="tripStore.error"
                 :message="tripStore.error"
@@ -423,6 +430,7 @@ watch(activeFilter, loadTrips)
                         >
                           <img
                             v-if="hasUsableCover(trip)"
+                            loading="lazy" decoding="async"
                             :src="trip.coverImageUrl!"
                             alt=""
                             @error="handleCoverError(trip.id)"
@@ -483,14 +491,10 @@ watch(activeFilter, loadTrips)
       :aria-hidden="!createModal.isOpen.value"
     >
       <div class="modal-card trip-create-card" role="dialog" aria-modal="true" aria-labelledby="trip-create-title">
-        <div class="modal-header">
-          <div>
-            <span class="material-symbols-rounded trip-stamp" aria-hidden="true">luggage</span>
-            <h3 id="trip-create-title">새 여행 만들기</h3>
-            <p class="trip-create-intro">여행을 만들면 지도에서 바로 일정을 짤 수 있어요.</p>
-          </div>
-          <button class="icon-btn" type="button" aria-label="닫기" @click="closeCreateModal">
-            <span class="material-symbols-rounded">close</span>
+        <div class="dialog-head">
+          <h3 id="trip-create-title" class="dialog-title">새 여행 만들기</h3>
+          <button class="dialog-close" type="button" aria-label="닫기" @click="closeCreateModal">
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
           </button>
         </div>
         <form class="trip-create-form" @submit.prevent="handleCreateTrip">
@@ -508,7 +512,7 @@ watch(activeFilter, loadTrips)
                 placeholder="예: 부산광역시, 제주시"
                 @select="selectedRegion = $event"
               />
-              <p class="trip-create-hint">검색 결과에서 지역을 선택하면 주변 여행지를 추천해 드려요.</p>
+              <p v-if="newDestination && !selectedRegion" class="trip-create-hint">검색 결과에서 지역을 선택해 주세요.</p>
             </div>
 
             <div class="form-label">
@@ -519,9 +523,9 @@ watch(activeFilter, loadTrips)
             </div>
             <p v-if="createError" class="trip-create-error" aria-live="polite">{{ createError }}</p>
           </div>
-          <div class="trip-create-actions">
-            <button class="btn ghost" type="button" @click="closeCreateModal">취소</button>
-            <button class="btn primary" type="submit" :disabled="tripStore.creating || !selectedRegion">
+          <div class="dialog-actions">
+            <button class="dialog-button" type="button" @click="closeCreateModal">취소</button>
+            <button class="dialog-button is-primary" type="submit" :disabled="tripStore.creating || !selectedRegion">
               {{ tripStore.creating ? '여행 준비 중...' : '여행 만들기' }}
             </button>
           </div>

@@ -35,6 +35,7 @@ import { MAP_STICKERS, stickerHref } from '@/components/map/mapStickerCatalog'
 import PlaceDiscoveryPanel from '@/components/place/PlaceDiscoveryPanel.vue'
 import SheetHandle from '@/components/common/SheetHandle.vue'
 import MapSectionTour from '@/components/onboarding/MapSectionTour.vue'
+import TripTasteCard from '@/components/onboarding/TripTasteCard.vue'
 import { getAiRefreshTargets } from './routeBackendSync'
 import { useItinerary } from '@/composables/useItinerary'
 import { useMapViewport } from '@/composables/useMapViewport'
@@ -169,7 +170,7 @@ const trip = computed(() => {
     uniqueMembers.push({
       id: m.id,
       userId: m.user.id,
-      role: m.role,
+      role: m.accessRole,
       displayName: m.user.displayName,
       profileImageUrl: m.user.profileImageUrl,
       online: onlineUserIds.value.has(m.user.id),
@@ -546,6 +547,11 @@ function previewDiscoveredPlace(place: Place | null) {
 }
 const tastePlaces = ref<TasteMapPlace[]>([])
 const tasteControl = ref<InstanceType<typeof MapTasteControl> | null>(null)
+const tasteCard = ref<InstanceType<typeof TripTasteCard> | null>(null)
+function shareTasteBeforeVote() {
+  closeVoteModal()
+  tasteCard.value?.start()
+}
 function selectNearbyMapPlace(provider: string, placeId: string) {
   if (!tasteControl.value?.select(provider, placeId)) void selectPlace(placeId, provider as PlaceProvider)
 }
@@ -4760,6 +4766,13 @@ function openTripManagement(tab: 'tab-settings' | 'tab-members' = 'tab-settings'
   settingsDefaultTab.value = tab
   isSettingsModalOpen.value = true
 }
+// 홈의 다음 할 일에서 ?manage=info|members로 들어오면 해당 탭을 연다.
+watch(() => route.query?.manage, value => {
+  if (value !== 'info' && value !== 'members') return
+  openTripManagement(value === 'members' ? 'tab-members' : 'tab-settings')
+  const { manage: _manage, ...query } = route.query
+  void router.replace({ query })
+}, { immediate: true })
 
 interface TripDateSettings {
   startDate: string | null
@@ -5479,7 +5492,7 @@ function textAvatarStyle(index: unknown) {
                       >
                         <img v-if="m.avatarUrl" :key="m.avatarUrl" :src="m.avatarUrl" :alt="m.displayName || '멤버'" class="avatar-img" @error="failedAvatars.add(m.avatarUrl)" />
                         <TravelCompanion v-else-if="m.self" class="avatar-img" :code="myTravelCode" />
-                        <template v-else>{{ (m.displayName ?? '?').charAt(0) }}</template>
+                        <ProfileImage v-else class="avatar-img" :name="m.displayName" />
                         <span v-if="m.online" class="avatar-presence-badge" aria-label="접속 중"></span>
                         <div class="avatar-tooltip">
                           <span>{{ m.displayName }} ({{ m.role === 'OWNER' ? '방장' : '멤버' }})</span>
@@ -5984,6 +5997,9 @@ function textAvatarStyle(index: unknown) {
             </div>
 
             <div v-if="placingStickyId" class="sticky-prompt" role="status">지도를 눌러 메모를 붙이세요 <button @click="placingStickyId = null">취소</button></div>
+            <div v-if="!navigationGuideMode" class="map-taste-slot">
+              <TripTasteCard ref="tasteCard" :user-id="currentUserId" @completed="tasteControl?.refresh()" />
+            </div>
             <div v-if="mapViewport.loading.value" class="map-viewport-status" role="status">
               지도 범위를 동기화하는 중
             </div>
@@ -6744,10 +6760,10 @@ function textAvatarStyle(index: unknown) {
       @click.self="closeVoteModal"
     >
       <div class="modal-card vote-modal-card" role="dialog" aria-modal="true" aria-label="여행 방 투표">
-        <button type="button" class="icon-btn vote-modal-close" aria-label="투표 창 닫기" @click="closeVoteModal">
-          <span class="material-symbols-rounded">close</span>
+        <button type="button" class="dialog-close vote-modal-close" aria-label="투표 창 닫기" @click="closeVoteModal">
+          <span class="material-symbols-rounded" aria-hidden="true">close</span>
         </button>
-        <TripVoteFlow :key="notificationVoteSessionId ?? 'current'" :trip-id="tripId" :trip-days="voteTripDays" :is-owner="isTripOwner" :target-session-id="notificationVoteSessionId" embedded @close="closeVoteModal" @ai-arrange="arrangeSelectedPlacesWithAi" />
+        <TripVoteFlow :key="notificationVoteSessionId ?? 'current'" :trip-id="tripId" :trip-days="voteTripDays" :is-owner="isTripOwner" :target-session-id="notificationVoteSessionId" embedded @close="closeVoteModal" @ai-arrange="arrangeSelectedPlacesWithAi" @taste="shareTasteBeforeVote" />
       </div>
     </div>
   </AppShell>
@@ -6788,42 +6804,22 @@ function textAvatarStyle(index: unknown) {
   width: 100%;
 }
 
-.vote-modal-card:has(.trip-vote--voting) {
-  height: min(84dvh, 720px);
-  max-height: min(84vh, 720px);
-}
-
-/* 안내·대기 상태는 콘텐츠 높이에 맞춰 불필요한 빈 공간을 남기지 않는다. */
-.vote-modal-card:has([data-testid="vote-observer"]) {
-  height: auto;
-  max-height: min(88vh, 760px);
-  max-width: 760px;
-}
-
-.vote-modal-overlay .vote-modal-card:has(.vote-setup, .vote-result, .vote-deck, .trip-vote__waiting-card) {
+/* 창 안쪽 여백은 각 단계의 머리·본문·버튼이 정한다. */
+.vote-modal-overlay .vote-modal-card:has(.vote-setup, .vote-result, .vote-deck, .trip-vote__waiting-card, .trip-vote__idle, .trip-vote__observer-card) {
   box-sizing: border-box;
   height: auto;
   max-height: min(90dvh, 820px);
-  max-width: 680px;
+  max-width: 480px;
   padding: 0;
   border: 0;
-  border-radius: 24px;
+  border-radius: var(--dialog-radius);
   background: white;
-  box-shadow: 0 24px 80px #102f5433;
+  box-shadow: var(--dialog-shadow);
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-.vote-modal-card:has(.vote-setup, .vote-result, .vote-deck, .trip-vote__waiting-card) .vote-modal-close {
-  width: 34px;
-  height: 34px;
-  background: #ffffffed;
-  border: 1px solid #d5e5f5;
-  color: #355579;
-  border-radius: 50%;
-}
-
-.vote-modal-overlay .vote-modal-card:has(.vote-setup) { max-width: 560px; }
-.vote-modal-overlay .vote-modal-card:has(.trip-vote__waiting-card) { max-width: 460px; }
+.vote-modal-overlay .vote-modal-card:has(.trip-vote__idle) { max-width: 400px; }
+.vote-modal-overlay .vote-modal-card:has(.vote-result) { max-width: 680px; }
 .vote-modal-overlay .vote-modal-card:has(.vote-deck) {
   max-width: 940px;
   max-height: min(94dvh, 840px);
@@ -6837,8 +6833,8 @@ function textAvatarStyle(index: unknown) {
 
 .vote-modal-close {
   position: absolute;
-  right: 14px;
-  top: 14px;
+  right: 16px;
+  top: 16px;
   z-index: 2;
 }
 
@@ -9384,6 +9380,10 @@ function textAvatarStyle(index: unknown) {
 <style scoped src="../styles/route-sky-theme.css"></style>
 
 <style scoped>
+/* 위쪽 지도 버튼 줄과 겹치지 않게 그 아래에 둔다. */
+.map-taste-slot { position:absolute; z-index:30; top:78px; left:50%; width:300px; max-width:calc(100% - 24px); display:grid; justify-items:center; transform:translateX(-50%); pointer-events:none; }
+.map-taste-slot > * { pointer-events:auto; }
+@media(max-width:1279px) { .map-taste-slot { top:134px; } }
 .trip-map-buttons { display: flex; align-items: center; gap: 8px; }
 .map-tour-help-button { display:grid; place-items:center; width:40px; height:40px; padding:0; border:1px solid var(--line); border-radius:50%; background:var(--surface,#fff); color:#537089; cursor:pointer; }
 .map-tour-help-button:hover { border-color:#8bbbe0; background:#f1f7fc; color:#328be0; }

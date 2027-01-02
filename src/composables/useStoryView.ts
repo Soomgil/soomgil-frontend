@@ -80,7 +80,7 @@ export function useStoryAuthors() {
   async function enrichPostAuthors(items: Array<CommunityPostSummary | CommunityPostDetail>) {
     await Promise.all(
       items.map(async (post) => {
-        if (!post.publishedBy || post.publishedBy.profileImageUrl) return;
+        if (!post.publishedBy || post.publishedBy.profileImageUrl !== undefined) return;
         post.publishedBy.profileImageUrl = await getProfileImage(post.publishedBy.id);
       }),
     );
@@ -89,7 +89,7 @@ export function useStoryAuthors() {
   async function enrichCommentAuthors(items: CommunityComment[]) {
     await Promise.all(
       items.map(async (comment) => {
-        if (!comment.author || comment.author.profileImageUrl) return;
+        if (!comment.author || comment.author.profileImageUrl !== undefined) return;
         comment.author.profileImageUrl = await getProfileImage(comment.author.id);
       }),
     );

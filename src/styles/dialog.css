@@ -1,0 +1,54 @@
+/*
+ * 모달 공통 기준. 창마다 크기를 따로 정하지 않고 이 값을 쓴다.
+ * - 머리: 제목 20px, 닫기 40px, 높이 72px
+ * - 주요 동작: 창 맨 아래, 높이 48px. 두 개면 같은 폭으로 왼쪽이 보조, 오른쪽이 주요 동작이다.
+ * - 본문 안의 작은 동작: 높이 40px 글자 버튼
+ */
+:root {
+  --dialog-space:24px;
+  --dialog-radius:20px;
+  --dialog-control:48px;
+  --dialog-control-radius:12px;
+  --dialog-shadow:0 24px 64px rgb(16 47 84 / 20%);
+}
+@media(max-width:480px) { :root { --dialog-space:20px } }
+
+.dialog-head.dialog-head {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; flex:none; box-sizing:border-box;
+  height:72px; margin:0; padding:0 16px 0 var(--dialog-space); border:0; background:none;
+}
+.dialog-title.dialog-title.dialog-title {
+  display:block; margin:0; padding:0; color:#182f45; font-family:inherit; font-size:20px; font-weight:800; line-height:1.4;
+  letter-spacing:-.02em; text-align:left; word-break:keep-all;
+}
+.dialog-close.dialog-close.dialog-close {
+  display:grid; place-items:center; flex:none; box-sizing:border-box; width:40px; height:40px; padding:0;
+  border:0; border-radius:50%; background:none; color:#506275; cursor:pointer;
+}
+.dialog-close.dialog-close.dialog-close:hover:not(:disabled) { background:#eef3f8; color:#182f45 }
+.dialog-close .material-symbols-rounded { font-size:24px; line-height:1 }
+
+.dialog-actions.dialog-actions {
+  display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px; flex:none;
+  margin:0; padding:16px var(--dialog-space) var(--dialog-space); border:0; background:none;
+}
+.dialog-button.dialog-button.dialog-button {
+  display:flex; align-items:center; justify-content:center; gap:6px; box-sizing:border-box; width:100%; min-width:0;
+  height:var(--dialog-control); min-height:0; margin:0; padding:0 12px; border:0; border-radius:var(--dialog-control-radius);
+  background:#edf2f7; box-shadow:none; color:#34506a; cursor:pointer; transform:none;
+  font-family:inherit; font-size:15px; font-weight:700; line-height:1.2; letter-spacing:-.01em; white-space:nowrap;
+}
+.dialog-button.dialog-button.dialog-button:hover:not(:disabled) { background:#e1e9f1 }
+.dialog-button.dialog-button.is-primary { background:var(--action-blue); color:#fff }
+.dialog-button.dialog-button.is-primary:hover:not(:disabled) { background:var(--action-blue-hover) }
+.dialog-button.dialog-button.is-danger { background:#c23b50; color:#fff }
+.dialog-button.dialog-button.is-danger:hover:not(:disabled) { background:#a92f43 }
+.dialog-button.dialog-button.dialog-button:disabled { background:#e9eef4; color:#63748a; cursor:not-allowed; opacity:1 }
+.dialog-text-button.dialog-text-button {
+  height:40px; padding:0; border:0; background:none; color:#245b93; cursor:pointer;
+  font-family:inherit; font-size:14px; font-weight:600;
+}
+.dialog-text-button.is-danger { color:#b23a4e }
+.dialog-text-button:hover:not(:disabled) { text-decoration:underline; text-underline-offset:3px }
+.dialog-text-button:disabled { opacity:.5; cursor:not-allowed }
+:is(.dialog-close,.dialog-button,.dialog-text-button):focus-visible { outline:3px solid #82baff; outline-offset:2px }

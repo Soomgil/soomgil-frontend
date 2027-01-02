@@ -117,19 +117,14 @@ async function open() {
 
 <template>
   <div class="vote-setup" data-testid="vote-setup">
-    <header class="vote-setup__header">
-      <span class="material-symbols-rounded vote-setup__icon" aria-hidden="true">how_to_vote</span>
-      <div>
-        <h1 class="vote-setup__title">새 투표를 시작할까요?</h1>
-        <p>시작하면 여행 멤버에게 알림을 보내요.</p>
-      </div>
+    <header class="vote-setup__header dialog-head">
+      <h1 class="vote-setup__title dialog-title">새 투표</h1>
     </header>
 
     <div class="vote-setup__panel">
       <div :inert="opening" class="vote-setup__row vote-setup__row--regions">
         <div class="vote-setup__row-copy">
           <label for="vote-region-search">투표할 지역</label>
-          <span>이번 투표에만 적용돼요.</span>
           <LegalRegionCombobox
             id="vote-region-search"
             v-model="regionQuery"
@@ -187,7 +182,7 @@ async function open() {
         <slot name="back" :opening="opening" />
         <button
           type="button"
-          class="vote-setup__cta"
+          class="vote-setup__cta dialog-button is-primary"
           data-testid="setup-open"
           :aria-busy="opening"
           :disabled="!canOpen"
@@ -202,7 +197,7 @@ async function open() {
 
 <style scoped>
 .vote-setup {
-  --gutter: clamp(16px,4vw,26px);
+  --gutter: var(--dialog-space);
   width:100%;
   box-sizing:border-box;
   max-width:560px;
@@ -214,36 +209,15 @@ async function open() {
   word-break:keep-all;
   overflow-wrap:anywhere;
 }
-.vote-setup__header {
-  display:flex;
-  align-items:center;
-  gap:14px;
-  background:linear-gradient(108deg,#f2f9ff,#d9efff);
-  padding:24px 56px 24px var(--gutter);
-}
-.vote-setup__icon {
-  display:grid;
-  place-items:center;
-  flex:none;
-  width:48px;
-  height:48px;
-  border-radius:16px;
-  color:#216ade;
-  background:white;
-  font-size:26px;
-  font-variation-settings:'FILL' 1;
-  box-shadow:0 4px 14px #195a9812;
-}
-.vote-setup__title { margin:0; font:inherit; font-weight:850; font-size:clamp(19px,4vw,23px); letter-spacing:-.04em; }
 .vote-setup p { margin:0; }
-.vote-setup__header p,.vote-setup__row-copy > span { font-size:13px; color:#587189; }
-.vote-setup__panel { padding:22px var(--gutter); display:grid; gap:18px; grid-template-columns:minmax(0,1fr); }
+.vote-setup__row-copy > span { font-size:13px; color:#587189; }
+.vote-setup__panel { padding:4px var(--gutter) var(--gutter); display:grid; gap:18px; grid-template-columns:minmax(0,1fr); }
 .vote-setup__row-copy { min-width:0; }
-.vote-setup__row-copy > :is(label,strong) { font-weight:800; font-size:16px; margin-right:6px; letter-spacing:-.03em; }
+.vote-setup__row-copy > :is(label,strong) { font-weight:700; font-size:14px; margin-right:6px; letter-spacing:-.03em; }
 .vote-setup__row-copy :deep(.legal-region-combobox) { margin-top:10px; }
 .vote-setup__row-copy :deep(.legal-region-input-wrap .field) {
-  box-sizing:border-box; height:46px; padding:0 42px 0 14px; font:inherit;
-  color:#173954; background:white; border:1px solid #cdddea; border-radius:13px; box-shadow:none;
+  box-sizing:border-box; height:var(--dialog-control); padding:0 42px 0 14px; font:inherit;
+  color:#173954; background:white; border:1px solid #dbe4ed; border-radius:var(--dialog-control-radius); box-shadow:none;
 }
 .vote-setup__row-copy :deep(.legal-region-input-wrap .field:focus) { border-color:#4389e9; outline:3px solid #2075e514; }
 .vote-setup__row-copy :deep(.legal-region-options) { border-radius:12px; border-color:#d9e6f4; max-height:min(30dvh,190px); }
@@ -264,26 +238,15 @@ async function open() {
 .vote-setup .vote-setup__destination { margin-top:8px; color:#205fa9; font-size:13px; }
 .vote-setup__row--question { display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid #e8eff6; padding-top:18px; }
 .vote-setup__row--question .vote-setup__row-copy > span { display:block; margin-top:3px; }
-.vote-setup__stepper { display:flex; align-items:center; flex:none; padding:4px; border:1px solid #dae6f1; border-radius:15px; }
-.vote-setup__stepper button { width:38px; height:38px; color:#1863c8; background:#eff6ff; }
+.vote-setup__stepper { display:flex; align-items:center; flex:none; padding:4px; border:1px solid #dbe4ed; border-radius:var(--dialog-control-radius); }
+.vote-setup__stepper button { width:38px; height:38px; color:#34506a; background:#edf2f7; }
 .vote-setup__stepper button span { font-size:20px; }
 .vote-setup__quantity { min-width:56px; text-align:center; font-weight:700; }
 .vote-setup__quantity strong { font-size:17px; margin-right:2px; }
-.vote-setup__footer { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
-.vote-setup__footer:has(> :nth-child(2)) { grid-template-columns:2fr 3fr; }
-.vote-setup__footer .vote-setup__cta { flex:1; min-height:48px; font-size:15px; font-weight:800; background:#216ade; color:white; border-radius:14px; }
-.vote-setup__footer .vote-setup__cta:hover:not(:disabled) { background:#1556ba; }
-.vote-setup__footer .vote-setup__cta:disabled { background:#e5edf6; color:#506681; }
+.vote-setup__footer { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.vote-setup__footer:has(> :nth-child(2)) { grid-template-columns:1fr 1fr; }
 .vote-setup__cta span { font-size:19px; }
 .vote-setup__hint,.vote-setup__error { display:flex; align-items:center; gap:6px; font-size:13px; color:#b33146; }
 .vote-setup .vote-setup__hint { margin-top:8px; }
 .vote-setup__hint span,.vote-setup__error span { font-size:17px; }
-@media(max-width:440px) {
-  .vote-setup__icon { display:none; }
-  .vote-setup__header { padding-block:18px; }
-  .vote-setup__panel { gap:14px; padding-block:16px; }
-  .vote-setup__row--question { flex-wrap:wrap; padding-top:14px; }
-  .vote-setup__stepper { flex:1; justify-content:space-between; }
-  .vote-setup__footer:has(> :nth-child(2)) { grid-template-columns:1fr 1fr; gap:8px; }
-}
 </style>

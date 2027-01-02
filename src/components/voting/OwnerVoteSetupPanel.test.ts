@@ -56,7 +56,7 @@ describe('OwnerVoteSetupPanel', () => {
   it('여행방 지역을 투표 지역 칩으로 미리 채운다', () => {
     const wrapper = mountPanel()
 
-    expect(wrapper.get('.vote-setup__title').text()).toBe('새 투표를 시작할까요?')
+    expect(wrapper.get('.vote-setup__title').text()).toBe('새 투표')
     expect(wrapper.text()).toContain('투표할 지역')
     expect(wrapper.text()).toContain('하루 방문 수')
     const chips = wrapper.findAll('[data-testid="setup-region-chip"]')

@@ -58,9 +58,7 @@ const router = createRouter({
     },
     {
       path: '/onboarding/preferences',
-      name: 'OnboardingPreferences',
-      component: () => import('@/pages/SwipePage.vue'),
-      meta: { requiresAuth: true },
+      redirect: { name: 'Home' },
     },
     {
       path: '/search',
@@ -78,7 +76,6 @@ const router = createRouter({
       path: '/trip-invites/:inviteCode',
       name: 'TripInviteAccept',
       component: () => import('@/pages/TripInviteAcceptPage.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/swipe',
@@ -143,7 +140,8 @@ const router = createRouter({
     },
   ],
   scrollBehavior(to) {
-    if (to.hash) return { el: to.hash, top: 72, behavior: 'smooth' }
+    if (to.name === 'Landing' && /^#(friend|name)=/.test(to.hash)) return { top: 0 }
+      if (to.hash) return { el: to.hash, top: 72, behavior: 'smooth' }
     return { top: 0 }
   },
 })

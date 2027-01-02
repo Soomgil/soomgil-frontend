@@ -20,36 +20,84 @@ const item = {
 }
 
 describe('useSwipeFeed', () => {
-  it('새 보드에서 중복을 제외하고 선택 기록과 되돌리기를 유지한다', async () => {
-    const card = (id: number) => ({ ...item, place: { ...item.place, externalPlaceId: String(id) } })
+  const card = (id: number, extra = {}) => ({ ...item, ...extra, place: { ...item.place, externalPlaceId: String(id) } })
+  const cards = (...ids: number[]) => ids.map(id => card(id))
+  const ids = (items: { place: { externalPlaceId: string } }[]) => items.map(i => Number(i.place.externalPlaceId))
+  const gatewayOf = (...pages: unknown[]) => {
     const getFeed = vi.fn()
-      .mockResolvedValueOnce({ items: Array.from({ length: 10 }, (_, i) => card(i)), nextSeed: 'second' })
-      .mockResolvedValueOnce({ items: [card(10)], nextSeed: 'third' })
-      .mockResolvedValueOnce({ items: [card(0), card(1), card(11), card(11)], nextSeed: 'fourth' })
-      .mockResolvedValueOnce({ items: Array.from({ length: 9 }, (_, i) => card(i + 12)), nextSeed: null })
-    const gateway = { getFeed, react: vi.fn().mockResolvedValue({}), removeReaction: vi.fn() }
+    for (const page of pages) getFeed.mockResolvedValueOnce(page)
+    return {
+      getFeed, react: vi.fn().mockResolvedValue({}),
+      removeReaction: vi.fn().mockResolvedValue(undefined), markViewed: vi.fn().mockResolvedValue(undefined),
+    }
+  }
+
+  it('그냥 넘긴 곳은 반응 없이 본 곳으로 한 번만 기록하고, 뒤로 가면 순서대로 다시 나온다', async () => {
+    const gateway = gatewayOf({ items: cards(0, 1, 2), nextSeed: null })
+    const feed = useSwipeFeed(gateway)
+    await feed.load()
+    feed.back()
+    expect(feed.currentItem.value).toEqual(card(0))
+
+    feed.advance()
+    feed.advance()
+    expect(ids(feed.items.value)).toEqual([2])
+    feed.back()
+    expect(feed.previousItem.value).toEqual(card(0))
+    feed.back()
+    expect(ids(feed.items.value)).toEqual([0, 1, 2])
+    expect(feed.previousItem.value).toBeNull()
+    feed.advance()
+    feed.advance()
+    feed.advance()
+    expect(feed.finished.value).toBe(true)
+    feed.back()
+    expect(feed.finished.value).toBe(false)
+    expect(gateway.markViewed.mock.calls).toEqual([['KTO', '0'], ['KTO', '1'], ['KTO', '2']])
+    expect(gateway.react).not.toHaveBeenCalled()
+    expect(feed.choices.value).toEqual([])
+  })
+
+  it('고른 곳은 본 곳으로 기록하지 않고, 돌아가서 바꾸거나 취소할 수 있다', async () => {
+    const gateway = gatewayOf({ items: [card(0), card(1, { myReaction: 'LIKE' })], nextSeed: null })
     const feed = useSwipeFeed(gateway)
     await feed.load()
     await feed.react('LIKE')
-    expect(await feed.nextBatch()).toBe(10)
-    expect(getFeed).toHaveBeenNthCalledWith(3, { seed: 'third', limit: 10, excludeRecent: true })
-    expect(feed.activeQueue.value.map(i => i.place.externalPlaceId)).toEqual(Array.from({ length: 10 }, (_, i) => String(i + 11)))
-    expect(feed.choices.value).toHaveLength(1)
-    expect(gateway.react).toHaveBeenCalledTimes(1)
-    await feed.undoLast()
-    expect(feed.currentItem.value?.place.externalPlaceId).toBe('0')
+    expect(feed.reactionOf(feed.currentItem.value!)).toBe('LIKE')
+    feed.back()
+    expect(feed.reactionOf(feed.currentItem.value!)).toBe('LIKE')
+    await feed.react('SUPER_LIKE')
+    expect(feed.choices.value.map(c => c.action)).toEqual(['SUPER_LIKE'])
+    expect(gateway.markViewed).not.toHaveBeenCalled()
+
+    feed.back()
+    expect(await feed.cancelReaction()).toBe(true)
+    expect(gateway.removeReaction).toHaveBeenCalledWith('KTO', '0')
+    expect(feed.choices.value).toEqual([])
+    expect(feed.reactionOf(feed.currentItem.value!)).toBeNull()
+    feed.advance()
+    expect(gateway.markViewed.mock.calls).toEqual([['KTO', '0']])
+
+    gateway.removeReaction.mockRejectedValueOnce(new Error('offline'))
+    expect(await feed.cancelReaction()).toBe(false)
+    expect(feed.reactionOf(feed.currentItem.value!)).toBe('LIKE')
+    expect(feed.error.value).toBeTruthy()
+    expect(await feed.cancelReaction()).toBe(true)
+    expect(feed.reactionOf(feed.currentItem.value!)).toBeNull()
   })
 
-  it('새 보드 요청이 실패하거나 기존 장소만 오면 현재 보드를 유지한다', async () => {
-    const getFeed = vi.fn().mockResolvedValue({ items: [item], nextSeed: null })
-    const feed = useSwipeFeed({ getFeed, react: vi.fn() })
+  it('이번에 이미 지나온 곳은 다시 받아도 뒤에 붙이지 않고, 본 기록이 실패해도 계속 넘어간다', async () => {
+    const gateway = gatewayOf(
+      { items: cards(0, 1, 2, 3, 4, 5, 6, 7, 8, 9), nextSeed: 'two' },
+      { items: cards(0, 10), nextSeed: null },
+    )
+    gateway.markViewed.mockRejectedValue(new Error('offline'))
+    const feed = useSwipeFeed(gateway)
     await feed.load()
-    getFeed.mockRejectedValueOnce(new Error('offline'))
-    await Promise.all([feed.nextBatch(), feed.nextBatch()])
-    expect(getFeed).toHaveBeenCalledTimes(2)
-    expect(feed.error.value).toBeTruthy()
-    expect(await feed.nextBatch()).toBe(0)
-    expect(feed.currentItem.value).toEqual(item)
+    feed.advance()
+    await vi.waitFor(() => expect(feed.items.value).toHaveLength(10))
+    expect(ids(feed.items.value)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(feed.error.value).toBeNull()
   })
 
   it('loads candidates and advances only after reaction persistence succeeds', async () => {

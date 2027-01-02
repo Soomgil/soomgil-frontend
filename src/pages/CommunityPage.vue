@@ -10,7 +10,7 @@ import type {
 import AppShell from "@/components/layout/AppShell.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
 import ErrorState from "@/components/common/ErrorState.vue";
-import LoadingState from "@/components/common/LoadingState.vue";
+import ListSkeleton from "@/components/common/ListSkeleton.vue";
 import StoryReactionIcon from "@/components/community/StoryReactionIcon.vue";
 import PopularStoryCarousel from "@/components/community/PopularStoryCarousel.vue";
 import StoryWriteModal from "@/components/community/StoryWriteModal.vue";
@@ -27,7 +27,14 @@ const auth = useAuthStore();
 import { FALLBACK_IMAGE, printDate, toStoryView, useStoryAuthors, type StoryView } from '@/composables/useStoryView'
 import StoryDetailOverlay from '@/components/community/StoryDetailOverlay.vue'
 const { enrichPostAuthors } = useStoryAuthors()
-const selectedStoryId = ref<string | null>(null)
+// 공유 링크로 들어오면 목록에 없는 오래된 여행기라도 바로 연다.
+const queryText = (value: unknown) => typeof value === 'string' && value ? value : null
+const selectedStoryId = ref<string | null>(queryText(route.query.story))
+const sharedStoryToken = ref(queryText(route.query.share))
+function closeStory() {
+  selectedStoryId.value = null
+  sharedStoryToken.value = null
+}
 function openStory(story: StoryView) { selectedStoryId.value = story.id }
 function updateStory(post: CommunityPostDetail) {
   const index = posts.value.findIndex(item => item.id === post.id)
@@ -98,13 +105,8 @@ async function loadPosts() {
   loadError.value = "";
   try {
     const response = await communityApi.getPosts({ page: 0, size: 100 });
-    await enrichPostAuthors(response.items);
     posts.value = response.items;
-    const requestedStoryId = typeof route.query.story === "string" ? route.query.story : null;
-    const requestedStory = requestedStoryId
-      ? stories.value.find((story) => story.id === requestedStoryId)
-      : null;
-    if (requestedStory) openStory(requestedStory);
+    void enrichPostAuthors(posts.value);
   } catch {
     loadError.value = "커뮤니티 게시글을 불러오지 못했습니다.";
   } finally {
@@ -214,7 +216,7 @@ watch(
             <p>{{ tr('다른 여행자의 기록을 읽고 내 이야기도 들려주세요.', 'Read other travelers’ stories and share your own.') }}</p>
           </div>
         </div>
-        <LoadingState v-if="loading" />
+        <ListSkeleton layout="stories" v-if="loading && !stories.length" />
         <ErrorState v-else-if="loadError" :message="loadError" @retry="loadPosts" />
         <EmptyState
           v-else-if="stories.length === 0"
@@ -225,7 +227,7 @@ watch(
           @action="openWriter"
         />
 
-        <div v-if="!loading && !loadError && stories.length" class="community-content-container">
+        <div v-if="!loadError && stories.length" class="community-content-container">
           <section v-if="popularStories.length" class="today-pick-section" aria-label="인기 여행기">
             <PopularStoryCarousel :stories="popularStories" :fallback-image="FALLBACK_IMAGE" @open="openPopularStory" />
           </section>
@@ -376,7 +378,7 @@ watch(
 
 
     <StoryDetailOverlay v-if="selectedStoryId" :stories="stories" :initial-story-id="selectedStoryId"
-      @close="selectedStoryId = null" @updated="updateStory" @deleted="removeStory" />
+      :share-token="sharedStoryToken" @close="closeStory" @updated="updateStory" @deleted="removeStory" />
     <StoryWriteModal v-if="storyWriteModal.isOpen.value" @close="storyWriteModal.close()" @published="handlePostPublished" />
   </AppShell>
 </template>

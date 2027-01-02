@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
+import GuestQuizPrompt from '@/components/home/GuestQuizPrompt.vue'
+import { setReadAccount } from '@/api/readCache'
 import AppHeader from '@/components/layout/AppHeader.vue'
-import OnboardingHeader from '@/components/layout/OnboardingHeader.vue'
 import AppFooter from '@/components/layout/AppFooter.vue'
 import VoteResultMapOverlay from '@/components/voting/VoteResultMapOverlay.vue'
 import { useAuthStore } from '@/stores/auth.store'
@@ -14,7 +15,7 @@ import { useLocale } from '@/i18n'
 const { t } = useLocale()
 const route = useRoute()
 const enteringService = ref(false)
-const entryRoutes = new Set(['/', '/login', '/register', '/onboarding/preferences'])
+const entryRoutes = new Set(['/', '/login', '/register'])
 watch(() => route.path, (to, from) => {
   enteringService.value = entryRoutes.has(from) && !entryRoutes.has(to) && !route.meta.hideLayout
 })
@@ -32,12 +33,12 @@ function showFarewell() {
 }
 watch(() => route.path, dismissFarewell)
 onUnmounted(dismissFarewell)
-const isPreferenceOnboarding = computed(() => route.name === 'OnboardingPreferences')
 const showServiceFooter = computed(() => {
   if (route.meta.hideLayout || route.path === '/') return false
   return !/^\/(login|register|verify-email|reset-password|auth\/oauth)(\/|$)/.test(route.path)
 })
 const auth = useAuthStore()
+watch(() => auth.isAuthenticated ? auth.user?.id : undefined, setReadAccount, { immediate:true, flush:'sync' })
 const swipe = useSwipeStore()
 useUiLocalizer()
 
@@ -53,9 +54,9 @@ watch(
 
 <template>
  <div class="app-layout" :class="{ 'service-entry': enteringService }" :data-page="route.name">
-  <AppHeader @logged-out="showFarewell" v-show="!route.meta.hideLayout && route.path !== '/' && !isPreferenceOnboarding" />
-  <OnboardingHeader v-if="isPreferenceOnboarding" />
+  <AppHeader @logged-out="showFarewell" v-show="!route.meta.hideLayout && route.path !== '/'" />
   <RouterView />
+  <GuestQuizPrompt />
   <Transition name="farewell">
     <div v-if="farewell" class="guest-farewell" role="status">
       <img src="@/assets/backgrounds/guest-farewell.jpg" alt="" width="64" height="64" />
@@ -89,9 +90,13 @@ body:has(> #app) { padding-top:0; }
 .app-layout[data-page=Community] { --cover-paper:#dae5ed; --header-accent:#284d69 }
 .app-layout[data-page=Search] { --cover-paper:#dde7ec; --header-accent:#305761 }
 .app-layout:has(.album-cover) { --header-tint:color-mix(in srgb,var(--cover-paper) 42%,white) }
-.app-layout[data-page=Login] { --header-tint:#f1e7dd }
-.app-layout[data-page=Register] { --header-tint:#e5edf1 }
-.app-layout[data-page=ResetPassword] { --header-tint:#e4eeef }
+.app-layout[data-page=Login] { --header-tint:#f5e9dd; --header-accent:#704c34 }
+.app-layout[data-page=Register] { --header-tint:#e4ede8; --header-accent:#36594f }
+.app-layout[data-page=ResetPassword] { --header-tint:#e0ecf3; --header-accent:#285570 }
+.app-layout[data-page=VerifyEmail] { --header-tint:#f1e9df; --header-accent:#674c37 }
+.app-layout[data-page=OAuthCallback] { --header-tint:#dfe8ee; --header-accent:#294b62 }
+.app-layout[data-page=TripInviteAccept] { --header-tint:#e4eeed; --header-accent:#315e60 }
+.app-layout[data-page=NotFound] { --header-tint:#ececef; --header-accent:#414f60 }
 .app-layout:has([data-mypage-hero][data-type=DEFAULT]) { --profile-header:#f1eff5; --header-tint:#e7dffd; --header-accent:#67469c }
 .app-layout:has([data-mypage-hero][data-type=REST]) { --profile-header:#edf2f4; --header-tint:#e0f0ff; --header-accent:#216499 }
 .app-layout:has([data-mypage-hero][data-type=SNAP]) { --profile-header:#f7f0ea; --header-tint:#ffebdc; --header-accent:#944625 }
@@ -106,6 +111,9 @@ body:has(> #app) { padding-top:0; }
 }
 .app-layout > .topbar.paper-header:not(.route-workspace-header) {
   padding-inline:calc((100% - var(--page-width)) / 2);
+}
+.app-layout:is([data-page=Login],[data-page=Register],[data-page=ResetPassword],[data-page=VerifyEmail],[data-page=OAuthCallback],[data-page=TripInviteAccept],[data-page=NotFound]) > .topbar.paper-header {
+  background:linear-gradient(165deg,var(--header-tint),color-mix(in srgb,var(--header-tint) 30%,white));
 }
 .app-layout:has([data-mypage-hero]) > .topbar.paper-header {
   background-color:var(--profile-header, #f1eff5);
@@ -143,6 +151,7 @@ body:has(> #app) { padding-top:0; }
 .app-layout > .paper-header .nav a:focus-visible {
   outline:2px solid var(--nav-ink); outline-offset:-2px;
 }
+.app-layout:has(> .service-footer) > .min-h-screen { min-height:0 }
 .app-layout > .service-footer { margin-top:var(--footer-space); }
 @media(prefers-reduced-motion:no-preference) {
   .service-entry { animation:service-develop .55s ease-out }

@@ -1,31 +1,72 @@
-import { describe, expect, it } from 'vitest'
-import { interests, questions, travelResult, type Choice } from './travelQuiz'
+import { expect, it } from 'vitest'
+import { analyze, cards, interests, inviteHash, mbtis, questions, readFriend, score, why } from './travelQuiz'
 
-describe('여행 취향 검사', () => {
-  it('모든 질문의 선택지가 각 성향에 한 번씩 대응하고 사진이 중복되지 않는다', () => {
-    expect(questions).toHaveLength(8)
-    const photos = questions.flatMap(q=>q.answers.flatMap(a=>a.photo===undefined?[]:[a.photo]))
-    expect(new Set(photos).size).toBe(12)
-    questions.forEach(({answers}, i) => {
-      const options = i<5 ? [...interests] : ['free','planned']
-      expect(answers.map(a=>a.value).sort()).toEqual(options.sort())
-      expect(answers.every(a=>a.text && (a.photo!==undefined)===[0,2,4].includes(i))).toBe(true)
-    })
-  })
-  it('8,192가지 응답 조합이 기존 공유 코드 8종에 균등하게 대응한다', () => {
-    const counts = Array<number>(8).fill(0)
-    function visit(answers:Choice[]):void{
-      const next=questions[answers.length]
-      if(next) return next.answers.forEach(a=>visit([...answers,a]))
-      const code=travelResult(answers)
-      counts[code]=counts[code]!+1
+it.each([
+  ['a'.repeat(12),36,1,1,1,'TREK'],
+  ['b'.repeat(12),1,36,1,1,'BITE'],
+  ['c'.repeat(12),1,1,36,1,'SNAP'],
+  ['d'.repeat(12),1,1,1,36,'REST'],
+  ['cccbccbcbccb',1,13,24,1,'SNAP'],
+] as const)('scores %s',(ids,TREK,BITE,SNAP,REST,primary)=>{
+  const result=analyze([...ids])
+  expect(result.scores).toEqual({TREK,BITE,SNAP,REST})
+  expect(result.primary).toBe(primary)
+  if(BITE===13)expect(result.secondary).toEqual(['BITE'])
+  else {
+    expect(result.mode).toBe('solo')
+    expect(result.evidence.map(x=>x.question.id)).toEqual(['one-thing-left','wasted-moment','photo-album'])
+  }
+})
+it('resolves a tie only among leaders without changing scores',()=>{
+  const ids=[...'bddbbdbdbbdd']
+  expect(score(ids).scores).toEqual({TREK:2,BITE:19,SNAP:1,REST:19})
+  expect(score(ids).leaders.sort()).toEqual(['BITE','REST'])
+  expect(()=>analyze(ids,'TREK')).toThrow()
+  expect(analyze(ids,'REST')).toMatchObject({primary:'REST',secondary:['BITE'],mode:'both'})
+})
+it('supports every old and new invite',()=>{
+  expect(mbtis).toHaveLength(16)
+  expect(cards.size).toBe(64)
+  for (const [i,k] of interests.entries()){
+    for(const raw of [2*i,2*i+1])expect(readFriend('#friend='+raw)?.code).toBe(k)
+    for(const t of mbtis){
+      const id=t+'-'+k
+      expect(readFriend('#friend=v5-'+id)).toEqual({id,code:k})
+      const c=cards.get(id)!
+      expect([c.name,c.story,c.tip,c.line,c.meme].every(Boolean)).toBe(true)
     }
-    visit([])
-    expect(counts).toEqual(Array(8).fill(1024))
-  })
-  it('동률이면 꼭 남길 경험을 우선하고 계획 방식은 3개 중 다수로 정한다', () => {
-    const select=(indices:number[])=>travelResult(indices.map((n,i)=>questions[i]!.answers[n]!))
-    expect(select([0,0,3,2,1,0,0,0])).toBe(5)
-    expect(select([0,0,3,2,1,1,0,0])).toBe(4)
-  })
+  }
+  expect(readFriend('#friend=8')).toBeUndefined()
+})
+it.each([
+  ['민지','민지'],
+  ['철수&영희 100%','철수&영희 100%'],
+  ['&friend=3','&friend=3'],
+  ['  여행\n가자\u202e ','여행 가자'],
+  ['🐰'.repeat(20),'🐰'.repeat(12)],
+  ['   ',undefined],
+])('carries the nickname %j in the invite',(input,name)=>{
+  const hash=inviteHash('ENFP-TREK',input)
+  expect(readFriend(hash)).toEqual({id:'ENFP-TREK',code:'TREK',name})
+  // vue-router가 다시 쓴 주소에서도 같아야 한다.
+  expect(readFriend(encodeURI(decodeURIComponent(hash)))).toEqual({id:'ENFP-TREK',code:'TREK',name})
+})
+it('ignores a broken nickname but keeps the invite',()=>{
+  expect(readFriend('#name=%E0%A4&friend=v5-ENFP-TREK')).toEqual({id:'ENFP-TREK',code:'TREK',name:undefined})
+})
+
+it('explains results with the answers that were chosen',()=>{
+  const result=analyze([...'cccbccbcbccb'])
+  expect(result.counts).toEqual({TREK:0,BITE:4,SNAP:8,REST:0})
+  expect(result.leaders).toEqual(['SNAP'])
+  for(const q of questions)for(const k of interests)expect(why(q.id,k)).toBeTruthy()
+})
+it.each([
+  ['aaaaaaaaccdd','mixed'],
+  ['aaaaaaabbbbc','also'],
+  ['aaaaaaabbbbd','strong'],
+  ['aaaaaabbbbbc','both'],
+  ['aaaaaabbbbbd','also'],
+])('uses the correct explanation for %s',(ids,mode)=>{
+  expect(analyze([...ids]).mode).toBe(mode)
 })

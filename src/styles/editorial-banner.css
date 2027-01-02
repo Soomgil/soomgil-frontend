@@ -18,7 +18,7 @@
   --page-space:24px;
   --banner-inset:32px;
   --section-space:32px;
-  --footer-space:56px;
+  --footer-space:32px;
   --toolbar-gap:16px;
   --card-radius:16px;
   --image-radius:12px;
@@ -30,15 +30,12 @@
 :is(.paper-shell,.travel-paper,.travel-paper > main,.swipe-discovery,.community-paper,.service-footer) {
   background:var(--album-paper);
 }
-.app-layout:is([data-page=Home],[data-page=MyTrips],[data-page=Swipe],[data-page=Community]) > .service-footer {
-  border-top:var(--album-edge);
-}
+.app-layout > .service-footer { border-top:0 }
 .app-layout :is(.travel-paper,.community-paper,.swipe-discovery.boarding) {
   --action-blue:var(--album-ink,#19364b);
   --action-blue-hover:#28516a;
 }
-.app-layout :is(.trip-list-head,.latest-stories-title,.album-head) h2,
-.app-layout[data-page=Swipe] .taste-heading h1 {
+.app-layout :is(.trip-list-head,.latest-stories-title,.album-head) h2 {
   font:600 clamp(21px,2vw,28px)/1.35 var(--album-serif);
   color:var(--album-ink);
   letter-spacing:-.045em;
@@ -56,27 +53,15 @@
 .app-layout .community-paper .story-topics button[aria-pressed=true] {
   background:var(--album-ink); color:white;
 }
-.app-layout[data-page=Swipe] .board-cell {
-  border-radius:18px;
-  box-shadow:0 0 0 3px white,var(--album-shadow);
-}
-.app-layout[data-page=Swipe] .board-cell .place-tile { border-radius:inherit }
-.app-layout[data-page=Swipe] .taste-top .next-batch { background:#e5efe9; border-color:#cedfd6; color:#265b49 }
-.app-layout[data-page=Swipe] .taste-top .next-batch:hover:enabled { background:#d4e7de }
 .app-layout :is(.gallery-dots button[aria-pressed=true],.story-dot[aria-current])::before {
   background:var(--header-accent);
 }
-.app-layout :is(.timeline-card-avatar-wrapper,.story-tile-image-wrap,.featured-photo,.mini-print,.place-tile) > img {
+.app-layout :is(.timeline-card-avatar-wrapper,.story-tile-image-wrap,.featured-photo,.mini-print) > img {
   filter:saturate(.95) sepia(.06) contrast(.98);
 }
-@media(max-width:760px) {
-  .app-layout[data-page=Swipe] .taste-heading h1 { font-size:clamp(17px,4.8vw,23px) }
-  .app-layout[data-page=Swipe] .board-cell { border-radius:13px }
-}
-
 .app-layout :is(.community-paper,.swipe-discovery.boarding) { font-family:var(--album-body) }
 .app-layout :is(.recent-head,.latest-stories-title) h2 { font:var(--album-section-title); letter-spacing:-.04em }
-.app-layout :is(.community-paper .story-card-grid .story-tile-title,.boarding .tile-title) { font-family:var(--album-body); font-weight:700; letter-spacing:-.035em }
+.app-layout .community-paper .story-card-grid .story-tile-title { font-family:var(--album-body); font-weight:700; letter-spacing:-.035em }
 
 /* Shared reading and action styles. Map tools and photo controls keep their own geometry. */
 .app-layout, .guest { font-family:var(--album-body) }
@@ -107,8 +92,7 @@
   .story-search-controls .story-search-field) { height:44px; border-radius:var(--button-radius) }
 .app-layout :is(.trip-search-actions .trip-create-button,.story-search-controls .story-compose,
   .settings-section .settings-save-btn),
-.guest .ticket .guest-submit, .story-overlay .write-publish-button,
-:is(.trip-create-card,.trip-settings-card) .btn.primary {
+.guest .ticket .guest-submit, .story-overlay .write-publish-button {
   min-height:44px;
   border-radius:var(--button-radius);
   font:var(--ui-button);
@@ -121,10 +105,10 @@
   .app-layout :is(.travel-paper .my-trips-timeline,.community-paper .story-card-grid) { gap:var(--grid-space) }
 }
 @media(max-width:980px) {
-  :root { --page-space:20px; --banner-inset:24px; --section-space:28px; --footer-space:44px }
+  :root { --page-space:20px; --banner-inset:24px; --section-space:28px; --footer-space:24px }
 }
 @media(max-width:700px) {
-  :root { --page-space:16px; --banner-inset:16px; --section-space:24px; --footer-space:32px; --toolbar-gap:12px }
+  :root { --page-space:16px; --banner-inset:16px; --section-space:24px; --footer-space:20px; --toolbar-gap:12px }
 }
 @media(max-width:600px) {
   :root { --card-heading:700 15px/1.4 var(--album-body) }
